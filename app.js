@@ -45,6 +45,7 @@ function toggleReverseMode() {
 
 function saveState() {
     localStorage.setItem('universal_terminal_v90', JSON.stringify(globalState));
+    if (typeof queueFirebaseSync === "function") queueFirebaseSync();
 }
 
 function resetSession() {
@@ -323,3 +324,202 @@ function renderDashboard() {
 }
 
 switchTimeframe(globalState.activeTimeframe);
+
+
+// WINGO_FIREBASE_INTEGRATION_V1
+// No Firebase Authentication or login is used.
+const WINGO_HISTORY_URL =
+    "https://draw.ar-lottery01.com/WinGo/WinGo_1M/GetHistoryIssuePage.json";
+
+const FIREBASE_DATABASE_URL =
+    "https://fuck-u-1fd9c-default-rtdb.firebaseio.com";
+
+const FIREBASE_STATE_URL =
+    FIREBASE_DATABASE_URL + "/universal-game-analyzer/state.json";
+
+let firebaseSyncTimer = null;
+let latestWingoRecords = [];
+
+function setIntegrationStatus(id, message, good) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = message;
+    el.className = "text-[10px] " +
+        (good ? "text-emerald-400" : "text-amber-400");
+}
+
+function queueFirebaseSync() {
+    clearTimeout(firebaseSyncTimer);
+    firebaseSyncTimer = setTimeout(syncFirebaseState, 1200);
+}
+
+async function syncFirebaseState() {
+    try {
+        const response = await fetch(FIREBASE_STATE_URL, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(globalState)
+        });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        setIntegrationStatus("firebaseStatus", "Cloud synced", true);
+    } catch (error) {
+        setIntegrationStatus("firebaseStatus", "Cloud unavailable", false);
+        console.warn("Firebase sync:", error);
+    }
+}
+
+async function loadFirebaseState() {
+    try {
+        const response = await fetch(FIREBASE_STATE_URL, {
+            cache: "no-store"
+        });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+
+        const remote = await response.json();
+        if (!remote || !remote.timeframes) {
+            setIntegrationStatus("firebaseStatus", "Cloud ready", true);
+            queueFirebaseSync();
+            return;
+        }
+
+        const hasLocalRounds = Object.values(globalState.timeframes)
+            .some(item => item && item.total > 0);
+
+        if (!hasLocalRounds) {
+            globalState = remote;
+            localStorage.setItem(
+                "universal_terminal_v90", JSON.stringify(globalState)
+            );
+            document.getElementById("baseBetSelect").value =
+                globalState.baseBet || 10;
+            document.getElementById("strategySelect").value =
+                globalState.strategy || "martingale";
+            renderDashboard();
+        }
+
+        setIntegrationStatus("firebaseStatus", "Cloud connected", true);
+        if (hasLocalRounds) queueFirebaseSync();
+    } catch (error) {
+        setIntegrationStatus("firebaseStatus", "Cloud unavailable", false);
+        console.warn("Firebase load:", error);
+    }
+}
+
+function extractWingoRows(payload) {
+    const candidates = [
+        payload,
+        payload && payload.data,
+        payload && payload.data && payload.data.list,
+        payload && payload.data && payload.data.records,
+        payload && payload.list,
+        payload && payload.records,
+        payload && payload.result
+    ];
+
+    for (const candidate of candidates) {
+        if (Array.isArray(candidate)) return candidate;
+    }
+    return [];
+}
+
+function normalizeWingoRecord(row) {
+    if (!row || typeof row !== "object") return null;
+
+    const period = String(
+        row.issueNumber ?? row.issue ?? row.period ??
+        row.issue_no ?? row.periodNumber ?? ""
+    );
+
+    const rawNumber =
+        row.number ?? row.openNumber ?? row.result ??
+        row.lotteryNumber ?? row.open_num;
+
+    const number = parseInt(String(rawNumber).split(",")[0], 10);
+
+    if (!period || !Number.isInteger(number) || number < 0 || number > 9)
+        return null;
+
+    return {
+        period,
+        number,
+        size: number >= 5 ? "BIG" : "SMALL",
+        color: number === 0 || number === 5
+            ? "VIOLET"
+            : number % 2 === 0 ? "RED" : "GREEN"
+    };
+}
+
+async function fetchWingoHistory() {
+    setIntegrationStatus("apiStatus", "Fetching...", false);
+
+    try {
+        const response = await fetch(
+            WINGO_HISTORY_URL + "?ts=" + Date.now(),
+            { cache: "no-store" }
+        );
+        if (!response.ok) throw new Error("HTTP " + response.status);
+
+        const payload = await response.json();
+        const rows = extractWingoRows(payload);
+        const records = rows.map(normalizeWingoRecord).filter(Boolean);
+
+        if (!records.length)
+            throw new Error("No recognized records in API response");
+
+        latestWingoRecords = records;
+        renderWingoHistory(records);
+
+        // Set next period from the newest valid issue when numeric.
+        const newest = records[0].period;
+        if (/^\d+$/.test(newest)) {
+            const next = (BigInt(newest) + 1n).toString();
+            document.getElementById("periodInput").value = next;
+        }
+
+        setIntegrationStatus(
+            "apiStatus", "LIVE · " + records.length + " records", true
+        );
+    } catch (error) {
+        setIntegrationStatus("apiStatus", "API unavailable", false);
+        console.warn("WinGo history:", error);
+        const box = document.getElementById("wingoHistory");
+        if (box && !latestWingoRecords.length) {
+            box.textContent =
+                "History unavailable. Check API/CORS connection and refresh.";
+        }
+    }
+}
+
+function renderWingoHistory(records) {
+    const box = document.getElementById("wingoHistory");
+    if (!box) return;
+
+    box.replaceChildren();
+
+    records.slice(0, 12).forEach(record => {
+        const row = document.createElement("div");
+        row.className =
+            "flex justify-between items-center bg-slate-950/80 rounded-lg px-3 py-2 border border-slate-800";
+
+        const issue = document.createElement("span");
+        issue.className = "font-mono text-slate-400";
+        issue.textContent = record.period;
+
+        const result = document.createElement("span");
+        result.className = "font-bold text-slate-200";
+        result.textContent = record.number + " · " + record.size;
+
+        const color = document.createElement("span");
+        color.className = "font-bold " +
+            (record.color === "GREEN" ? "text-emerald-400" :
+             record.color === "RED" ? "text-rose-400" : "text-purple-400");
+        color.textContent = record.color;
+
+        row.append(issue, result, color);
+        box.appendChild(row);
+    });
+}
+
+loadFirebaseState();
+fetchWingoHistory();
+setInterval(fetchWingoHistory, 30000);

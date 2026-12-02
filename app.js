@@ -103,30 +103,56 @@ function calculateHistoricalBacktest(records) {
         r && ["BIG", "SMALL"].includes(r.size)
     );
 
-    let tested = 0;
-    let wins = 0;
-    let skipped = 0;
+    const strategies = {};
 
-    // Index i is the historical target. Only older records i+1 onward
-    // are used to generate the signal for that target.
-    for (let i = 0; i + 10 < valid.length; i++) {
-        const trend = classifyTrend(valid.slice(i + 1, i + 11));
-        if (trend.signal === "WAIT") {
-            skipped++;
-            continue;
+    for (const threshold of [7, 8, 9]) {
+        let tested = 0;
+        let wins = 0;
+        let skipped = 0;
+
+        // Each historical target uses only its 10 older records.
+        for (let i = 0; i + 10 < valid.length; i++) {
+            const sample = valid.slice(i + 1, i + 11);
+            const big = sample.filter(r => r.size === "BIG").length;
+            const small = sample.length - big;
+
+            let signal = "WAIT";
+            if (big >= threshold) signal = "BIG";
+            else if (small >= threshold) signal = "SMALL";
+
+            if (signal === "WAIT") {
+                skipped++;
+                continue;
+            }
+
+            tested++;
+            if (signal === valid[i].size) wins++;
         }
-        tested++;
-        if (trend.signal === valid[i].size) wins++;
+
+        const rate = tested ? wins / tested * 100 : null;
+        let lowerBound = null;
+
+        if (tested > 0) {
+            const z = 1.96;
+            const phat = wins / tested;
+            const denominator = 1 + z * z / tested;
+            const centre = phat + z * z / (2 * tested);
+            const margin = z * Math.sqrt(
+                (phat * (1 - phat) + z * z / (4 * tested)) / tested
+            );
+            lowerBound = Math.max(
+                0, (centre - margin) / denominator * 100
+            );
+        }
+
+        strategies[threshold] = {
+            threshold, tested, wins, losses: tested - wins,
+            skipped, rate, lowerBound
+        };
     }
 
-    return {
-        tested,
-        wins,
-        skipped,
-        rate: tested ? (wins / tested * 100) : null
-    };
+    return { ...strategies[7], strategies };
 }
-
 function updateSettings() {
     const stakeInput = document.getElementById("baseBetSetting");
     const strategyInput = document.getElementById("strategySetting");
@@ -365,8 +391,28 @@ function renderDashboard() {
         signal.className = "text-2xl font-black text-amber-400";
     }
 
-    if (number) number.textContent = "-";
-    if (color) color.textContent = "No number prediction";
+    const savedForTf = latestWingoRecordsByTimeframe[tf] || [];
+    const latestActual = validLive[0] || savedForTf.find(r =>
+        r && Number.isInteger(r.number) &&
+        r.number >= 0 && r.number <= 9 &&
+        ["BIG", "SMALL"].includes(r.size)
+    );
+
+    if (number) {
+        number.textContent = latestActual
+            ? String(latestActual.number) : "Unavailable";
+    }
+
+    if (color) {
+        color.textContent = latestActual
+            ? latestActual.color : "Unavailable";
+        color.className = "text-xs font-black " +
+            (!latestActual ? "text-slate-400" :
+             latestActual.color.includes("GREEN") ? "text-emerald-400" :
+             latestActual.color.includes("RED") &&
+             !latestActual.color.includes("VIOLET") ? "text-rose-400" :
+             "text-purple-400");
+    }
 
     if (pattern) {
         pattern.textContent = validLive.length < 10
@@ -406,6 +452,32 @@ function renderDashboard() {
                   " · Losses: " + losses +
                   " · Tested signals: " + backtest.tested +
                   " · WAIT skipped: " + backtest.skipped;
+        }
+
+        const strategyEl = document.getElementById("strategyLab");
+        if (strategyEl) {
+            const options = Object.values(backtest.strategies);
+            const eligible = options.filter(x => x.tested >= 30);
+            const best = eligible.length
+                ? eligible.reduce((a, b) =>
+                    a.lowerBound > b.lowerBound ? a : b)
+                : null;
+
+            const lines = options.map(x =>
+                x.threshold + "/10: " +
+                (x.rate === null ? "Insufficient data" :
+                    x.rate.toFixed(1) + "% (" + x.wins + "/" +
+                    x.tested + "), WAIT " + x.skipped)
+            );
+
+            strategyEl.textContent =
+                "WALK-FORWARD STRATEGY TEST · " + lines.join(" · ") +
+                (best
+                    ? " · Strongest tested threshold: " + best.threshold +
+                      "/10 (95% lower confidence bound " +
+                      best.lowerBound.toFixed(1) + "%)"
+                    : " · No threshold has 30 tested signals yet.") +
+                " Historical results only; no future win rate is guaranteed.";
         }
     } catch (error) {
         console.error("Historical backtest failed:", error);

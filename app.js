@@ -13,8 +13,6 @@ let globalState = JSON.parse(localStorage.getItem('universal_terminal_v90')) || 
     }
 };
 
-document.getElementById("baseBetSelect").value = globalState.baseBet || 10;
-document.getElementById("strategySelect").value = globalState.strategy || 'martingale';
 
 function switchTimeframe(tf) {
     globalState.activeTimeframe = tf;
@@ -26,8 +24,6 @@ function switchTimeframe(tf) {
             btn.className = "py-2 rounded-lg bg-slate-800 text-slate-400 hover:text-slate-200 transition-all cursor-pointer font-bold";
         }
     });
-    document.getElementById("activeModeLabel").textContent = tf;
-    document.getElementById("historyModeLabel").textContent = tf;
     if (window.__wingoHistoryReady &&
         latestWingoRecordsByTimeframe &&
         latestWingoRecordsByTimeframe[tf]) {
@@ -41,18 +37,6 @@ function switchTimeframe(tf) {
         fetchWingoHistory(tf);
 }
 
-function updateSettings() {
-    globalState.baseBet = parseInt(document.getElementById("baseBetSelect").value);
-    globalState.strategy = document.getElementById("strategySelect").value;
-    saveState();
-    renderDashboard();
-}
-
-function toggleReverseMode() {
-    globalState.reverseMode = !globalState.reverseMode;
-    saveState();
-    renderDashboard();
-}
 
 function saveState() {
     localStorage.setItem('universal_terminal_v90', JSON.stringify(globalState));
@@ -60,35 +44,10 @@ function saveState() {
 }
 
 function resetSession() {
-    if (confirm("Reset Master AI memory and stats?")) {
+    if (confirm("Reset locally saved result history and statistics?")) {
         localStorage.removeItem('universal_terminal_v90');
         location.reload();
     }
-}
-
-function undoLast() {
-    const tfData = globalState.timeframes[globalState.activeTimeframe];
-    if (!tfData.history.length) {
-        alert("Nothing to undo in this timeframe.");
-        return;
-    }
-    const last = tfData.history.shift();
-    if (last && Array.isArray(tfData.loggedPeriods)) {
-        tfData.loggedPeriods = tfData.loggedPeriods.filter(
-            period => String(period) !== String(last.period)
-        );
-    }
-    if (last.prev) {
-        Object.assign(tfData, last.prev);
-    } else {
-        tfData.total = tfData.history.length;
-        tfData.wins = tfData.history.filter(h => h.win).length;
-        tfData.losses = tfData.total - tfData.wins;
-        tfData.profit = tfData.history.reduce((sum, h) => sum + (h.win ? h.stake * 0.95 : -h.stake), 0);
-        tfData.recoveryLevel = 0;
-    }
-    saveState();
-    renderDashboard();
 }
 
 function exportState() {
@@ -119,200 +78,52 @@ function importState(input) {
     }).catch(err => alert("Restore failed: " + err.message));
 }
 
-// Master Algorithmic Analysis Engine (Studocu + Scribd + Filo + Pattern Triggers)
 
-function runMasterAnalysis() {
+// Live history analyzer: descriptive statistics only, never predicts random outcomes.
+function renderDashboard() {
     const tf = globalState.activeTimeframe;
-    const records = ["30s", "1m"].includes(tf)
-        ? (latestLiveWingoRecordsByTimeframe[tf] || []).slice(0, 10)
-        : [];
+    const live = latestLiveWingoRecordsByTimeframe[tf] || [];
+    const records = live.filter(r =>
+        r && ["BIG", "SMALL"].includes(r.size) &&
+        Number.isInteger(r.number) && r.number >= 0 && r.number <= 9
+    ).slice(0, 10);
 
-    if (!["30s", "1m"].includes(tf)) {
-        return {
-            signal: "WAIT",
-            number: "-",
-            color: "Not verified",
-            confidence: 0,
-            pattern: tf + " live source is not verified. No prediction issued."
-        };
-    }
-
-    if (!records.length) {
-        return {
-            signal: "WAIT",
-            number: "-",
-            color: "Not verified",
-            confidence: 0,
-            pattern: "Waiting for verified live history. No prediction issued."
-        };
-    }
-
-    const bigCount = records.filter(r => r.size === "BIG").length;
-    const smallCount = records.filter(r => r.size === "SMALL").length;
-
-    let streak = 1;
-    while (
-        streak < records.length &&
-        records[streak].size === records[0].size
-    ) {
-        streak++;
-    }
-
-    return {
-        signal: "WAIT",
-        number: "-",
-        color: "Not verified",
-        confidence: 0,
-        pattern:
-            `LIVE HISTORY ${records.length}: BIG ${bigCount}, SMALL ${smallCount}; ` +
-            `latest ${records[0].size} streak × ${streak}. ` +
-            "Historical frequency is descriptive only; no verified predictive edge. " +
-            "Reverse mode cannot override WAIT."
-    };
-}
-
-
-function executeOutcome(actualOutcome) {
-    const periodInput = document.getElementById("periodInput");
-    const currentPeriod = periodInput.value.trim();
-
-    if (!/^\d+$/.test(currentPeriod)) {
-        alert("Enter a valid numeric period number!");
-        return;
-    }
-
-    if (!["BIG", "SMALL"].includes(actualOutcome)) {
-        alert("Invalid actual result.");
-        return;
-    }
-
-    const tfData = globalState.timeframes[globalState.activeTimeframe];
-
-    if (!Array.isArray(tfData.loggedPeriods)) {
-        tfData.loggedPeriods = (tfData.history || [])
-            .map(item => String(item.period))
-            .filter(period => /^\d+$/.test(period));
-    }
-
-    if (tfData.loggedPeriods.includes(currentPeriod)) {
-        alert("This period is already recorded in this timeframe.");
-        return;
-    }
-
-    // Keep existing statistics intact. This is an actual-result record,
-    // not a verified prediction or a simulated bet.
-    const prevState = {
-        total: tfData.total,
-        wins: tfData.wins,
-        losses: tfData.losses,
-        profit: tfData.profit,
-        recoveryLevel: tfData.recoveryLevel,
-        aiWeights: { ...(tfData.aiWeights || {}) }
-    };
-
-    tfData.history.unshift({
-        prev: prevState,
-        period: currentPeriod,
-        predicted: "UNVERIFIED",
-        number: "-",
-        color: "Not verified",
-        actual: actualOutcome,
-        win: null,
-        stake: 0,
-        trackingOnly: true,
-        pattern: "Actual result manually recorded; no verified prediction was available."
+    const big = records.filter(r => r.size === "BIG").length;
+    const small = records.length - big;
+    const numberCounts = {};
+    records.forEach(r => {
+        numberCounts[r.number] = (numberCounts[r.number] || 0) + 1;
     });
 
-    if (tfData.history.length > 45) tfData.history.pop();
-    tfData.loggedPeriods.push(currentPeriod);
+    const frequency = Object.entries(numberCounts)
+        .sort((x, y) => Number(y[1]) - Number(x[1]))
+        .map(([n, count]) => n + " (" + count + ")")
+        .join(", ");
 
-    try {
-        periodInput.value = (BigInt(currentPeriod) + 1n).toString();
-    } catch (e) {
-        periodInput.value = currentPeriod;
+    const signal = document.getElementById("signalBox");
+    const number = document.getElementById("numberSignal");
+    const color = document.getElementById("colorSignal");
+    const pattern = document.getElementById("detectedPattern");
+
+    if (signal) {
+        signal.textContent = "WAIT";
+        signal.className = "text-2xl font-black text-amber-400";
+    }
+    if (number) number.textContent = "-";
+    if (color) color.textContent = "Not predictable";
+    if (pattern) {
+        pattern.textContent = records.length < 5
+            ? "Waiting for at least 5 valid live results."
+            : "Last " + records.length + " live results · BIG " + big +
+              " · SMALL " + small + " · Number frequency: " +
+              (frequency || "No data") +
+              ". Historical statistics only; next result is unknown.";
     }
 
-    saveState();
-    renderDashboard();
+    document.getElementById("statTotal").textContent = records.length;
+    document.getElementById("statBig").textContent = big;
+    document.getElementById("statSmall").textContent = small;
 }
-
-function renderDashboard() {
-    const tfData = globalState.timeframes[globalState.activeTimeframe];
-    const aiPrediction = runMasterAnalysis();
-
-    const revBtn = document.getElementById("reverseToggleBtn");
-    const revText = document.getElementById("reverseStatusText");
-    if (globalState.reverseMode) {
-        revBtn.className = "px-2.5 py-1 rounded-lg font-bold text-[11px] bg-amber-500/20 text-amber-400 border border-amber-500/40 transition-all cursor-pointer flex items-center gap-1 shadow-md";
-        revText.textContent = "ON";
-    } else {
-        revBtn.className = "px-2.5 py-1 rounded-lg font-bold text-[11px] bg-slate-800 text-slate-300 border border-slate-700 transition-all cursor-pointer flex items-center gap-1";
-        revText.textContent = "OFF";
-    }
-
-    const sigBox = document.getElementById("signalBox");
-    sigBox.textContent = aiPrediction.signal;
-    sigBox.className = `text-2xl font-black ${aiPrediction.signal === 'BIG' ? 'text-emerald-400' : aiPrediction.signal === 'SMALL' ? 'text-rose-400' : 'text-amber-400'}`;
-
-    document.getElementById("numberSignal").textContent = aiPrediction.number;
-    
-    const colorEl = document.getElementById("colorSignal");
-    colorEl.textContent = aiPrediction.color;
-    
-    if (aiPrediction.signal === "WAIT") {
-        colorEl.className = "text-xs font-black px-2.5 py-1 rounded inline-block mt-1 bg-amber-500/20 text-amber-400 border border-amber-500/30";
-    } else if (aiPrediction.color.includes('GREEN')) {
-        colorEl.className = "text-xs font-black px-2.5 py-1 rounded inline-block mt-1 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30";
-    } else if (aiPrediction.color.includes('VIOLET')) {
-        colorEl.className = "text-xs font-black px-2.5 py-1 rounded inline-block mt-1 bg-purple-500/20 text-purple-400 border border-purple-500/30";
-    } else {
-        colorEl.className = "text-xs font-black px-2.5 py-1 rounded inline-block mt-1 bg-rose-500/20 text-rose-400 border border-rose-500/30";
-    }
-
-    document.getElementById("detectedPattern").textContent = aiPrediction.pattern;
-    document.getElementById("confidenceText").textContent =
-        aiPrediction.signal === "WAIT" ? "N/A" : aiPrediction.confidence + "%";
-    document.getElementById("confidenceBar").style.width =
-        aiPrediction.signal === "WAIT" ? "0%" : aiPrediction.confidence + "%";
-
-    const currentMultiplier = (globalState.strategy === 'martingale') ? Math.pow(2, tfData.recoveryLevel) : 1;
-    const currentStake = globalState.baseBet * currentMultiplier;
-    document.getElementById("suggestedStake").textContent =
-        aiPrediction.signal === "WAIT" ? "No verified stake" : `₹${currentStake}`;
-    document.getElementById("recoveryLevelBadge").textContent = `Lvl: ${tfData.recoveryLevel}`;
-
-    document.getElementById("statTotal").textContent = tfData.total;
-    const winRate = tfData.total > 0 ? ((tfData.wins / tfData.total) * 100).toFixed(1) : 0;
-    document.getElementById("statWinRate").textContent = winRate + "%";
-    renderAutoPredictionHistory(globalState.activeTimeframe);
-
-    const plEl = document.getElementById("statPL");
-    plEl.textContent = `₹${tfData.profit.toFixed(0)}`;
-    plEl.className = `text-sm font-black ${tfData.profit >= 0 ? 'text-emerald-400' : 'text-rose-400'}`;
-
-    const logEl = document.getElementById("historyLog");
-    if (tfData.history.length === 0) {
-        logEl.innerHTML = `<div class="text-center text-xs text-slate-500 py-3">No rounds logged yet.</div>`;
-    } else {
-        logEl.innerHTML = tfData.history.map(item => `
-            <div class="flex justify-between items-center bg-slate-950/70 p-2.5 rounded-xl border border-slate-800 text-xs">
-                <div>
-                    <span class="text-slate-400 font-mono text-[10px]">#${item.period}</span>
-                    <div class="font-bold text-slate-300 mt-0.5">
-                        Pred: <span class="${item.trackingOnly ? 'text-amber-400' : item.predicted==='BIG'?'text-emerald-400':'text-rose-400'}">${item.trackingOnly ? 'UNVERIFIED' : item.predicted}</span> (No: <span class="text-amber-400">${item.number}</span> / ${item.color}) | Real: ${item.actual}
-                    </div>
-                </div>
-                <div class="text-right">
-                    <span class="px-2 py-0.5 rounded font-bold text-[10px] ${item.trackingOnly ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : item.win ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'}">
-                        ${item.trackingOnly ? 'ACTUAL SAVED · NO VERIFIED PREDICTION' : item.win ? `WIN (+₹${(item.stake*0.95).toFixed(0)})` : `LOSS (-₹${item.stake})`}
-                    </span>
-                </div>
-            </div>
-        `).join('');
-    }
-}
-
-
 
 
 // WINGO_FIREBASE_INTEGRATION_V1
@@ -439,10 +250,6 @@ async function loadFirebaseState() {
             localStorage.setItem(
                 "universal_terminal_v90", JSON.stringify(globalState)
             );
-            document.getElementById("baseBetSelect").value =
-                globalState.baseBet || 10;
-            document.getElementById("strategySelect").value =
-                globalState.strategy || "martingale";
             renderDashboard();
         }
 
@@ -529,151 +336,6 @@ async function fetchWithTimeout(url, options = {}, ms = 15000) {
 }
 
 
-function processAutoPrediction(tf, liveRecords) {
-    if (!["30s", "1m"].includes(tf) || !Array.isArray(liveRecords) || !liveRecords.length)
-        return false;
-
-    const tfData = globalState.timeframes[tf];
-    if (!tfData) return false;
-
-    if (!Array.isArray(tfData.autoPredictions))
-        tfData.autoPredictions = [];
-
-    const valid = liveRecords.filter(r => r && /^\d+$/.test(String(r.period)));
-    if (!valid.length) return false;
-
-    const byPeriod = new Map(valid.map(r => [String(r.period), r]));
-    const newestPeriod = valid.reduce((a, b) =>
-        BigInt(a.period) > BigInt(b.period) ? a : b
-    ).period;
-    const newestBig = BigInt(newestPeriod);
-
-    let changed = false;
-
-    // Settle only against an exact period returned by the live upstream feed.
-    for (const item of tfData.autoPredictions) {
-        if (!item || item.status !== "WAIT") continue;
-
-        const actual = byPeriod.get(String(item.period));
-        if (actual) {
-            item.actualNumber = actual.number;
-            item.actualSize = actual.size;
-            item.actualColor = actual.color;
-            item.settledAt = new Date().toISOString();
-            item.status = item.predicted === actual.size ? "PASS" : "FAIL";
-            changed = true;
-        } else if (/^\d+$/.test(String(item.period)) &&
-                   newestBig > BigInt(item.period)) {
-            // Missing from the latest live window is not a prediction failure.
-            item.status = "MISSED";
-            item.settledAt = new Date().toISOString();
-            changed = true;
-        }
-    }
-
-    // Predict the next period only once; never rewrite an existing prediction.
-    const nextPeriod = (newestBig + 1n).toString();
-    const exists = tfData.autoPredictions.some(
-        item => item && String(item.period) === nextPeriod
-    );
-
-    if (!exists) {
-        const previousTf = globalState.activeTimeframe;
-        globalState.activeTimeframe = tf;
-        let prediction;
-        try {
-            prediction = runMasterAnalysis();
-        } finally {
-            globalState.activeTimeframe = previousTf;
-        }
-
-        if (prediction && ["BIG", "SMALL"].includes(prediction.signal)) {
-            tfData.autoPredictions.unshift({
-                period: nextPeriod,
-                timeframe: tf,
-                predicted: prediction.signal,
-                predictedNumber: prediction.number,
-                predictedColor: prediction.color,
-                pattern: String(prediction.pattern || "").slice(0, 500),
-                historicalFrequency: Number(prediction.confidence) || 0,
-                status: "WAIT",
-                createdAt: new Date().toISOString()
-            });
-            changed = true;
-        }
-    }
-
-    if (tfData.autoPredictions.length > 500)
-        tfData.autoPredictions.length = 500;
-
-    if (changed) saveState();
-    return changed;
-}
-
-function renderAutoPredictionHistory(tf) {
-    const box = document.getElementById("autoPredictionLog");
-    const summary = document.getElementById("autoPredictionSummary");
-    if (!box || !summary) return;
-
-    const items = globalState.timeframes[tf]?.autoPredictions || [];
-    const settled = items.filter(x => ["PASS", "FAIL"].includes(x.status));
-    const passed = settled.filter(x => x.status === "PASS").length;
-    const failed = settled.length - passed;
-    const winRate = settled.length
-        ? (passed / settled.length * 100).toFixed(1)
-        : "0.0";
-
-    summary.textContent =
-        `HISTORICAL LOG RATE ${winRate}% · PASS ${passed} · FAIL ${failed} · WAIT ${items.filter(x => x.status === "WAIT").length} · MISSED ${items.filter(x => x.status === "MISSED").length}`;
-
-    box.replaceChildren();
-
-    if (!items.length) {
-        const empty = document.createElement("div");
-        empty.className = "text-center text-xs text-slate-500 py-3";
-        empty.textContent = "Waiting for the first verified live prediction.";
-        box.appendChild(empty);
-        return;
-    }
-
-    for (const item of items.slice(0, 12)) {
-        const row = document.createElement("div");
-        row.className = "bg-slate-950/70 border border-slate-800 rounded-lg p-2.5 text-xs";
-
-        const top = document.createElement("div");
-        top.className = "flex justify-between gap-2 font-bold";
-
-        const period = document.createElement("span");
-        period.className = "font-mono text-slate-300";
-        period.textContent = `${item.period} · ${item.timeframe}`;
-
-        const status = document.createElement("span");
-        status.textContent = item.status;
-        status.className = item.status === "PASS" ? "text-emerald-400" :
-            item.status === "FAIL" ? "text-rose-400" :
-            item.status === "WAIT" ? "text-amber-400" : "text-slate-400";
-
-        top.append(period, status);
-
-        const detail = document.createElement("div");
-        detail.className = "mt-1 text-slate-300";
-        detail.textContent =
-            `Predicted ${item.predicted} · No ${item.predictedNumber} · ${item.predictedColor}`;
-
-        const actual = document.createElement("div");
-        actual.className = "mt-1 text-slate-400";
-        actual.textContent = item.actualSize
-            ? `Actual ${item.actualSize} · No ${item.actualNumber} · ${item.actualColor}`
-            : "Actual result pending";
-
-        const pattern = document.createElement("div");
-        pattern.className = "mt-1 text-[10px] text-slate-500";
-        pattern.textContent = item.pattern || "No pattern description";
-
-        row.append(top, detail, actual, pattern);
-        box.appendChild(row);
-    }
-}
 
 async function fetchWingoHistory(tf = globalState.activeTimeframe) {
     if (!["30s", "1m"].includes(tf)) return;
@@ -735,18 +397,10 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         latestWingoRecordsByTimeframe[tf] = merged;
 
         // Automatic PASS/FAIL uses only fresh live results and exact period matches.
-        processAutoPrediction(tf, liveRecords);
 
         if (isActive()) {
             latestWingoRecords = merged;
             renderWingoHistory(merged);
-
-            const newest = liveRecords[0].period;
-            if (/^\d+$/.test(newest)) {
-                const periodInput = document.getElementById("periodInput");
-                if (periodInput)
-                    periodInput.value = (BigInt(newest) + 1n).toString();
-            }
 
             setIntegrationStatus(
                 "apiStatus",

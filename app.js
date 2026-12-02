@@ -939,6 +939,30 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
     );
 
     let changed = list.length !== rawList.length;
+
+    // Deduplicate stored predictions by normalized period and status.
+    // Keep the newest occurrence and preserve all distinct audit statuses.
+    const seenPredictionKeys = new Set();
+    const deduplicated = [];
+    for (let i = list.length - 1; i >= 0; i--) {
+        const item = list[i];
+        let key;
+        try {
+            key = BigInt(item.period).toString() + "|" + item.status;
+        } catch (_) {
+            key = String(item.period) + "|" + item.status;
+        }
+
+        if (seenPredictionKeys.has(key)) {
+            changed = true;
+            continue;
+        }
+        seenPredictionKeys.add(key);
+        deduplicated.push(item);
+    }
+    deduplicated.reverse();
+    list.splice(0, list.length, ...deduplicated);
+
     const freshLive = Array.isArray(liveRecords) ? liveRecords : [];
     // Only valid live results may settle a pending prediction.
     // Reject conflicting actual results for the same period.

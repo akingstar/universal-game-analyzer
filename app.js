@@ -841,6 +841,8 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
                     : tf + " live feed unavailable · retrying",
                 false
             );
+            // Recalculate the visible prediction after cached history refresh.
+            renderDashboard();
         }
     } finally {
         wingoFetchLocks[tf] = false;

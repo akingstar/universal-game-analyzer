@@ -1349,7 +1349,34 @@ loadArchivedComparisonTimeframes();
 renderTimeframeComparison();
 fetchWingoHistory("30s");
 fetchWingoHistory("1m");
+
+// Live 30-second refresh countdown.
+let nextWingoRefreshAt = Date.now() + 30000;
+
+let wingoCountdown = document.getElementById("wingoLiveCountdown");
+if (!wingoCountdown) {
+    wingoCountdown = document.createElement("div");
+    wingoCountdown.id = "wingoLiveCountdown";
+    wingoCountdown.style.cssText =
+        "position:fixed;right:12px;bottom:14px;z-index:9999;" +
+        "background:#0f172a;color:#e2e8f0;border:1px solid #0891b2;" +
+        "border-radius:12px;padding:9px 12px;font-size:12px;" +
+        "box-shadow:0 4px 16px #0008;";
+    document.body.appendChild(wingoCountdown);
+}
+
 setInterval(() => {
-    fetchWingoHistory("30s");
-    fetchWingoHistory("1m");
-}, 30000);
+    const remaining = Math.max(
+        0,
+        Math.ceil((nextWingoRefreshAt - Date.now()) / 1000)
+    );
+
+    wingoCountdown.textContent =
+        "30s · Next live check: " + remaining + "s";
+
+    if (remaining <= 0) {
+        fetchWingoHistory("30s");
+        fetchWingoHistory("1m");
+        nextWingoRefreshAt = Date.now() + 30000;
+    }
+}, 1000);

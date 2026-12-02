@@ -492,7 +492,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
         if (prediction &&
             prediction.status === "PENDING" &&
-            !String(prediction.model || "").startsWith("history-v4-")) {
+            !String(prediction.model || "").startsWith("history-v5-")) {
             list.splice(list.indexOf(prediction), 1);
             prediction = null;
             changed = true;
@@ -510,14 +510,16 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
             prediction = {
                 period: nextPeriod,
                 number,
+                top3Numbers: Array.isArray(modelResult.top3)
+                    ? modelResult.top3.slice(0, 3) : [number],
                 size: number >= 5 ? "BIG" : "SMALL",
                 colour,
                 status: "PENDING",
                 sampleSize: sample.length,
-                model: "history-v4-" + modelResult.method,
+                model: "history-v5-" + modelResult.method,
                 historicalSizeAccuracy: modelResult.sizeAccuracy,
                 historicalNumberAccuracy: modelResult.numberAccuracy,
-            historicalTop3Accuracy: modelResult.top3Accuracy,
+                historicalTop3Accuracy: modelResult.top3Accuracy,
                 backtestCount: modelResult.tested,
                 confidence: modelResult.confidence,
                 createdAt: new Date().toISOString()
@@ -868,12 +870,29 @@ function renderDashboard() {
 
     if (pattern) {
         const evaluated = predictionState.lastEvaluated;
+        const top3 = upcomingPrediction &&
+            Array.isArray(upcomingPrediction.top3Numbers)
+            ? upcomingPrediction.top3Numbers.join(" · ")
+            : (upcomingPrediction ? String(upcomingPrediction.number) : "");
+
         pattern.textContent = !upcomingPrediction
-            ? "Upcoming prediction ke liye 50 valid live results chahiye. Abhi " +
-              validLive.length + " available hain."
+            ? "Upcoming prediction ke liye 50 valid timeframe-specific actual results aur live period chahiye. Abhi " +
+              validLive.length + " latest live results available hain."
             : "Upcoming period: " + upcomingPrediction.period +
+              " · Top-1: " + upcomingPrediction.number +
+              " · Top-3: " + top3 +
+              " · BIG/SMALL: " + upcomingPrediction.size +
+              " · Model: " + String(upcomingPrediction.model || "").replace("history-v5-", "") +
+              " · Historical tests: " + (upcomingPrediction.backtestCount || 0) +
+              " · Size score: " +
+              Number(upcomingPrediction.historicalSizeAccuracy || 0).toFixed(1) + "%" +
+              " · Top-1 score: " +
+              Number(upcomingPrediction.historicalNumberAccuracy || 0).toFixed(1) + "%" +
+              " · Top-3 score: " +
+              Number(upcomingPrediction.historicalTop3Accuracy || 0).toFixed(1) + "%" +
+              " · Historical score: " + (upcomingPrediction.confidence || "LOW") +
               " · " + upcomingPrediction.sampleSize +
-              " latest actual results model · Locked before result. " +
+              " actual results used. " +
               (evaluated
                 ? "Previous period " + evaluated.period + ": " +
                   evaluated.status + " (predicted " + evaluated.number +

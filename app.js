@@ -1045,7 +1045,20 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
     }
 
     if (changed || !Array.isArray(store[tf])) {
-        store[tf] = list.slice(-500);
+        // Retain every active prediction and the latest 500 evaluated records.
+        const pendingRecords = list.filter(item =>
+            item && item.status === "PENDING"
+        );
+        const evaluatedRecords = list
+            .filter(item => item && item.status !== "PENDING")
+            .slice(-500);
+
+        const retained = new Set([
+            ...pendingRecords,
+            ...evaluatedRecords
+        ]);
+
+        store[tf] = list.filter(item => retained.has(item));
         try {
             localStorage.setItem(
                 WINGO_LOCKED_PREDICTIONS_KEY,

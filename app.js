@@ -2009,7 +2009,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
             <span class="px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">PENDING ${pending}</span>${expired ? `<span class="px-2 py-0.5 rounded-lg bg-slate-800 text-slate-400 font-bold">EXPIRED ${expired}</span>` : ""}
         </div>
         <div class="overflow-x-auto">
-            <table class="w-full text-left text-[10px]">
+            <table class="w-full min-w-[420px] text-left text-[10px]">
                 <thead class="text-slate-400 border-b border-slate-800"><tr>
                     <th class="px-1.5 py-2">Period</th><th class="px-1.5 py-2">Prediction</th>
                     <th class="px-1.5 py-2">Actual</th><th class="px-1.5 py-2">Result</th>
@@ -2662,7 +2662,7 @@ function renderStrategyHistory(records, baseBet) {
                 Colour mapping: 0/5 Violet, even numbers Red, odd numbers Green.
             </p>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${html}${renderMartingaleStrategyCard() || ""}</div>`;
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${html}${renderMartingaleStrategyCard() || ""}</div>`;
 }
 
 function renderDashboard() {

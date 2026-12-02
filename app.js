@@ -2377,7 +2377,7 @@ function renderStrategyHistory(records, baseBet) {
 
     const colourSequence = valid.map(colourOf);
 
-    const cards = [
+    const allCards = [
         ...makeCards("BIG / SMALL", sizeSequence),
         ...makeCards("COLOUR", colourSequence)
     ].sort((a, b) =>
@@ -2385,6 +2385,11 @@ function renderStrategyHistory(records, baseBet) {
         (b.recentWins || 0) - (a.recentWins || 0) ||
         (b.wins || 0) - (a.wins || 0)
     );
+    const profitableCards = allCards.filter(
+        c => (parseFloat(c.rate) || 0) > 50 && (c.tested || 0) >= 10
+    );
+    const cards = profitableCards.length ? profitableCards : allCards.slice(0, 5);
+    const hiddenWeakCount = allCards.length - cards.length;
 
     if (!cards.length) {
         host.innerHTML =
@@ -2589,7 +2594,7 @@ function renderStrategyHistory(records, baseBet) {
             <strong class="text-sm text-cyan-300">${cards.length} INDEPENDENT STRATEGY ANALYSES</strong>
             <p class="text-[10px] text-slate-400 mt-1">
                 Period ${period} · Historical records ${valid.length} ·
-                ${configs.length} BIG/SMALL + ${configs.length} COLOUR
+                ${cards.length} active (>50% win) · ${hiddenWeakCount} weak strategies hidden
             </p>
             <p class="text-[9px] text-slate-500 mt-2">
                 Har strategy ka walk-forward historical test alag hai.

@@ -329,7 +329,7 @@ switchTimeframe(globalState.activeTimeframe);
 // WINGO_FIREBASE_INTEGRATION_V1
 // No Firebase Authentication or login is used.
 const WINGO_HISTORY_URL =
-    "https://draw.ar-lottery01.com/WinGo/WinGo_1M/GetHistoryIssuePage.json";
+    "https://quant-wingo-proxy.akingstar205.workers.dev";
 
 const FIREBASE_DATABASE_URL =
     "https://fuck-u-1fd9c-default-rtdb.firebaseio.com";

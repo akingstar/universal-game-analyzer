@@ -680,6 +680,20 @@ function selectWingoPredictionModel(records) {
 
     const validation = validationStats[selected];
     const nextGuesses = guess(history, selected);
+    const perModelNext = {};
+    for (const m of methods) {
+        const g = guess(history, m);
+        if (g.length) {
+            const n = g[0];
+            perModelNext[m] = {
+                number: n,
+                top3: g,
+                size: n >= 5 ? "BIG" : "SMALL",
+                colour: n === 0 ? "RED/VIOLET" : n === 5 ? "GREEN/VIOLET" : (n % 2 === 0 ? "RED" : "GREEN")
+            };
+        }
+    }
+    window.__wingoLastPerModelNext = perModelNext;
 
     // Confidence uses independent walk-forward validation results.
     const validationScore =
@@ -937,13 +951,18 @@ function renderWingoPerformanceDashboard() {
         lines.push(tf.toUpperCase());
         lines.push(...summarize(group));
 
-        const models = [...new Set(group.map(x => x.model || "unknown"))];
+        const nextByModel = (window.__wingoPerModelNext && window.__wingoPerModelNext[tf]) || {};
+        const models = [...new Set([...group.map(x => x.model || "unknown"), ...Object.keys(nextByModel)])];
         for (const model of models) {
             lines.push("");
             lines.push("MODEL · " + model.toUpperCase());
             lines.push(...summarize(
                 group.filter(x => (x.model || "unknown") === model)
             ));
+            const np = nextByModel[model];
+            if (np) {
+                lines.push("Next Prediction: " + np.size + " · #" + np.number + " (" + np.colour + ") · Top-3: " + np.top3.join(", "));
+            }
         }
     }
 
@@ -2456,19 +2475,22 @@ function renderStrategyHistory(records, baseBet) {
         return { threshold, signal };
     });
 
-    const top3Profitable = [...cards]
-        .sort((a, b) =>
-            (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0) ||
-            (b.recentWins || 0) - (a.recentWins || 0) ||
-            (b.wins || 0) - (a.wins || 0)
-        )
-        .slice(0, 3);
+    const activeSignals = cards.filter(c => c.next && c.next !== "WAIT");
+    const top3Profitable = (activeSignals.length >= 3 ? activeSignals : cards).slice(0, 3);
+    const bsActive = activeSignals.filter(c => c.label === "BIG / SMALL");
+    const bigVotes = bsActive.filter(c => c.next === "BIG").length;
+    const smallVotes = bsActive.filter(c => c.next === "SMALL").length;
+    const bsConsensus = bsActive.length
+        ? (bigVotes >= smallVotes
+            ? `BIG ${bigVotes}/${bsActive.length} (${(bigVotes / bsActive.length * 100).toFixed(0)}%)`
+            : `SMALL ${smallVotes}/${bsActive.length} (${(smallVotes / bsActive.length * 100).toFixed(0)}%)`)
+        : "WAIT";
 
     const thresholdPanel = `
         <div class="rounded-xl border border-cyan-800 bg-slate-900 p-3 mb-3">
             <strong class="text-sm text-cyan-300">TOP 3 PROFITABLE STRATEGIES · NEXT ROUND</strong>
             <p class="text-[10px] text-slate-400 mt-1">
-                Period ${nextPeriod} · Ranked by highest historical win % across ${valid.length} results
+                Period ${nextPeriod} · Active B/S Consensus: ${bsConsensus} · Top 3 active (>50% win)
             </p>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
                 ${top3Profitable.map((item, idx) => {
@@ -2746,6 +2768,19 @@ function renderDashboard() {
             "Dashboard performance recording skipped: prediction storage unverified",
             tf
         );
+    }
+    const curLatestPeriod = validLive[0] ? String(validLive[0].period) : "";
+    window.__wingoPerModelNext = window.__wingoPerModelNext || {};
+    window.__wingoPerModelPeriod = window.__wingoPerModelPeriod || {};
+    if (curLatestPeriod && window.__wingoPerModelPeriod[tf] !== curLatestPeriod) {
+        const mergedSample = [...validLive, ...predictionHistory].slice(0, 300);
+        if (mergedSample.length >= 30) {
+            selectWingoPredictionModel(mergedSample);
+            if (window.__wingoLastPerModelNext) {
+                window.__wingoPerModelNext[tf] = window.__wingoLastPerModelNext;
+                window.__wingoPerModelPeriod[tf] = curLatestPeriod;
+            }
+        }
     }
     renderWingoPerformanceDashboard();
     const predictedNumber = upcomingPrediction

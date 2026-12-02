@@ -3727,3 +3727,23 @@ document.addEventListener("DOMContentLoaded", () => {
         btn.className = "text-[11px] bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 px-2.5 py-1.5 rounded-xl font-semibold transition-all cursor-pointer";
     }
 });
+
+
+async function copyCurrentSignal() {
+    const tf = (globalState?.activeTimeframe || "30s").toUpperCase();
+    const sig = (document.getElementById("signalBox")?.textContent || "WAIT").replace(" · NEXT ROUND", "");
+    const num = document.getElementById("numberSignal")?.textContent || "—";
+    const col = document.getElementById("colorSignal")?.textContent || "—";
+    const pat = document.getElementById("detectedPattern")?.textContent || "";
+    const periodMatch = pat.match(/Period:\s*(\d+)/);
+    const period = periodMatch ? periodMatch[1] : "—";
+    const text = `AK COLOUR PREDICTION (${tf}) | Period: ${period} | Signal: ${sig} | #${num} (${col})`;
+    try {
+        await navigator.clipboard.writeText(text);
+        const btn = document.getElementById("copySignalBtn");
+        if (btn) {
+            btn.textContent = "✅ Copied!";
+            setTimeout(() => { btn.textContent = "📋 Copy"; }, 1800);
+        }
+    } catch (_) {}
+}

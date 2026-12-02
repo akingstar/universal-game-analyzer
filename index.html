@@ -59,6 +59,7 @@
             </div>
             <div class="flex flex-wrap items-center justify-end gap-2">
 
+                <button id="copySignalBtn" onclick="copyCurrentSignal()" title="Copy current round signal" class="text-[11px] bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 px-2.5 py-1.5 rounded-xl font-semibold transition-all cursor-pointer">📋 Copy</button>
                 <button id="soundToggleBtn" onclick="toggleSoundAlert()" title="Toggle 5-second alert sound" class="text-[11px] bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 px-2.5 py-1.5 rounded-xl font-semibold transition-all cursor-pointer">🔕 Sound</button>
                 <button onclick="exportState()" title="Download session backup" class="text-[11px] bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 px-2.5 py-1.5 rounded-xl font-semibold transition-all cursor-pointer">⬇ Backup</button>
                 <button onclick="document.getElementById('importStateFile').click()" title="Restore a session backup" class="text-[11px] bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 px-2.5 py-1.5 rounded-xl font-semibold transition-all cursor-pointer">⬆ Restore</button>

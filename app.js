@@ -972,7 +972,21 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
     for (const item of list) {
         if (item.status !== "PENDING") continue;
-        const actual = actualByPeriod.get(String(item.period));
+        if (!/^\\d+$/.test(String(item.period))) continue;
+
+        let actual = null;
+        try {
+            const predictionPeriod = BigInt(item.period);
+            for (const [actualPeriod, actualRecord] of actualByPeriod) {
+                if (BigInt(actualPeriod) === predictionPeriod) {
+                    actual = actualRecord;
+                    break;
+                }
+            }
+        } catch (_) {
+            continue;
+        }
+
         if (!actual) continue;
 
         // Settle each pending prediction only once.

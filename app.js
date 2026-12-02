@@ -67,11 +67,14 @@ function switchTimeframe(tf) {
         if (!btn) return;
         if (m === tf) {
             btn.className = "py-2.5 rounded-xl bg-emerald-500 text-slate-950 transition-all cursor-pointer shadow-lg shadow-emerald-500/20 font-extrabold";
+            btn.style.backgroundColor = "#10b981";
+            btn.style.color = "#020617";
         } else {
             btn.className = "py-2.5 rounded-xl bg-slate-900 text-slate-400 hover:text-slate-200 transition-all cursor-pointer font-bold";
+            btn.style.backgroundColor = "#0f172a";
+            btn.style.color = "#94a3b8";
         }
     });
-    if (typeof updateWingoTimers === 'function') updateWingoTimers();
     if (typeof latestWingoRecordsByTimeframe !== 'undefined' && Array.isArray(latestWingoRecordsByTimeframe[tf]) && latestWingoRecordsByTimeframe[tf].length) {
         if (typeof renderWingoHistory === 'function') renderWingoHistory(latestWingoRecordsByTimeframe[tf]);
     }
@@ -81,6 +84,7 @@ function switchTimeframe(tf) {
         else setIntegrationStatus("firebaseStatus", "Syncing (" + tf.toUpperCase() + ")...", false);
     }
     if (typeof renderDashboard === 'function') renderDashboard();
+    if (typeof updateWingoTimers === 'function') updateWingoTimers();
     if (window.__wingoHistoryReady &&
         latestWingoRecordsByTimeframe &&
         latestWingoRecordsByTimeframe[tf]) {
@@ -1038,7 +1042,7 @@ function renderWingoPerformanceDashboard() {
             " · EXPIRED=" + count("EXPIRED")
         );
         lines.push(tf.toUpperCase() + " · performance rows=" + evaluated);
-        lines.push(tf.toUpperCase() + " · cloud=" + cloudSummary);
+        lines.push(tf.toUpperCase() + " · cloud: " + cloudSummary);
     }
 
     panel.innerHTML = lines.map(line => {
@@ -2036,7 +2040,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
         <div class="flex flex-wrap gap-1.5 text-[10px] mb-2.5">
             <span class="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">B/S ${bsPass}/${bsTotal} (${pct(bsPass, bsTotal)})</span>
             <span class="px-2 py-0.5 rounded-lg bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-bold">Col ${colPass}/${colTotal} (${pct(colPass, colTotal)})</span>
-            <span class="px-2 py-0.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold">Top-3: ${t3Pass}/${t3Total} (${pct(t3Pass, t3Total)})</span>
+            <span class="px-2 py-0.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold">Top-3 ${t3Pass}/${t3Total} (${pct(t3Pass, t3Total)})</span>
             <span class="px-2 py-0.5 rounded-lg bg-violet-500/15 text-violet-300 border border-violet-500/30 font-bold"># ${numPass}/${numTotal} (${pct(numPass, numTotal)})</span>
             <span class="px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">PENDING ${pending}</span>${expired ? `<span class="px-2 py-0.5 rounded-lg bg-slate-800 text-slate-400 font-bold">EXPIRED ${expired}</span>` : ""}
         </div>
@@ -3453,10 +3457,11 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
 
         // Display live results immediately, before Firebase is contacted.
         latestLiveWingoRecordsByTimeframe[tf] = liveRecords;
-        latestWingoRecordsByTimeframe[tf] = liveRecords;
+        const quickMerged = mergeWingoRecords(latestWingoRecordsByTimeframe[tf] || [], liveRecords);
+        latestWingoRecordsByTimeframe[tf] = quickMerged;
         if (isActive()) {
-            latestWingoRecords = liveRecords;
-            renderWingoHistory(liveRecords);
+            latestWingoRecords = quickMerged;
+            renderWingoHistory(quickMerged);
         }
 
         // Firebase is optional history storage; limit its waiting time.

@@ -127,6 +127,33 @@ export default {
         { status: 400, headers }
       );
 
+    // Normalize the cache key so frontend timestamp parameters
+    // cannot bypass the short edge cache.
+    const cache = typeof caches !== "undefined" ? caches.default : null;
+    const cacheUrl = new URL(request.url);
+    cacheUrl.pathname = "/__wingo_edge_cache";
+    cacheUrl.search = "?game=" + encodeURIComponent(game);
+    const cacheKey = new Request(cacheUrl.toString(), { method: "GET" });
+
+    if (cache) {
+      try {
+        const cached = await cache.match(cacheKey);
+        if (cached) {
+          return new Response(cached.body, {
+            status: cached.status,
+            statusText: cached.statusText,
+            headers: {
+              ...Object.fromEntries(cached.headers),
+              ...headers,
+              "X-Edge-Cache": "HIT"
+            }
+          });
+        }
+      } catch (cacheError) {
+        console.warn("Wingo edge cache read failed:", cacheError);
+      }
+    }
+
     try {
       const upstream = await fetch(ENDPOINTS[game], {
         headers: {
@@ -142,7 +169,7 @@ export default {
       const data = await upstream.json();
       const rows = extractRows(data);
 
-      return Response.json({
+      const payload = {
         ...data,
         meta: {
           game,
@@ -150,7 +177,28 @@ export default {
           serverCollection: "enabled",
           note: "Scheduled collection stores results in Firebase."
         }
-      }, { headers });
+      };
+
+      // Cache only successful normalized-game responses for five seconds.
+      // Browser responses remain no-store; only the Cloudflare edge cache
+      // uses this short TTL.
+      if (cache) {
+        try {
+          const cacheable = Response.json(payload, {
+            headers: {
+              ...headers,
+              "Cache-Control": "public, max-age=0, s-maxage=5"
+            }
+          });
+          await cache.put(cacheKey, cacheable);
+        } catch (cacheError) {
+          console.warn("Wingo edge cache write failed:", cacheError);
+        }
+      }
+
+      return Response.json(payload, {
+        headers: { ...headers, "X-Edge-Cache": "MISS" }
+      });
 
     } catch (error) {
       return Response.json({

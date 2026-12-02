@@ -1207,10 +1207,19 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
         store[tf] = list.filter(item => retained.has(item));
         try {
+            const serializedStore = JSON.stringify(store);
             localStorage.setItem(
                 WINGO_LOCKED_PREDICTIONS_KEY,
-                JSON.stringify(store)
+                serializedStore
             );
+
+            const savedStore = localStorage.getItem(
+                WINGO_LOCKED_PREDICTIONS_KEY
+            );
+
+            if (savedStore !== serializedStore) {
+                console.warn("Prediction storage verification failed.");
+            }
         } catch (error) {
             console.warn("Prediction storage save:", error);
         }

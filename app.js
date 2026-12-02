@@ -1062,9 +1062,19 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
             console.warn("Invalid actual size; settlement skipped:", item.period);
             continue;
         }
-        if (actual.color !== undefined &&
-            actual.color !== expectedColour &&
-            actual.color !== "VIOLET") {
+        const actualColourValue = actual.color === undefined ||
+            actual.color === null
+            ? ""
+            : String(actual.color).trim().toUpperCase();
+
+        const allowedColours = actual.number === 0
+            ? ["RED", "VIOLET", "RED/VIOLET"]
+            : actual.number === 5
+                ? ["GREEN", "VIOLET", "GREEN/VIOLET"]
+                : [expectedColour];
+
+        if (actualColourValue &&
+            !allowedColours.includes(actualColourValue)) {
             console.warn("Invalid actual color; settlement skipped:", item.period);
             continue;
         }

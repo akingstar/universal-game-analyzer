@@ -670,9 +670,12 @@ function renderAutoPredictionHistory(tf) {
     const settled = items.filter(x => ["PASS", "FAIL"].includes(x.status));
     const passed = settled.filter(x => x.status === "PASS").length;
     const failed = settled.length - passed;
+    const winRate = settled.length
+        ? (passed / settled.length * 100).toFixed(1)
+        : "0.0";
 
     summary.textContent =
-        `PASS ${passed} · FAIL ${failed} · WAIT ${items.filter(x => x.status === "WAIT").length} · MISSED ${items.filter(x => x.status === "MISSED").length}`;
+        `AUTO WIN RATE ${winRate}% · PASS ${passed} · FAIL ${failed} · WAIT ${items.filter(x => x.status === "WAIT").length} · MISSED ${items.filter(x => x.status === "MISSED").length}`;
 
     box.replaceChildren();
 

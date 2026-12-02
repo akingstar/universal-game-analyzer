@@ -935,8 +935,17 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
     let changed = list.length !== rawList.length;
     const freshLive = Array.isArray(liveRecords) ? liveRecords : [];
+    // Only valid live results may settle a pending prediction.
     const actualByPeriod = new Map(
-        freshLive.map(record => [String(record.period), record])
+        freshLive
+            .filter(record =>
+                record &&
+                /^\\d+$/.test(String(record.period)) &&
+                Number.isInteger(record.number) &&
+                record.number >= 0 &&
+                record.number <= 9
+            )
+            .map(record => [String(record.period), record])
     );
 
     for (const item of list) {

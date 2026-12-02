@@ -28,8 +28,17 @@ function switchTimeframe(tf) {
     });
     document.getElementById("activeModeLabel").textContent = tf;
     document.getElementById("historyModeLabel").textContent = tf;
+    if (window.__wingoHistoryReady &&
+        latestWingoRecordsByTimeframe &&
+        latestWingoRecordsByTimeframe[tf]) {
+        latestWingoRecords = latestWingoRecordsByTimeframe[tf];
+        if (typeof renderWingoHistory === "function")
+            renderWingoHistory(latestWingoRecords);
+    }
     saveState();
     renderDashboard();
+    if (window.__wingoHistoryReady && ["30s", "1m"].includes(tf))
+        fetchWingoHistory(tf);
 }
 
 function updateSettings() {
@@ -107,78 +116,87 @@ function importState(input) {
 
 // Master Algorithmic Analysis Engine (Studocu + Scribd + Filo + Pattern Triggers)
 function runMasterAnalysis() {
-    const tfData = globalState.timeframes[globalState.activeTimeframe];
-    const history = tfData.history;
-    const weights = tfData.aiWeights;
+    const tf = globalState.activeTimeframe;
+    const records = ["30s", "1m"].includes(tf)
+        ? (latestWingoRecordsByTimeframe[tf] || []).slice(0, 50)
+        : [];
 
-    let patternDesc = "Adaptive Neural Matrix";
-    let calculatedBigScore = weights.bigWeight;
-    let calculatedSmallScore = weights.smallWeight;
-
-    // 1. Safe Formula / Parity Rule Check (Filo / Scribd Guide)
-    if (history.length > 0 && history[0].number !== undefined) {
-        const lastNum = history[0].number;
-        if ([0, 2, 4, 6].includes(lastNum)) {
-            calculatedSmallScore += 45;
-            patternDesc = `Safe Formula (Last Num ${lastNum} -> Small)`;
-        } else if ([1, 3, 5, 9].includes(lastNum)) {
-            calculatedBigScore += 45;
-            patternDesc = `Safe Formula (Last Num ${lastNum} -> Big)`;
-        }
+    if (!["30s", "1m"].includes(tf)) {
+        return {
+            signal: "WAIT", number: "-", color: "No verified live source",
+            confidence: 0,
+            pattern: tf + " live history source is not verified yet"
+        };
     }
 
-    // 2. Pattern Recognition (Repeat, Alternate, Double, Long Run)
-    if (history.length >= 2 && history[0].actual === history[1].actual) {
-        const streakColor = history[0].actual;
-        if (streakColor === "BIG") calculatedBigScore += 30;
-        else calculatedSmallScore += 30;
-        patternDesc = `Repeat / Dragon Streak (${streakColor})`;
-    } else if (history.length >= 3 && history[0].actual !== history[1].actual && history[1].actual !== history[2].actual) {
-        const expected = history[0].actual === "BIG" ? "SMALL" : "BIG";
-        if (expected === "BIG") calculatedBigScore += 25;
-        else calculatedSmallScore += 25;
-        patternDesc = "Alternate Split Pattern (AB-AB)";
+    if (!records.length) {
+        return {
+            signal: "WAIT",
+            number: "-",
+            color: "Waiting for live history",
+            confidence: 0,
+            pattern: "Waiting for real WinGo API results"
+        };
     }
 
-    let rawSignal = calculatedBigScore >= calculatedSmallScore ? "BIG" : "SMALL";
-    let totalScore = calculatedBigScore + calculatedSmallScore;
-    let conf = Math.min(Math.max(Math.round((Math.max(calculatedBigScore, calculatedSmallScore) / totalScore) * 100), 68), 98);
+    const bigCount = records.filter(r => r.size === "BIG").length;
+    const smallCount = records.filter(r => r.size === "SMALL").length;
+
+    let rawSignal;
+    if (bigCount > smallCount) rawSignal = "BIG";
+    else if (smallCount > bigCount) rawSignal = "SMALL";
+    else rawSignal = records[0].size;
+
+    let streak = 1;
+    while (streak < records.length &&
+           records[streak].size === records[0].size) {
+        streak++;
+    }
+
+    let patternDesc =
+        `REAL HISTORY ${records.length}: BIG ${bigCount}, SMALL ${smallCount}; ` +
+        `latest streak ${records[0].size} × ${streak}`;
 
     if (globalState.reverseMode) {
         rawSignal = rawSignal === "BIG" ? "SMALL" : "BIG";
         patternDesc += " [INVERTED]";
     }
 
-    // 0-9 Mapping & Violet Rules (0 & 5 Special Handling)
-    let predictedNum = 7;
-    let predictedColor = "GREEN";
-    const entropySeed = Date.now() + history.length;
+    // Choose the most frequent real number within the selected size.
+    const candidates = records.filter(r => r.size === rawSignal);
+    const numberCounts = new Map();
 
-    if (rawSignal === "BIG") {
-        const bigPool = [5, 6, 7, 8, 9];
-        predictedNum = bigPool[entropySeed % bigPool.length];
-        
-        if (predictedNum === 5) {
-            predictedColor = "GREEN/VIOLET";
-        } else if (predictedNum % 2 === 0) {
-            predictedColor = "RED";
-        } else {
-            predictedColor = "GREEN";
-        }
-    } else {
-        const smallPool = [0, 1, 2, 3, 4];
-        predictedNum = smallPool[entropySeed % smallPool.length];
-        
-        if (predictedNum === 0) {
-            predictedColor = "RED/VIOLET";
-        } else if (predictedNum % 2 === 0) {
-            predictedColor = "RED";
-        } else {
-            predictedColor = "GREEN";
-        }
-    }
+    candidates.forEach((record, index) => {
+        const item = numberCounts.get(record.number) || {count: 0, first: index};
+        item.count++;
+        numberCounts.set(record.number, item);
+    });
 
-    return { signal: rawSignal, number: predictedNum, color: predictedColor, confidence: conf, pattern: patternDesc };
+    const ranked = [...numberCounts.entries()].sort((a, b) =>
+        b[1].count - a[1].count || a[1].first - b[1].first
+    );
+
+    const predictedNum = ranked.length ? ranked[0][0] : records[0].number;
+    const predictedColor = predictedNum === 0
+        ? "RED/VIOLET"
+        : predictedNum === 5
+            ? "GREEN/VIOLET"
+            : predictedNum % 2 === 0 ? "RED" : "GREEN";
+
+    // This is historical frequency, not a guaranteed win probability.
+    const confidence = Math.round(
+        Math.max(bigCount, smallCount) / records.length * 100
+    );
+
+    patternDesc += "; historical frequency only, not guaranteed";
+
+    return {
+        signal: rawSignal,
+        number: predictedNum,
+        color: predictedColor,
+        confidence,
+        pattern: patternDesc
+    };
 }
 
 function executeOutcome(actualOutcome) {
@@ -192,6 +210,10 @@ function executeOutcome(actualOutcome) {
 
     const tfData = globalState.timeframes[globalState.activeTimeframe];
     const aiPrediction = runMasterAnalysis();
+    if (aiPrediction.signal === "WAIT") {
+        alert("Is timeframe ki verified live history abhi available nahi hai. Result log nahi kiya gaya.");
+        return;
+    }
     const isWin = (aiPrediction.signal === actualOutcome);
     const prevState = {
         total: tfData.total,
@@ -340,6 +362,64 @@ const FIREBASE_STATE_URL =
     FIREBASE_DATABASE_URL + "/universal-game-analyzer/state.json";
 
 let latestWingoRecords = [];
+let latestWingoRecordsByTimeframe = {
+    "30s": [], "1m": [], "3m": [], "5m": []
+};
+let wingoHistoryLoaded = false;
+let wingoFetchInProgress = false;
+
+function firebaseWingoHistoryUrl(tf) {
+    return FIREBASE_DATABASE_URL +
+        "/universal-game-analyzer/history/wingo_" + tf + ".json";
+}
+
+function mergeWingoRecords(...groups) {
+    const unique = new Map();
+
+    for (const group of groups) {
+        for (const record of group || []) {
+            if (!record || !/^\d+$/.test(String(record.period))) continue;
+            unique.set(String(record.period), record);
+        }
+    }
+
+    return [...unique.values()]
+        .sort((a, b) => {
+            const x = BigInt(a.period);
+            const y = BigInt(b.period);
+            return x > y ? -1 : x < y ? 1 : 0;
+        })
+        .slice(0, 1000);
+}
+
+async function loadSavedWingoHistory(tf) {
+    const response = await fetch(firebaseWingoHistoryUrl(tf), {
+        cache: "no-store"
+    });
+    if (!response.ok)
+        throw new Error("Firebase history HTTP " + response.status);
+    const saved = await response.json();
+    if (!saved || typeof saved !== "object") return [];
+    return Object.values(saved).map(normalizeWingoRecord).filter(Boolean);
+}
+
+async function saveWingoHistory(tf, records) {
+    if (!records.length) return;
+    const payload = {};
+    for (const record of records) {
+        payload[record.period] = {
+            issueNumber: record.period,
+            number: String(record.number)
+        };
+    }
+    const response = await fetch(firebaseWingoHistoryUrl(tf), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+    });
+    if (!response.ok)
+        throw new Error("Firebase history save HTTP " + response.status);
+}
 
 function setIntegrationStatus(id, message, good) {
     const el = document.getElementById(id);
@@ -444,50 +524,82 @@ function normalizeWingoRecord(row) {
         period,
         number,
         size: number >= 5 ? "BIG" : "SMALL",
-        color: number === 0 || number === 5
-            ? "VIOLET"
+        color: number === 0 ? "RED/VIOLET" : number === 5
+            ? "GREEN/VIOLET"
             : number % 2 === 0 ? "RED" : "GREEN"
     };
 }
 
-async function fetchWingoHistory() {
-    setIntegrationStatus("apiStatus", "Fetching...", false);
+const wingoFetchLocks = { "30s": false, "1m": false };
+
+async function fetchWingoHistory(tf = globalState.activeTimeframe) {
+    if (!["30s", "1m"].includes(tf)) return;
+    if (wingoFetchLocks[tf]) return;
+
+    wingoFetchLocks[tf] = true;
+    const isActive = () => globalState.activeTimeframe === tf;
+    if (isActive())
+        setIntegrationStatus("apiStatus", "Fetching " + tf + " live results...", false);
 
     try {
+        const saved = await loadSavedWingoHistory(tf).catch(error => {
+            console.warn("Saved " + tf + " history load:", error);
+            return [];
+        });
+
         const response = await fetch(
-            WINGO_HISTORY_URL + "?ts=" + Date.now(),
+            WINGO_HISTORY_URL + "?game=" + encodeURIComponent(tf) +
+            "&ts=" + Date.now(),
             { cache: "no-store" }
         );
         if (!response.ok) throw new Error("HTTP " + response.status);
 
         const payload = await response.json();
         const rows = extractWingoRows(payload);
-        const records = rows.map(normalizeWingoRecord).filter(Boolean);
+        const liveRecords = rows.map(normalizeWingoRecord).filter(Boolean);
+        if (!liveRecords.length)
+            throw new Error("No valid " + tf + " records returned");
 
-        if (!records.length)
-            throw new Error("No recognized records in API response");
-
-        latestWingoRecords = records;
-        renderWingoHistory(records);
-
-        // Set next period from the newest valid issue when numeric.
-        const newest = records[0].period;
-        if (/^\d+$/.test(newest)) {
-            const next = (BigInt(newest) + 1n).toString();
-            document.getElementById("periodInput").value = next;
+        const merged = mergeWingoRecords(saved, liveRecords);
+        latestWingoRecordsByTimeframe[tf] = merged;
+        if (isActive()) {
+            latestWingoRecords = merged;
+            renderWingoHistory(merged);
         }
 
-        setIntegrationStatus(
-            "apiStatus", "LIVE · " + records.length + " records", true
+        await saveWingoHistory(tf, liveRecords).catch(error =>
+            console.warn("Firebase " + tf + " history save:", error)
         );
-    } catch (error) {
-        setIntegrationStatus("apiStatus", "API unavailable", false);
-        console.warn("WinGo history:", error);
-        const box = document.getElementById("wingoHistory");
-        if (box && !latestWingoRecords.length) {
-            box.textContent =
-                "History unavailable. Check API/CORS connection and refresh.";
+
+        if (isActive()) {
+            const newest = liveRecords[0].period;
+            if (/^\d+$/.test(newest)) {
+                const periodInput = document.getElementById("periodInput");
+                if (periodInput)
+                    periodInput.value = (BigInt(newest) + 1n).toString();
+            }
+            setIntegrationStatus(
+                "apiStatus",
+                "LIVE " + tf + " · " + merged.length +
+                    " saved · " + liveRecords.length + " latest",
+                true
+            );
+            renderDashboard();
         }
+    } catch (error) {
+        console.warn(tf + " history:", error);
+        if (isActive()) {
+            const cached = latestWingoRecordsByTimeframe[tf] || [];
+            latestWingoRecords = cached;
+            if (cached.length) renderWingoHistory(cached);
+            setIntegrationStatus(
+                "apiStatus",
+                tf + " API unavailable · " + cached.length + " saved",
+                false
+            );
+        }
+    } finally {
+        wingoFetchLocks[tf] = false;
     }
 }
 
@@ -497,7 +609,7 @@ function renderWingoHistory(records) {
 
     box.replaceChildren();
 
-    records.slice(0, 12).forEach(record => {
+    records.slice(0, 50).forEach(record => {
         const row = document.createElement("div");
         row.className =
             "flex justify-between items-center bg-slate-950/80 rounded-lg px-3 py-2 border border-slate-800";
@@ -522,5 +634,10 @@ function renderWingoHistory(records) {
 }
 
 loadFirebaseState();
-fetchWingoHistory();
-setInterval(fetchWingoHistory, 30000);
+window.__wingoHistoryReady = true;
+fetchWingoHistory("30s");
+fetchWingoHistory("1m");
+setInterval(() => {
+    fetchWingoHistory("30s");
+    fetchWingoHistory("1m");
+}, 30000);

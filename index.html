@@ -105,17 +105,17 @@
         <!-- WINGO_FIREBASE_INTEGRATION_V1 -->
         <section class="glass-card border border-slate-800/80 rounded-2xl p-4 mb-4 shadow-xl">
             <div class="flex justify-between items-center mb-3">
-                <span class="text-xs font-bold text-teal-400">LIVE WINGO 1M HISTORY</span>
+                <span class="text-xs font-bold text-teal-400">LIVE WINGO HISTORY · SELECTED GAME</span>
                 <span id="apiStatus" class="text-[10px] text-amber-400">Connecting...</span>
             </div>
             <div class="flex gap-2 mb-3">
                 <button onclick="fetchWingoHistory()" class="flex-1 py-2 rounded-xl bg-emerald-600 text-slate-950 text-xs font-bold">↻ Refresh History</button>
                 <span id="firebaseStatus" class="text-[10px] text-slate-400 self-center">Firebase connecting...</span>
             </div>
-            <div id="wingoHistory" class="space-y-2 max-h-48 overflow-y-auto text-xs">
+            <div id="wingoHistory" class="space-y-2 max-h-80 overflow-y-auto text-xs">
                 <div class="text-center text-slate-500 py-3">Fetching latest results...</div>
             </div>
-            <p class="text-[9px] text-slate-500 mt-3">Source: WinGo 1 Minute API · Auto refresh every 30 seconds</p>
+            <p class="text-[9px] text-slate-500 mt-3">Sources: WinGo 30 Seconds / 1 Minute APIs · Separate histories · Auto refresh every 30 seconds</p>
         </section>
 
         <!-- AI Master Prediction Box -->
@@ -188,6 +188,6 @@
 
     </div>
 
-    <script src="app.js?v=initfix-20261202"></script>
+    <script src="app.js?v=separate-games-20261202"></script>
 <script src="/universal-game-analyzer/pwa.js" defer></script></body>
 </html>

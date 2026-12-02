@@ -2500,13 +2500,13 @@ function renderDashboard() {
         ? (wins / totalBets * 100).toFixed(1) + "%"
         : "No tracked bets";
 
-    const level = Math.max(0, Math.min(10, Number(session.recoveryLevel) || 0));
     const baseBet = [10, 50, 100, 500].includes(Number(globalState.baseBet))
         ? Number(globalState.baseBet) : 10;
-    const strategy = ["flat", "martingale"].includes(globalState.strategy)
-        ? globalState.strategy : "martingale";
-    const configuredStake = strategy === "martingale"
-        ? baseBet * Math.pow(2, level) : baseBet;
+
+    // Enforce flat-only risk policy, including legacy or imported state.
+    globalState.strategy = "flat";
+    const strategy = "flat";
+    const configuredStake = baseBet;
 
     const gameNames = {
         "30s": "WinGo 30 Seconds",

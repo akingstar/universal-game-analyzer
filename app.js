@@ -1180,8 +1180,14 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         .reduce((latest, item) => {
             if (!latest) return item;
 
-            const itemTime = Date.parse(item.evaluatedAt || "");
-            const latestTime = Date.parse(latest.evaluatedAt || "");
+            const now = Date.now();
+            const parsedItemTime = Date.parse(item.evaluatedAt || "");
+            const parsedLatestTime = Date.parse(latest.evaluatedAt || "");
+
+            const itemTime = Number.isFinite(parsedItemTime) &&
+                parsedItemTime <= now ? parsedItemTime : -1;
+            const latestTime = Number.isFinite(parsedLatestTime) &&
+                parsedLatestTime <= now ? parsedLatestTime : -1;
 
             return itemTime >= latestTime ? item : latest;
         }, null);

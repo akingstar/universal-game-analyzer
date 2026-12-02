@@ -383,12 +383,16 @@ function renderDashboard() {
     const color = document.getElementById("colorSignal");
     const pattern = document.getElementById("detectedPattern");
 
-    // Recent frequency is descriptive only, not a next-round prediction.
-    // Keep the actionable signal at WAIT because no reliable predictive
-    // advantage has been established by the historical backtest.
+    // Display the actual 7/10 historical trend calculation.
+    // This is a heuristic signal, not a guaranteed next-result prediction.
     if (signal) {
-        signal.textContent = "WAIT";
-        signal.className = "text-2xl font-black text-amber-400";
+        signal.textContent = trend.signal === "WAIT"
+            ? "WAIT"
+            : trend.signal + " · 7/10 TREND";
+        signal.className = "text-2xl font-black " +
+            (trend.signal === "BIG" ? "text-emerald-400" :
+             trend.signal === "SMALL" ? "text-rose-400" :
+             "text-amber-400");
     }
 
     const savedForTf = latestWingoRecordsByTimeframe[tf] || [];

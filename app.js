@@ -367,8 +367,8 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         // Evaluated MATCH/MISS records are never modified.
         if (prediction &&
             prediction.status === "PENDING" &&
-            (prediction.sampleSize !== 50 ||
-             prediction.model !== "transition-v1")) {
+            (prediction.sampleSize !== Math.min(100, valid.length) ||
+             prediction.model !== "history-v2")) {
             list.splice(list.indexOf(prediction), 1);
             prediction = null;
             changed = true;
@@ -376,7 +376,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
         // Lock once per upcoming period using the latest 50 live results.
         if (!prediction) {
-            const sample = valid.slice(0, 50);
+            const sample = valid.slice(0, Math.min(100, valid.length));
 
             // Estimate the next number from observed transitions:
             // when the latest number appeared previously, inspect
@@ -414,8 +414,8 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
                 size: number >= 5 ? "BIG" : "SMALL",
                 colour,
                 status: "PENDING",
-                sampleSize: 50,
-                model: "transition-v1",
+                sampleSize: sample.length,
+                model: "history-v2",
                 createdAt: new Date().toISOString()
             };
 

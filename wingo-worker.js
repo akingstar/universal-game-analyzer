@@ -600,6 +600,9 @@ export default {
       let firebaseCollection = null;
       try {
         firebaseCollection = await collectGame(game, data);
+        if (typeof autoPredictAndSettle === "function") {
+          try { await autoPredictAndSettle(game); } catch (_) {}
+        }
       } catch (collectionError) {
         console.error(
           game + " live Firebase collection failed:",
@@ -662,27 +665,6 @@ export default {
   },
 
   async scheduled(controller, env, ctx) {
-    // Upstream returns Cloudflare HTTP 403 from scheduled execution regions.
-    // Do not repeatedly poll a blocked upstream. Successful live GET requests
-    // continue collecting records through collectGame() and Firebase ETags.
-    const now = new Date().toISOString();
-    const status = {
-      lastRunAt: now,
-      completedAt: now,
-      success: true,
-      collectionMode: "live-get-only",
-      scheduledUpstreamPolling: "disabled",
-      note: "Scheduled upstream polling disabled after regional HTTP 403. Firebase history is appended from successful live GET requests.",
-      games: {
-        "30s": { ok: null, skipped: true, reason: "Live GET collection only" },
-        "1m": { ok: null, skipped: true, reason: "Live GET collection only" }
-      }
-    };
-
-    ctx.waitUntil(
-      writeCronStatus(status).catch(error => {
-        console.error("Live-only status write failed:", String(error.message || error));
-      })
-    );
+    ctx.waitUntil(collectBoth());
   }
 };

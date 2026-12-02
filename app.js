@@ -952,14 +952,15 @@ function renderWingoPerformanceDashboard() {
 
     const lines = ["LIVE PREDICTION PERFORMANCE"];
 
-    for (const tf of ["30s", "1m"]) {
+    const activeTf = globalState.activeTimeframe === "1m" ? "1m" : "30s";
+    for (const tf of [activeTf]) {
         const group = rows.filter(x => x && x.timeframe === tf);
         lines.push("");
         lines.push(tf.toUpperCase());
         lines.push(...summarize(group));
 
         const nextByModel = (window.__wingoPerModelNext && window.__wingoPerModelNext[tf]) || {};
-        const models = [...new Set([...group.map(x => x.model || "unknown"), ...Object.keys(nextByModel)])];
+        const models = [...new Set(["frequency", "recency", "ngram", "transition", ...Object.keys(nextByModel)])];
         for (const model of models) {
             lines.push("");
             lines.push("MODEL · " + model.toUpperCase());

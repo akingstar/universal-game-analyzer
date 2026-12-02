@@ -1,0 +1,93 @@
+name: Wingo Collector Diagnostic
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  diagnostic:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Test upstream APIs and Firebase read access
+        shell: bash
+        run: |
+          set -u
+
+          test_url() {
+            LABEL="$1"
+            URL="$2"
+            echo
+            echo "========== $LABEL =========="
+
+            CODE=$(curl -sS --max-time 25 \
+              -D /tmp/wingo-headers \
+              -o /tmp/wingo-body \
+              -w "%{http_code}" \
+              -H "Accept: application/json" \
+              -H "User-Agent: Mozilla/5.0" \
+              "$URL") || CODE="CURL_ERROR"
+
+            echo "HTTP: $CODE"
+            grep -iE '^(server|cf-ray|retry-after|content-type|etag):' \
+              /tmp/wingo-headers || true
+
+            python3 - <<'PY'
+          import json
+          try:
+              with open("/tmp/wingo-body", encoding="utf-8") as f:
+                  d = json.load(f)
+              data = d.get("data") or {}
+              rows = data.get("list") or d.get("history") or []
+              print("JSON: valid")
+              print("Records returned:", len(rows) if isinstance(rows, list) else "unknown")
+              if isinstance(rows, list) and rows:
+                  print("Latest record:", rows[0])
+              elif isinstance(d, dict):
+                  print("Response keys:", list(d.keys())[:15])
+          except Exception:
+              try:
+                  print("Body:", open("/tmp/wingo-body", encoding="utf-8").read(500))
+              except Exception:
+                  print("Body unavailable")
+          PY
+          }
+
+          test_url "UPSTREAM 30s" \
+            "https://draw.ar-lottery01.com/WinGo/WinGo_30S/GetHistoryIssuePage.json"
+
+          test_url "UPSTREAM 1m" \
+            "https://draw.ar-lottery01.com/WinGo/WinGo_1M/GetHistoryIssuePage.json"
+
+          for GAME in 30s 1m; do
+            echo
+            echo "========== FIREBASE READ $GAME =========="
+            URL="https://fuck-u-1fd9c-default-rtdb.firebaseio.com/universal-game-analyzer/history/wingo_${GAME}.json"
+
+            CODE=$(curl -sS --max-time 25 \
+              -D /tmp/firebase-headers \
+              -o /tmp/firebase-body \
+              -w "%{http_code}" \
+              -H "X-Firebase-ETag: true" "$URL") || CODE="CURL_ERROR"
+
+            echo "HTTP: $CODE"
+            grep -iE '^(etag|content-type):' /tmp/firebase-headers || true
+
+            python3 - <<'PY'
+          import json
+          try:
+              with open("/tmp/firebase-body", encoding="utf-8") as f:
+                  d = json.load(f)
+              if isinstance(d, dict):
+                  keys = list(d.keys())
+                  print("Firebase records:", len(keys))
+                  print("Oldest key:", min(keys) if keys else "none")
+                  print("Newest key:", max(keys) if keys else "none")
+              else:
+                  print("Firebase response type:", type(d).__name__)
+          except Exception:
+              print("Firebase response:", open("/tmp/firebase-body", encoding="utf-8").read(300))
+          PY
+          done

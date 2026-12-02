@@ -1943,11 +1943,20 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 }
 
 
+
+window.__predHistoryFilter = window.__predHistoryFilter || "all";
+function setPredHistoryFilter(mode) {
+    window.__predHistoryFilter = mode;
+    if (typeof renderDashboard === "function") renderDashboard();
+}
+
 function renderPredictionHistory(history, baseBet, strategy) {
     const host = document.getElementById("predictionHistory");
     if (!host) return;
 
-    const rows = (Array.isArray(history) ? history : []).slice(0, 30);
+    const allRows = (Array.isArray(history) ? history : []).slice(0, 30);
+    const filterMode = window.__predHistoryFilter || "all";
+    const rows = allRows;
     if (!rows.length) {
         host.innerHTML = '<p class="text-xs text-slate-400">No locked prediction records yet.</p>';
         return;
@@ -2003,6 +2012,14 @@ function renderPredictionHistory(history, baseBet, strategy) {
             resultHtml = `<div class="flex flex-wrap gap-1">${pill("B/S", okSize)}${pill("Col", okCol)}${pill("T3", okT3)}${pill("#", okNum)}</div>`;
         }
 
+        if (hasActual) {
+            const _aNum = Number(item.actualNumber);
+            if (filterMode === "bs" && ((_aNum >= 5 ? "BIG" : "SMALL") !== pSize)) return "";
+            if (filterMode === "col" && !colMatch(pCol, String(item.actualColour || item.actualColor || colFromNum(_aNum)).toUpperCase())) return "";
+            if (filterMode === "num" && _aNum !== pNum) return "";
+        } else if (filterMode !== "all") {
+            return "";
+        }
         return `<tr class="border-t border-slate-800/80 hover:bg-slate-900/50">
             <td class="px-1.5 py-2 font-mono text-[9px] text-slate-300" title="${escapeHtml(item.period)}">${escapeHtml(String(item.period).slice(-6))}</td>
             <td class="px-1.5 py-2 text-[9px]"><b class="text-cyan-300">${escapeHtml(pNum)}</b> · ${sizeSpan(pSize)} · ${colSpan(pCol)}</td>
@@ -2022,6 +2039,15 @@ function renderPredictionHistory(history, baseBet, strategy) {
             <span class="px-2 py-0.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold">Top-3: ${t3Pass}/${t3Total} (${pct(t3Pass, t3Total)})</span>
             <span class="px-2 py-0.5 rounded-lg bg-violet-500/15 text-violet-300 border border-violet-500/30 font-bold"># ${numPass}/${numTotal} (${pct(numPass, numTotal)})</span>
             <span class="px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">PENDING ${pending}</span>${expired ? `<span class="px-2 py-0.5 rounded-lg bg-slate-800 text-slate-400 font-bold">EXPIRED ${expired}</span>` : ""}
+        </div>
+        <div class="flex flex-wrap gap-1 mb-2 text-[9px]">
+            ${[["all","All"],["bs","B/S PASS"],["col","Col PASS"],["num","# PASS"]].map(([k, lbl]) =>
+                `<button onclick="setPredHistoryFilter('${k}')" class="px-2 py-1 rounded-lg font-bold cursor-pointer transition-all ${
+                    filterMode === k
+                        ? "bg-cyan-500 text-slate-950"
+                        : "bg-slate-800/80 text-slate-300 hover:bg-slate-700"
+                }" style="min-height:26px">${lbl}</button>`
+            ).join("")}
         </div>
         <div class="overflow-x-auto">
             <table class="w-full min-w-[420px] text-left text-[10px]">

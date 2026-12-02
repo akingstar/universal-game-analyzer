@@ -971,28 +971,37 @@ async function syncWingoPredictionCloud(tf) {
             }
 
             if (performance) {
-                map.set(key, { ...old, ...item });
+                // Existing remote values remain authoritative;
+                // local records may only supply missing metadata.
+                map.set(key, { ...item, ...old });
                 continue;
             }
 
-            const oldDone =
-                old.status === "MATCH" || old.status === "MISS";
-            const newDone =
-                item.status === "MATCH" || item.status === "MISS";
+            const isFinal = status =>
+                ["MATCH", "MISS", "EXPIRED"].includes(status);
 
-            if (newDone && !oldDone) {
+            const oldDone = isFinal(old.status);
+            const newDone = isFinal(item.status);
+
+            // A settled prediction is immutable. Never replace it with
+            // another settled record or revert it to PENDING.
+            if (oldDone) continue;
+
+            // Only the legitimate PENDING -> final transition is allowed.
+            if (newDone) {
                 map.set(key, item);
-            } else if (newDone === oldDone) {
-                const oldTime = Date.parse(
-                    old.evaluatedAt || old.createdAt || ""
-                ) || 0;
-                const newTime = Date.parse(
-                    item.evaluatedAt || item.createdAt || ""
-                ) || 0;
-
-                if (newTime >= oldTime)
-                    map.set(key, { ...old, ...item });
+                continue;
             }
+
+            const oldTime = Date.parse(
+                old.evaluatedAt || old.createdAt || ""
+            ) || 0;
+            const newTime = Date.parse(
+                item.evaluatedAt || item.createdAt || ""
+            ) || 0;
+
+            if (newTime >= oldTime)
+                map.set(key, { ...old, ...item });
         }
 
         const sorted = [...map.values()].sort((a, b) => {
@@ -1017,7 +1026,7 @@ async function syncWingoPredictionCloud(tf) {
         });
     };
 
-    const patchNewRows = async (path, rows) => {
+    const patchNewRows = async (path, rows, immutable = false) => {
         const existing = await readRemote(path);
         const existingByPeriod = new Map(
             existing
@@ -1031,7 +1040,28 @@ async function syncWingoPredictionCloud(tf) {
             const key = String(item.period);
             const old = existingByPeriod.get(key);
 
-            if (!old || JSON.stringify(old) !== JSON.stringify(item))
+            if (!old) {
+                patch[key] = item;
+                continue;
+            }
+
+            if (immutable) {
+                const oldFinal =
+                    ["MATCH", "MISS", "EXPIRED"].includes(old.status);
+                const nextFinal =
+                    ["MATCH", "MISS", "EXPIRED"].includes(item.status);
+
+                // Existing final records can never be overwritten.
+                // Pending records may transition to a final result.
+                if (!oldFinal &&
+                    old.status === "PENDING" &&
+                    nextFinal) {
+                    patch[key] = item;
+                }
+                continue;
+            }
+
+            if (JSON.stringify(old) !== JSON.stringify(item))
                 patch[key] = item;
         }
 
@@ -1211,13 +1241,12 @@ async function syncWingoPredictionCloud(tf) {
 
         // Period-keyed PATCH avoids replacing the entire cloud history.
         const [lockedWritten, performanceWritten] = await Promise.all([
-            patchNewRows(lockedPath + "/byPeriod", locked),
+            patchNewRows(lockedPath + "/byPeriod", locked, true),
             patchNewRows(performancePath + "/byPeriod", performance)
         ]);
 
-        const lockedPruned = await pruneRemoteLocked(
-            lockedPath + "/byPeriod", locked
-        );
+        // Automatic deletion is disabled: cloud history is append-only.
+        const lockedPruned = 0;
 
         const result = {
             ok: true,
@@ -1768,6 +1797,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
 
 
 function escapeHtml(value) {
+    if (value === undefined || value === null) value = "—";
     return String(value).replace(/[&<>"']/g, char => ({
         "&": "&amp;",
         "<": "&lt;",
@@ -2517,7 +2547,8 @@ function renderDashboard() {
 
     const setText = (id, value) => {
         const el = document.getElementById(id);
-        if (el) el.textContent = value;
+        if (el) el.textContent =
+            value === undefined || value === null ? "—" : String(value);
     };
 
     setText("currentGame", gameNames[tf] || "WinGo " + tf);
@@ -2549,7 +2580,9 @@ const WINGO_HISTORY_URL =
 const FIREBASE_DATABASE_URL =
     "https://fuck-u-1fd9c-default-rtdb.firebaseio.com";
 
-const CLOUD_WRITES_ENABLED = false;
+const CLOUD_WRITES_ENABLED = true;
+// Keep whole-app state PUT/restore disabled; sync only Wingo history and predictions.
+const FIREBASE_STATE_SYNC_ENABLED = false;
 const FIREBASE_STATE_URL =
     FIREBASE_DATABASE_URL + "/universal-game-analyzer/state.json";
 
@@ -2687,14 +2720,68 @@ async function saveWingoHistory(tf, records) {
         return;
     }
 
-    const response = await fetch(firebaseWingoHistoryUrl(tf), {
+    const historyUrl = firebaseWingoHistoryUrl(tf);
+
+    // Read the current Firebase snapshot and its ETag. Existing periods are
+    // immutable here: only genuinely missing periods may be appended.
+    const readResponse = await fetch(historyUrl, {
+        cache: "no-store",
+        headers: { "X-Firebase-ETag": "true" }
+    });
+    if (!readResponse.ok)
+        throw new Error("Firebase history read HTTP " + readResponse.status);
+
+    const remote = await readResponse.json();
+    const etag = readResponse.headers.get("ETag");
+    if (!etag)
+        throw new Error("Firebase history ETag unavailable; write safely skipped");
+
+    const appendOnly = Object.create(null);
+    for (const [period, item] of Object.entries(payload)) {
+        const existing = remote && remote[period];
+        if (!existing) {
+            appendOnly[period] = item;
+            continue;
+        }
+
+        const oldNumber = String(existing.number ?? "");
+        if (oldNumber !== String(item.number)) {
+            console.warn(
+                "Firebase history conflict preserved; existing result kept:",
+                period
+            );
+        }
+    }
+
+    const appendKeys = Object.keys(appendOnly);
+    if (!appendKeys.length) return;
+
+    const response = await fetch(historyUrl, {
         method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload)
+        headers: {
+            "Content-Type": "application/json",
+            "if-match": etag
+        },
+        body: JSON.stringify(appendOnly)
     });
 
+    if (response.status === 412)
+        throw new Error("Firebase history changed concurrently; retry on next refresh");
     if (!response.ok)
         throw new Error("Firebase history save HTTP " + response.status);
+
+    // Verify every newly appended period without changing existing records.
+    const verifyResponse = await fetch(historyUrl, { cache: "no-store" });
+    if (!verifyResponse.ok)
+        throw new Error("Firebase history verification HTTP " + verifyResponse.status);
+
+    const verified = await verifyResponse.json() || {};
+    const missing = appendKeys.filter(key =>
+        !verified[key] ||
+        String(verified[key].number) !== String(appendOnly[key].number)
+    );
+    if (missing.length)
+        throw new Error("Firebase history verification failed: " + missing.length + " records");
 }
 
 function setIntegrationStatus(id, message, good) {
@@ -2711,7 +2798,7 @@ function queueFirebaseSync() {
 }
 
 async function syncFirebaseState() {
-    if (!CLOUD_WRITES_ENABLED) return;
+    if (!FIREBASE_STATE_SYNC_ENABLED) return;
     try {
         const response = await fetch(FIREBASE_STATE_URL, {
             method: "PUT",
@@ -2727,7 +2814,7 @@ async function syncFirebaseState() {
 }
 
 async function loadFirebaseState() {
-    if (!CLOUD_WRITES_ENABLED) { setIntegrationStatus("firebaseStatus", "Local mode", true); return; }
+    if (!FIREBASE_STATE_SYNC_ENABLED) { setIntegrationStatus("firebaseStatus", "Cloud history sync enabled", true); return; }
     try {
         const response = await fetch(FIREBASE_STATE_URL, {
             cache: "no-store"
@@ -2954,8 +3041,8 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
                     " saved · " + liveRecords.length + " latest" +
                     sourceSummary +
                     (cloudSyncResult.ok
-                        ? (cloudSyncResult.local ? " · Local only" : " · Cloud synced")
-                        : " · CLOUD ERROR: " + String(cloudSyncResult.error || "Unknown error").slice(0, 180) + ""),
+                        ? (cloudSyncResult.local ? " · Predictions local only" : " · Predictions cloud synced")
+                        : " · PREDICTION CLOUD ERROR: " + String(cloudSyncResult.error || "Unknown error").slice(0, 180) + ""),
                 cloudSyncResult.ok
             );
             renderDashboard();

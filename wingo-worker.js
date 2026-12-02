@@ -52,19 +52,68 @@ function normalize(row) {
   };
 }
 
-async function collectGame(game) {
-  const upstream = await fetch(ENDPOINTS[game], {
-    headers: {
-      "Accept": "application/json",
-      "User-Agent": "Mozilla/5.0"
-    },
-    cf: { cacheTtl: 0, cacheEverything: false }
-  });
+async function fetchUpstreamWithRetry(game) {
+  const retryable = new Set([429, 500, 502, 503, 504]);
+  let lastError;
 
-  if (!upstream.ok)
-    throw new Error(game + " upstream HTTP " + upstream.status);
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      const response = await fetch(ENDPOINTS[game], {
+        headers: {
+          "Accept": "application/json",
+          "User-Agent": "Mozilla/5.0"
+        },
+        cf: { cacheTtl: 0, cacheEverything: false }
+      });
 
-  const data = await upstream.json();
+      if (response.ok) return response;
+
+      const status = response.status;
+      const detail = [
+        game + " upstream HTTP " + status,
+        "server=" + (response.headers.get("Server") || "unknown"),
+        "cf-ray=" + (response.headers.get("CF-Ray") || "unknown"),
+        "retry-after=" + (response.headers.get("Retry-After") || "none")
+      ].join("; ");
+
+      lastError = new Error(detail);
+
+      // 403 and other non-retryable HTTP errors fail immediately.
+      if (!retryable.has(status)) throw Object.assign(lastError, {
+        retryable: false
+      });
+
+      if (attempt === 3) throw lastError;
+
+      console.warn("Wingo upstream retry:", game, attempt, detail);
+    } catch (error) {
+      lastError = error;
+
+      if (error.retryable === false || attempt === 3)
+        throw error;
+
+      console.warn(
+        "Wingo upstream request attempt failed:",
+        game,
+        attempt,
+        String(error.message || error)
+      );
+    }
+
+    await new Promise(resolve => setTimeout(resolve, attempt * 1500));
+  }
+
+  throw lastError || new Error(game + " upstream unavailable");
+}
+
+async function collectGame(game, suppliedData = null) {
+  let data = suppliedData;
+
+  if (data === null) {
+    const upstream = await fetchUpstreamWithRetry(game);
+    data = await upstream.json();
+  }
+
   const rows = extractRows(data);
 
   const payload = Object.create(null);
@@ -221,21 +270,61 @@ async function collectGame(game) {
   );
 }
 
-async function collectBoth() {
-  const results = await Promise.allSettled([
-    collectGame("30s"),
-    collectGame("1m")
-  ]);
+async function writeCronStatus(summary) {
+  const url =
+    FIREBASE + "/universal-game-analyzer/worker_status.json";
 
-  for (const result of results) {
-    if (result.status === "fulfilled") {
-      console.log("Wingo auto collection:", result.value);
-    } else {
-      console.error("Wingo collection failed:", result.reason);
+  const response = await fetch(url, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(summary),
+    cf: { cacheTtl: 0, cacheEverything: false }
+  });
+
+  if (!response.ok) {
+    throw new Error("Firebase cron status HTTP " + response.status);
+  }
+
+  return true;
+}
+
+async function collectBoth() {
+  const startedAt = new Date().toISOString();
+  const games = {};
+
+  // Run one upstream collection at a time to avoid parallel request bursts.
+  for (const game of ["30s", "1m"]) {
+    try {
+      const result = await collectGame(game);
+      games[game] = { ok: true, ...result };
+      console.log("Wingo auto collection:", games[game]);
+    } catch (error) {
+      games[game] = {
+        ok: false,
+        error: String(error.message || error || "Unknown error")
+      };
+      console.error("Wingo collection failed:", game, games[game].error);
     }
   }
 
-  return results;
+  const summary = {
+    lastRunAt: startedAt,
+    completedAt: new Date().toISOString(),
+    success: Object.values(games).every(x => x.ok),
+    games
+  };
+
+  try {
+    await writeCronStatus(summary);
+    console.log("Wingo cron status saved:", summary);
+  } catch (error) {
+    console.error(
+      "Wingo cron status save failed:",
+      String(error.message || error)
+    );
+  }
+
+  return summary;
 }
 
 export default {
@@ -251,7 +340,37 @@ export default {
         { status: 405, headers }
       );
 
-    const game = new URL(request.url).searchParams.get("game") || "1m";
+    const requestUrl = new URL(request.url);
+
+    if (requestUrl.searchParams.get("status") === "1") {
+      try {
+        const statusResponse = await fetch(
+          FIREBASE + "/universal-game-analyzer/worker_status.json",
+          {
+            headers: { "Accept": "application/json" },
+            cf: { cacheTtl: 0, cacheEverything: false }
+          }
+        );
+
+        if (!statusResponse.ok) {
+          throw new Error("Firebase status HTTP " + statusResponse.status);
+        }
+
+        const status = await statusResponse.json();
+
+        return Response.json({
+          statusAvailable: status !== null,
+          collection: status
+        }, { headers });
+      } catch (error) {
+        return Response.json({
+          statusAvailable: false,
+          error: String(error.message || error)
+        }, { status: 502, headers });
+      }
+    }
+
+    const game = requestUrl.searchParams.get("game") || "1m";
 
     if (!ENDPOINTS[game])
       return Response.json(
@@ -301,10 +420,30 @@ export default {
       const data = await upstream.json();
       const rows = extractRows(data);
 
+      // Reuse this successful live response for the existing
+      // ETag-protected, append-only Firebase collector.
+      let firebaseCollection = null;
+      try {
+        firebaseCollection = await collectGame(game, data);
+      } catch (collectionError) {
+        console.error(
+          game + " live Firebase collection failed:",
+          String(collectionError.message || collectionError)
+        );
+      }
+
       const payload = {
         ...data,
         meta: {
           game,
+          firebaseCollection: firebaseCollection
+            ? {
+                ok: true,
+                saved: firebaseCollection.saved,
+                alreadyPresent: firebaseCollection.alreadyPresent,
+                conflictsSkipped: firebaseCollection.conflictsSkipped
+              }
+            : { ok: false, error: "Firebase append failed; check Worker logs" },
           returnedRecords: rows.length,
           upstreamPage: Number(data?.data?.pageNo) || 1,
           upstreamTotalPages: Number(data?.data?.totalPage) || null,
@@ -312,7 +451,7 @@ export default {
           historyComplete: false,
           historyScope: "latest-page-only",
           paginationSupported: false,
-          serverCollection: "enabled",
+          serverCollection: "configured",
           note: "Only the latest upstream page is available; complete history is not confirmed."
         }
       };
@@ -348,6 +487,27 @@ export default {
   },
 
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(collectBoth());
+    // Upstream returns Cloudflare HTTP 403 from scheduled execution regions.
+    // Do not repeatedly poll a blocked upstream. Successful live GET requests
+    // continue collecting records through collectGame() and Firebase ETags.
+    const now = new Date().toISOString();
+    const status = {
+      lastRunAt: now,
+      completedAt: now,
+      success: true,
+      collectionMode: "live-get-only",
+      scheduledUpstreamPolling: "disabled",
+      note: "Scheduled upstream polling disabled after regional HTTP 403. Firebase history is appended from successful live GET requests.",
+      games: {
+        "30s": { ok: null, skipped: true, reason: "Live GET collection only" },
+        "1m": { ok: null, skipped: true, reason: "Live GET collection only" }
+      }
+    };
+
+    ctx.waitUntil(
+      writeCronStatus(status).catch(error => {
+        console.error("Live-only status write failed:", String(error.message || error));
+      })
+    );
   }
 };

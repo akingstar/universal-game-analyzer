@@ -609,117 +609,27 @@ function renderStrategyHistory(records, baseBet) {
             .toString().padStart(currentPeriod.length, "0");
     }
 
+    // Always show a BIG/SMALL direction for each strategy.
+    // If a threshold is not reached, use the latest 10-result majority.
+    const majoritySignal = nextBig >= nextSmall
+        ? (nextBig === nextSmall && nextSample[0]
+            ? nextSample[0].size : "BIG")
+        : "SMALL";
+
     const nextStrategySignals = [7, 8, 9].map(threshold => {
-        let signal = "WAIT";
+        let signal = majoritySignal;
+
         if (nextSample.length >= 10) {
             if (nextBig >= threshold) signal = "BIG";
             else if (nextSmall >= threshold) signal = "SMALL";
         }
+
         return { threshold, signal };
     });
 
-
-    // Persist each strategy's next-period signal and evaluate it on arrival.
-    const strategySignalStorageKey = "wingo_strategy_signal_history_v1";
-    let strategySignalHistory = [];
-
-    try {
-        const savedSignals = JSON.parse(
-            localStorage.getItem(strategySignalStorageKey) || "[]"
-        );
-        if (Array.isArray(savedSignals)) strategySignalHistory = savedSignals;
-    } catch (_) {
-        strategySignalHistory = [];
-    }
-
-    for (const entry of strategySignalHistory) {
-        if (entry.status !== "PENDING") continue;
-
-        const actualRecord = liveStrategyRecords.find(
-            r => String(r.period) === String(entry.period)
-        );
-
-        if (actualRecord && ["BIG", "SMALL"].includes(actualRecord.size)) {
-            entry.actual = actualRecord.size;
-            entry.status = entry.prediction === actualRecord.size ? "PASS" : "FAIL";
-        }
-    }
-
-    if (/^\d+$/.test(String(nextPeriod))) {
-        for (const item of nextStrategySignals) {
-            const exists = strategySignalHistory.some(
-                entry => String(entry.period) === String(nextPeriod) &&
-                         entry.threshold === item.threshold
-            );
-
-            if (!exists && item.signal !== "WAIT") {
-                strategySignalHistory.push({
-                    period: String(nextPeriod),
-                    threshold: item.threshold,
-                    prediction: item.signal,
-                    actual: "",
-                    status: item.signal === "WAIT" ? "WAIT" : "PENDING"
-                });
-            }
-        }
-    }
-
-    strategySignalHistory = strategySignalHistory.filter(
-        entry => entry.status !== "WAIT"
-    );
-    strategySignalHistory.sort((a, b) => {
-        const x = BigInt(a.period), y = BigInt(b.period);
-        return x > y ? -1 : x < y ? 1 : 0;
-    });
-    strategySignalHistory = strategySignalHistory.slice(0, 150);
-
-    try {
-        localStorage.setItem(
-            strategySignalStorageKey,
-            JSON.stringify(strategySignalHistory)
-        );
-    } catch (_) {}
-
-    const strategySignalHistoryPanel = [7, 8, 9].map(threshold => {
-        const allSignals = strategySignalHistory.filter(
-            entry => entry.threshold === threshold
-        );
-        const passed = allSignals.filter(entry => entry.status === "PASS").length;
-        const failed = allSignals.filter(entry => entry.status === "FAIL").length;
-        const settled = passed + failed;
-        const accuracy = settled ? ((passed / settled) * 100).toFixed(1) : "—";
-
-        const rows = allSignals.slice(0, 6);
-
-        return `
-            <div class="mt-3">
-                <p class="text-xs font-bold text-slate-300">${threshold}/10 · Recent results</p>
-                <div class="grid grid-cols-4 gap-1 my-2 text-center">
-                    <div><strong class="text-emerald-400">${passed}</strong><p class="text-[9px] text-slate-500">PASS</p></div>
-                    <div><strong class="text-rose-400">${failed}</strong><p class="text-[9px] text-slate-500">FAIL</p></div>
-                    <div><strong class="text-cyan-300">${accuracy}${settled ? "%" : ""}</strong><p class="text-[9px] text-slate-500">ACCURACY</p></div>
-                    <div><strong class="text-amber-400">${allSignals.filter(entry => entry.status === "PENDING").length}</strong><p class="text-[9px] text-slate-500">PENDING</p></div>
-                </div>
-                ${rows.length ? rows.map(entry => `
-                    <div class="flex justify-between gap-2 text-[10px] border-b border-slate-800 py-1">
-                        <span class="text-slate-400">${entry.period}</span>
-                        <span>${entry.prediction}</span>
-                        <span>${entry.actual || "—"}</span>
-                        <strong class="${
-                            entry.status === "PASS" ? "text-emerald-400" :
-                            entry.status === "FAIL" ? "text-rose-400" :
-                            entry.status === "PENDING" ? "text-amber-400" :
-                            "text-slate-400"
-                        }">${entry.status}</strong>
-                    </div>
-                `).join("") : '<p class="text-[10px] text-slate-500">No signals yet</p>'}
-            </div>
-        `;
-    }).join("");
-
     const nextSignalPanel = `
         <div class="rounded-xl border border-cyan-800 bg-slate-900 p-3 mb-3">
-            <strong class="text-sm text-cyan-300">NEXT ROUND · STRATEGY SIGNALS</strong>
+            <strong class="text-sm text-cyan-300">NEXT ROUND · STRATEGY PREDICTIONS</strong>
             <p class="text-[10px] text-slate-400 mt-1">
                 Period ${nextPeriod} · Latest ${nextSample.length}/10 actual results
                 · BIG ${nextBig} / SMALL ${nextSmall}
@@ -727,22 +637,16 @@ function renderStrategyHistory(records, baseBet) {
             <div class="grid grid-cols-3 gap-2 mt-3">
                 ${nextStrategySignals.map(item => `
                     <div class="rounded-lg bg-slate-950 border border-slate-800 p-2 text-center">
-                        <p class="text-[10px] text-slate-400">${item.threshold}/10</p>
+                        <p class="text-[10px] text-slate-400">${item.threshold}/10 STRATEGY</p>
                         <p class="font-black text-sm ${
-                            item.signal === "BIG" ? "text-emerald-400" :
-                            item.signal === "SMALL" ? "text-rose-400" :
-                            "text-amber-400"
+                            item.signal === "BIG" ? "text-emerald-400" : "text-rose-400"
                         }">${item.signal}</p>
                     </div>
                 `).join("")}
             </div>
             <p class="text-[9px] text-slate-500 mt-2">
-                Independent trend signals; main 50–100 result prediction remains separate.
+                Direction based on threshold signal or latest 10-result majority fallback.
             </p>
-            <div class="mt-3 border-t border-slate-800 pt-2">
-                <strong class="text-xs text-cyan-300">STRATEGY PASS / FAIL HISTORY</strong>
-                ${strategySignalHistoryPanel}
-            </div>
         </div>`;
 
     host.innerHTML = nextSignalPanel + sections.join("");

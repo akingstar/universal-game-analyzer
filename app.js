@@ -2220,8 +2220,79 @@ function renderStrategyHistory(records, baseBet) {
         ["Kalman Filter 2026", a => kalmanFilter(a)],
         ["Quant Council 80%", a => quantCouncil(a)],
         ["Entropy Regime 2026", a => entropyRegime(a)],
-        ["Markov Regime 2026", a => markovRegime(a)]
+        ["Markov Regime 2026", a => markovRegime(a)],
+        ["Fibonacci 8/13/21", a => fibBlend(a)],
+        ["DEMA 5/15", a => demaCross(a)],
+        ["3-Step Lag Echo", a => lag3(a)],
+        ["Streak 5+ Exhaustion", a => streakStrict(a, 5)],
+        ["Chi-Square Revert", a => chiSquareRevert(a)],
+        ["Multi-Scale 5/10/20", a => multiScale(a)],
+        ["Echo 100-Window", a => echo100(a)],
+        ["Momentum Divergence", a => momDiverge(a)],
+        ["Median Balance 30", a => opposite(majority(a.slice(-30)))],
+        ["Meta-2026 Ensemble", a => meta2026(a)]
     ];
+
+    function fibBlend(a) {
+        const votes = [majority(a.slice(-8)), majority(a.slice(-13)), majority(a.slice(-21))].filter(Boolean);
+        return majority(votes);
+    }
+
+    function demaCross(a) {
+        if (a.length < 15) return majority(a);
+        const ema = (arr, k) => {
+            const scores = {};
+            arr.forEach((x, i) => scores[x] = (scores[x] || 0) + Math.pow(1 - 2 / (k + 1), arr.length - 1 - i));
+            return scores;
+        };
+        const fast = ema(a.slice(-5), 5), slow = ema(a.slice(-15), 15);
+        const cats = [...new Set(a.slice(-15))];
+        return cats.sort((x, y) => ((fast[y] || 0) - (slow[y] || 0)) - ((fast[x] || 0) - (slow[x] || 0)))[0] || majority(a);
+    }
+
+    function lag3(a) {
+        if (a.length < 4) return majority(a);
+        const t = a[a.length - 3], f = [];
+        for (let i = 0; i < a.length - 3; i++) if (a[i] === t) f.push(a[i + 3]);
+        return majority(f) || majority(a.slice(-10));
+    }
+
+    function chiSquareRevert(a) {
+        const w = a.slice(-30);
+        if (w.length < 30) return null;
+        const cats = [...new Set(w)].slice(0, 2);
+        if (cats.length < 2) return opposite(w[0]);
+        const c0 = w.filter(x => x === cats[0]).length;
+        const c1 = w.length - c0;
+        const exp = w.length / 2;
+        const chi2 = ((c0 - exp) ** 2) / exp + ((c1 - exp) ** 2) / exp;
+        if (chi2 < 2.5) return null;
+        return c0 > c1 ? cats[1] : cats[0];
+    }
+
+    function multiScale(a) {
+        return majority([majority(a.slice(-5)), majority(a.slice(-10)), majority(a.slice(-20))].filter(Boolean));
+    }
+
+    function echo100(a) {
+        const w = a.slice(-100);
+        if (w.length < 10) return majority(w);
+        const pat = w.slice(-3).join("|"), f = [];
+        for (let i = 0; i < w.length - 3; i++) {
+            if (w.slice(i, i + 3).join("|") === pat) f.push(w[i + 3]);
+        }
+        return f.length ? majority(f) : null;
+    }
+
+    function momDiverge(a) {
+        if (a.length < 12) return majority(a);
+        const m5 = majority(a.slice(-5)), m12 = majority(a.slice(-12));
+        return m5 === m12 ? m5 : opposite(m5);
+    }
+
+    function meta2026(a) {
+        return majority([slidingBandit(a), kalmanFilter(a), markov2Step(a)].filter(Boolean));
+    }
 
     function slidingBandit(a) {
         if (a.length < 15) return majority(a);

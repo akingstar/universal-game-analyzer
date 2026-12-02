@@ -953,6 +953,10 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         const actual = actualByPeriod.get(String(item.period));
         if (!actual) continue;
 
+        // Settle each pending prediction only once.
+        if (item.status !== "PENDING") continue;
+        if (item.actualNumber !== undefined || item.evaluatedAt) continue;
+
         item.actualNumber = actual.number;
         item.actualSize = actual.size;
         item.actualColour = actual.color;

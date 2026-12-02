@@ -3583,6 +3583,10 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         }
     } finally {
         wingoFetchLocks[tf] = false;
+        if ((!latestLiveWingoRecordsByTimeframe[tf] || !latestLiveWingoRecordsByTimeframe[tf].length) && !window["__wingoRetry_" + tf]) {
+            window["__wingoRetry_" + tf] = true;
+            setTimeout(() => fetchWingoHistory(tf), 2000);
+        }
     }
 }
 
@@ -3626,8 +3630,20 @@ loadFirebaseState();
 window.__wingoHistoryReady = true;
 loadArchivedComparisonTimeframes();
 renderTimeframeComparison();
+if (typeof loadSavedWingoHistory === "function") {
+    const bootTf = globalState.activeTimeframe || "30s";
+    loadSavedWingoHistory(bootTf).then(rows => {
+        if (Array.isArray(rows) && rows.length && (!latestWingoRecordsByTimeframe[bootTf] || !latestWingoRecordsByTimeframe[bootTf].length)) {
+            latestWingoRecordsByTimeframe[bootTf] = rows;
+            if (globalState.activeTimeframe === bootTf) {
+                renderWingoHistory(rows);
+                renderDashboard();
+            }
+        }
+    }).catch(() => {});
+}
 fetchWingoHistory("30s");
-fetchWingoHistory("1m");
+setTimeout(() => fetchWingoHistory("1m"), 600);
 
 // Independent 30-second and 1-minute live result timers.
 const wingoTimerSlot = document.getElementById("wingoTimerSlot");

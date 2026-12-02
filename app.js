@@ -3625,6 +3625,11 @@ function renderWingoHistory(records) {
     });
 }
 
+// Independent 30-second and 1-minute live result timers.
+const wingoTimerSlot = document.getElementById("wingoTimerSlot");
+let last30Slot = Math.floor(Date.now() / 30000);
+let last60Slot = Math.floor(Date.now() / 60000);
+
 switchTimeframe(globalState.activeTimeframe);
 loadFirebaseState();
 window.__wingoHistoryReady = true;
@@ -3645,10 +3650,7 @@ if (typeof loadSavedWingoHistory === "function") {
 fetchWingoHistory("30s");
 setTimeout(() => fetchWingoHistory("1m"), 600);
 
-// Independent 30-second and 1-minute live result timers.
-const wingoTimerSlot = document.getElementById("wingoTimerSlot");
-let last30Slot = Math.floor(Date.now() / 30000);
-let last60Slot = Math.floor(Date.now() / 60000);
+
 
 function updateWingoTimers() {
     const now = Date.now();

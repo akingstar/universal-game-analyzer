@@ -608,22 +608,27 @@ function renderWingoHistory(records) {
     records.slice(0, 50).forEach(record => {
         const row = document.createElement("div");
         row.className =
-            "flex justify-between items-center bg-slate-950/80 rounded-lg px-3 py-2 border border-slate-800";
+            "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 sm:gap-3 bg-slate-950/80 rounded-xl px-2.5 sm:px-3 py-3 border border-slate-800";
 
         const issue = document.createElement("span");
-        issue.className = "font-mono text-slate-400";
+        issue.className = "min-w-0 truncate font-mono text-[10px] sm:text-xs text-slate-400";
         issue.textContent = record.period;
+        issue.title = record.period;
 
         const result = document.createElement("span");
-        result.className = "font-bold text-slate-200";
+        result.className = "whitespace-nowrap font-bold text-xs sm:text-sm text-slate-100";
         result.textContent = record.number + " · " + record.size;
 
         const color = document.createElement("span");
-        color.className = "font-bold " +
-            (record.color === "GREEN" ? "text-emerald-400" :
-             record.color === "RED" ? "text-rose-400" : "text-purple-400");
+        color.className = "whitespace-nowrap text-[10px] sm:text-xs font-bold " +
+            (record.color.includes("GREEN") ? "text-emerald-400" :
+             record.color.includes("RED") && !record.color.includes("VIOLET") ? "text-rose-400" :
+             "text-purple-400");
         color.textContent = record.color;
 
+        row.setAttribute("aria-label",
+            "Issue " + record.period + ", number " + record.number +
+            ", " + record.size + ", color " + record.color);
         row.append(issue, result, color);
         box.appendChild(row);
     });

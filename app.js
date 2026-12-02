@@ -307,7 +307,7 @@ async function loadArchivedComparisonTimeframes() {
 
 const WINGO_LOCKED_PREDICTIONS_KEY = "wingo_locked_predictions_v1";
 
-function getLockedWingoPrediction(tf, records) {
+function getLockedWingoPrediction(tf, records, liveRecords) {
     let store = {};
     try {
         store = JSON.parse(
@@ -318,8 +318,9 @@ function getLockedWingoPrediction(tf, records) {
     }
 
     const list = Array.isArray(store[tf]) ? store[tf] : [];
+    const freshLive = Array.isArray(liveRecords) ? liveRecords : [];
     const actualByPeriod = new Map(
-        records.map(record => [String(record.period), record])
+        freshLive.map(record => [String(record.period), record])
     );
     let changed = false;
 
@@ -343,10 +344,18 @@ function getLockedWingoPrediction(tf, records) {
         record.number >= 0 && record.number <= 9
     );
 
+    const freshValid = freshLive.filter(record =>
+        record && /^\d+$/.test(String(record.period)) &&
+        Number.isInteger(record.number) &&
+        record.number >= 0 && record.number <= 9
+    );
+
     let prediction = null;
 
-    if (valid.length >= 50) {
-        const latestPeriod = String(valid[0].period);
+    // Use merged actual history for the 50-result sample,
+    // but require fresh live data to establish the next target period.
+    if (freshValid.length > 0 && valid.length >= 50) {
+        const latestPeriod = String(freshValid[0].period);
         const nextPeriod = (BigInt(latestPeriod) + 1n)
             .toString().padStart(latestPeriod.length, "0");
 
@@ -488,7 +497,10 @@ function renderDashboard() {
     }
 
     // One immutable experimental prediction for the next period.
-    const predictionState = getLockedWingoPrediction(tf, validLive);
+    const predictionHistory = latestWingoRecordsByTimeframe[tf] || [];
+    const predictionState = getLockedWingoPrediction(
+        tf, predictionHistory, validLive
+    );
     const upcomingPrediction = predictionState.prediction;
     const predictedNumber = upcomingPrediction
         ? upcomingPrediction.number : null;

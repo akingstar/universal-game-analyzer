@@ -475,6 +475,24 @@ function selectWingoPredictionModel(records) {
     const validation = validationStats[selected];
     const nextGuesses = guess(history, selected);
 
+    // Confidence uses independent walk-forward validation results.
+    const validationScore =
+        validation.sizeAccuracy * 0.50 +
+        validation.top3Accuracy * 0.30 +
+        validation.top1Accuracy * 0.20;
+
+    const confidence =
+        validation.tested >= 20 && validationScore >= 60 ? "HIGH" :
+        validation.tested >= 10 && validationScore >= 55 ? "MEDIUM" :
+        "LOW";
+
+    const confidenceReason =
+        validation.tested < 10 ? "Insufficient validation samples" :
+        validationScore < 55 ? "Historical score below 55%" :
+        validation.tested < 20 ? "Limited validation samples" :
+        validationScore < 60 ? "Historical score below HIGH threshold" :
+        "20+ tests and score at least 60%";
+
     return {
         number: nextGuesses.length ? nextGuesses[0] : 0,
         top3: nextGuesses,
@@ -487,10 +505,9 @@ function selectWingoPredictionModel(records) {
         trainingTestCount: trainingStats[selected].tested,
         modelSelectionScore: selectionScore(trainingStats[selected]),
         modelStats: validationStats,
-        confidence: validation.tested >= 10 && validation.sizeAccuracy >= 60
-            ? "HIGH"
-            : validation.tested >= 10 && validation.sizeAccuracy >= 55
-                ? "MEDIUM" : "LOW"
+        confidence,
+        confidenceReason,
+        validationScore
     };
 }
 
@@ -1571,6 +1588,9 @@ function renderDashboard() {
               " · Top-3 score: " +
               Number(upcomingPrediction.historicalTop3Accuracy || 0).toFixed(1) + "%" +
               " · Historical score: " + (upcomingPrediction.confidence || "LOW") +
+              " · Reason: " + (upcomingPrediction.confidenceReason || "Not available") +
+              " · Validation score: " +
+              Number(upcomingPrediction.validationScore || 0).toFixed(1) + "%" +
               " · Training selection score: " +
               Number(upcomingPrediction.trainingSizeAccuracy || 0).toFixed(1) + "%" +
               " (" + (upcomingPrediction.trainingTestCount || 0) + " tests)" +

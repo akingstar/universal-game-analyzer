@@ -1026,7 +1026,7 @@ function renderDashboard() {
               " · Top-1: " + upcomingPrediction.number +
               " · Top-3: " + top3 +
               " · BIG/SMALL: " + upcomingPrediction.size +
-              " · Model: " + String(upcomingPrediction.model || "").replace("history-v5-", "") +
+              " · Model: " + String(upcomingPrediction.model || "").replace("history-v7-", "") +
               " · Historical tests: " + (upcomingPrediction.backtestCount || 0) +
               " · Size score: " +
               Number(upcomingPrediction.historicalSizeAccuracy || 0).toFixed(1) + "%" +

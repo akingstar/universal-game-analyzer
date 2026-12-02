@@ -1,3 +1,5 @@
+let firebaseSyncTimer = null;
+
 let globalState = JSON.parse(localStorage.getItem('universal_terminal_v90')) || {
     activeTimeframe: '30s',
     baseBet: 10,
@@ -337,7 +339,6 @@ const FIREBASE_DATABASE_URL =
 const FIREBASE_STATE_URL =
     FIREBASE_DATABASE_URL + "/universal-game-analyzer/state.json";
 
-let firebaseSyncTimer = null;
 let latestWingoRecords = [];
 
 function setIntegrationStatus(id, message, good) {

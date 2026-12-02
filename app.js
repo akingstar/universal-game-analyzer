@@ -1278,19 +1278,7 @@ fetchWingoHistory("30s");
 fetchWingoHistory("1m");
 
 // Independent 30-second and 1-minute live result timers.
-let wingoCountdown = document.getElementById("wingoLiveCountdown");
-
-if (!wingoCountdown) {
-    wingoCountdown = document.createElement("div");
-    wingoCountdown.id = "wingoLiveCountdown";
-    wingoCountdown.style.cssText =
-        "position:fixed;right:10px;bottom:12px;z-index:9999;" +
-        "background:#0f172a;color:#e2e8f0;border:1px solid #0891b2;" +
-        "border-radius:12px;padding:10px 12px;font-size:12px;" +
-        "line-height:1.8;box-shadow:0 4px 16px #0008;";
-    document.body.appendChild(wingoCountdown);
-}
-
+const wingoTimerSlot = document.getElementById("wingoTimerSlot");
 let last30Slot = Math.floor(Date.now() / 30000);
 let last60Slot = Math.floor(Date.now() / 60000);
 
@@ -1298,16 +1286,22 @@ function updateWingoTimers() {
     const now = Date.now();
     const slot30 = Math.floor(now / 30000);
     const slot60 = Math.floor(now / 60000);
+    const tf = globalState.activeTimeframe || "30s";
 
-    const remaining30 = Math.ceil((30000 - (now % 30000)) / 1000);
-    const remaining60 = Math.ceil((60000 - (now % 60000)) / 1000);
+    const interval = tf === "1m" ? 60000 : 30000;
+    const remaining = Math.ceil((interval - (now % interval)) / 1000);
+    const label = tf === "1m" ? "1 MIN" : "30 SEC";
 
-    wingoCountdown.innerHTML =
-        '<div style="font-weight:800;color:#22d3ee">LIVE RESULT TIMERS</div>' +
-        '<div>30 SEC · Next live check: <b>' + remaining30 + 's</b></div>' +
-        '<div>1 MIN · Next live check: <b>' + remaining60 + 's</b></div>' +
-        '<div style="font-size:10px;color:#fbbf24;margin-top:3px">' +
-        'Actual bet amount: API data unavailable</div>';
+    if (wingoTimerSlot) {
+        wingoTimerSlot.innerHTML =
+            '<div style="background:#0f172a;color:#e2e8f0;border:1px solid #0891b2;' +
+            'border-radius:12px;padding:10px 14px;font-size:13px;line-height:1.8;' +
+            'text-align:center;box-shadow:0 4px 16px #0005">' +
+            '<div style="font-weight:800;color:#22d3ee">LIVE ' + label + ' TIMER</div>' +
+            '<div>Next live check: <b style="color:#34d399">' + remaining + 's</b></div>' +
+            '<div style="font-size:10px;color:#fbbf24">Actual bet amount: API data unavailable</div>' +
+            '</div>';
+    }
 
     if (slot30 > last30Slot) {
         last30Slot = slot30;

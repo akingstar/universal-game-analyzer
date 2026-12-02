@@ -2287,25 +2287,38 @@ function renderStrategyHistory(records, baseBet) {
         return { threshold, signal };
     });
 
+    const top3Profitable = [...cards]
+        .sort((a, b) =>
+            (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0) ||
+            (b.recentWins || 0) - (a.recentWins || 0) ||
+            (b.wins || 0) - (a.wins || 0)
+        )
+        .slice(0, 3);
+
     const thresholdPanel = `
         <div class="rounded-xl border border-cyan-800 bg-slate-900 p-3 mb-3">
-            <strong class="text-sm text-cyan-300">NEXT ROUND · 7/10, 8/10 & 9/10 STRATEGIES</strong>
+            <strong class="text-sm text-cyan-300">TOP 3 PROFITABLE STRATEGIES · NEXT ROUND</strong>
             <p class="text-[10px] text-slate-400 mt-1">
-                Period ${nextPeriod} · Latest ${latestTen.length}/10 results
-                · BIG ${nextBig} / SMALL ${nextSmall}
+                Period ${nextPeriod} · Ranked by highest historical win % across ${valid.length} results
             </p>
-            <div class="grid grid-cols-3 gap-2 mt-3">
-                ${nextThresholdSignals.map(item => `
-                    <div class="rounded-lg bg-slate-950 border border-slate-800 p-2 text-center">
-                        <p class="text-[10px] text-slate-400">TREND ${item.threshold}/10</p>
-                        <p class="font-black text-sm ${
-                            item.signal === "BIG" ? "text-emerald-400" : "text-rose-400"
-                        }">${item.signal}</p>
-                    </div>
-                `).join("")}
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
+                ${top3Profitable.map((item, idx) => {
+                    const sigCol = item.next === "BIG" || item.next === "GREEN"
+                        ? "text-emerald-400"
+                        : item.next === "SMALL" || item.next === "RED"
+                            ? "text-rose-400" : "text-violet-400";
+                    return `
+                    <div class="rounded-lg bg-slate-950 border border-slate-800 p-2.5 text-center">
+                        <p class="text-[10px] text-cyan-300 font-bold">#${idx + 1} · ${item.name}</p>
+                        <p class="text-[9px] text-slate-400">${item.label}</p>
+                        <p class="font-black text-base ${sigCol} mt-1">${item.next || "WAIT"}</p>
+                        <p class="text-[10px] text-emerald-300 font-bold mt-0.5">${(parseFloat(item.rate) || 0).toFixed(1)}% win</p>
+                        <p class="text-[9px] text-slate-500">Last 10: ${item.recentWins}/10</p>
+                    </div>`;
+                }).join("")}
             </div>
             <p class="text-[9px] text-slate-500 mt-2">
-                Historical pattern analysis only; no future outcome is guaranteed.
+                Historical win rate ranking only; no future outcome is guaranteed.
             </p>
         </div>
         <div class="mb-3">

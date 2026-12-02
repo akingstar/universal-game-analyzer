@@ -338,6 +338,7 @@ function renderDashboard() {
     document.getElementById("statTotal").textContent = tfData.total;
     const winRate = tfData.total > 0 ? ((tfData.wins / tfData.total) * 100).toFixed(1) : 0;
     document.getElementById("statWinRate").textContent = winRate + "%";
+    renderAutoPredictionHistory(globalState.activeTimeframe);
 
     const plEl = document.getElementById("statPL");
     plEl.textContent = `₹${tfData.profit.toFixed(0)}`;
@@ -578,6 +579,150 @@ async function fetchWithTimeout(url, options = {}, ms = 15000) {
     }
 }
 
+
+function processAutoPrediction(tf, liveRecords) {
+    if (!["30s", "1m"].includes(tf) || !Array.isArray(liveRecords) || !liveRecords.length)
+        return false;
+
+    const tfData = globalState.timeframes[tf];
+    if (!tfData) return false;
+
+    if (!Array.isArray(tfData.autoPredictions))
+        tfData.autoPredictions = [];
+
+    const valid = liveRecords.filter(r => r && /^\d+$/.test(String(r.period)));
+    if (!valid.length) return false;
+
+    const byPeriod = new Map(valid.map(r => [String(r.period), r]));
+    const newestPeriod = valid.reduce((a, b) =>
+        BigInt(a.period) > BigInt(b.period) ? a : b
+    ).period;
+    const newestBig = BigInt(newestPeriod);
+
+    let changed = false;
+
+    // Settle only against an exact period returned by the live upstream feed.
+    for (const item of tfData.autoPredictions) {
+        if (!item || item.status !== "WAIT") continue;
+
+        const actual = byPeriod.get(String(item.period));
+        if (actual) {
+            item.actualNumber = actual.number;
+            item.actualSize = actual.size;
+            item.actualColor = actual.color;
+            item.settledAt = new Date().toISOString();
+            item.status = item.predicted === actual.size ? "PASS" : "FAIL";
+            changed = true;
+        } else if (/^\d+$/.test(String(item.period)) &&
+                   newestBig > BigInt(item.period)) {
+            // Missing from the latest live window is not a prediction failure.
+            item.status = "MISSED";
+            item.settledAt = new Date().toISOString();
+            changed = true;
+        }
+    }
+
+    // Predict the next period only once; never rewrite an existing prediction.
+    const nextPeriod = (newestBig + 1n).toString();
+    const exists = tfData.autoPredictions.some(
+        item => item && String(item.period) === nextPeriod
+    );
+
+    if (!exists) {
+        const previousTf = globalState.activeTimeframe;
+        globalState.activeTimeframe = tf;
+        let prediction;
+        try {
+            prediction = runMasterAnalysis();
+        } finally {
+            globalState.activeTimeframe = previousTf;
+        }
+
+        if (prediction && ["BIG", "SMALL"].includes(prediction.signal)) {
+            tfData.autoPredictions.unshift({
+                period: nextPeriod,
+                timeframe: tf,
+                predicted: prediction.signal,
+                predictedNumber: prediction.number,
+                predictedColor: prediction.color,
+                pattern: String(prediction.pattern || "").slice(0, 500),
+                historicalFrequency: Number(prediction.confidence) || 0,
+                status: "WAIT",
+                createdAt: new Date().toISOString()
+            });
+            changed = true;
+        }
+    }
+
+    if (tfData.autoPredictions.length > 500)
+        tfData.autoPredictions.length = 500;
+
+    if (changed) saveState();
+    return changed;
+}
+
+function renderAutoPredictionHistory(tf) {
+    const box = document.getElementById("autoPredictionLog");
+    const summary = document.getElementById("autoPredictionSummary");
+    if (!box || !summary) return;
+
+    const items = globalState.timeframes[tf]?.autoPredictions || [];
+    const settled = items.filter(x => ["PASS", "FAIL"].includes(x.status));
+    const passed = settled.filter(x => x.status === "PASS").length;
+    const failed = settled.length - passed;
+
+    summary.textContent =
+        `PASS ${passed} · FAIL ${failed} · WAIT ${items.filter(x => x.status === "WAIT").length} · MISSED ${items.filter(x => x.status === "MISSED").length}`;
+
+    box.replaceChildren();
+
+    if (!items.length) {
+        const empty = document.createElement("div");
+        empty.className = "text-center text-xs text-slate-500 py-3";
+        empty.textContent = "Waiting for the first verified live prediction.";
+        box.appendChild(empty);
+        return;
+    }
+
+    for (const item of items.slice(0, 12)) {
+        const row = document.createElement("div");
+        row.className = "bg-slate-950/70 border border-slate-800 rounded-lg p-2.5 text-xs";
+
+        const top = document.createElement("div");
+        top.className = "flex justify-between gap-2 font-bold";
+
+        const period = document.createElement("span");
+        period.className = "font-mono text-slate-300";
+        period.textContent = `${item.period} · ${item.timeframe}`;
+
+        const status = document.createElement("span");
+        status.textContent = item.status;
+        status.className = item.status === "PASS" ? "text-emerald-400" :
+            item.status === "FAIL" ? "text-rose-400" :
+            item.status === "WAIT" ? "text-amber-400" : "text-slate-400";
+
+        top.append(period, status);
+
+        const detail = document.createElement("div");
+        detail.className = "mt-1 text-slate-300";
+        detail.textContent =
+            `Predicted ${item.predicted} · No ${item.predictedNumber} · ${item.predictedColor}`;
+
+        const actual = document.createElement("div");
+        actual.className = "mt-1 text-slate-400";
+        actual.textContent = item.actualSize
+            ? `Actual ${item.actualSize} · No ${item.actualNumber} · ${item.actualColor}`
+            : "Actual result pending";
+
+        const pattern = document.createElement("div");
+        pattern.className = "mt-1 text-[10px] text-slate-500";
+        pattern.textContent = item.pattern || "No pattern description";
+
+        row.append(top, detail, actual, pattern);
+        box.appendChild(row);
+    }
+}
+
 async function fetchWingoHistory(tf = globalState.activeTimeframe) {
     if (!["30s", "1m"].includes(tf)) return;
     if (wingoFetchLocks[tf]) return;
@@ -626,6 +771,9 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
 
         const merged = mergeWingoRecords(saved, liveRecords);
         latestWingoRecordsByTimeframe[tf] = merged;
+
+        // Automatic PASS/FAIL uses only fresh live results and exact period matches.
+        processAutoPrediction(tf, liveRecords);
 
         if (isActive()) {
             latestWingoRecords = merged;

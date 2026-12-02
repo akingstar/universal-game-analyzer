@@ -170,6 +170,22 @@
             </div>
         </div>
 
+        <!-- Automatic Prediction Settlement -->
+        <div class="glass-card border border-slate-800/80 rounded-2xl p-4 shadow-xl mb-4">
+            <h3 class="text-xs font-bold text-slate-300 mb-2 flex justify-between items-center">
+                <span>Automatic Prediction Results</span>
+                <span class="text-[9px] text-amber-400">LIVE VERIFIED</span>
+            </h3>
+            <div id="autoPredictionSummary" class="text-[10px] text-slate-400 mb-3">
+                PASS 0 · FAIL 0 · WAIT 0 · MISSED 0
+            </div>
+            <div id="autoPredictionLog" class="space-y-2 max-h-64 overflow-y-auto">
+                <div class="text-center text-xs text-slate-500 py-3">
+                    Waiting for verified live predictions.
+                </div>
+            </div>
+        </div>
+
         <!-- History Ledger -->
         <div class="glass-card border border-slate-800/80 rounded-2xl p-4 shadow-xl">
             <h3 class="text-xs font-bold text-slate-300 mb-3 border-b border-slate-800/60 pb-2.5 flex justify-between items-center">
@@ -188,6 +204,6 @@
 
     </div>
 
-    <script src="app.js?v=history-duplicate-guard-20261202"></script>
+    <script src="app.js?v=auto-pass-fail-20261202"></script>
 <script src="/universal-game-analyzer/pwa.js" defer></script></body>
 </html>

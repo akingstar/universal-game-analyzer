@@ -424,6 +424,148 @@ function selectWingoPredictionModel(records) {
     };
 }
 
+
+function recordWingoPerformance(tf, history) {
+    const key = "wingo_performance_history_v1";
+    let rows = [];
+
+    try {
+        rows = JSON.parse(localStorage.getItem(key) || "[]");
+        if (!Array.isArray(rows)) rows = [];
+    } catch (_) {
+        rows = [];
+    }
+
+    const evaluated = (Array.isArray(history) ? history : [])
+        .filter(x => x && (x.status === "MATCH" || x.status === "MISS"));
+
+    let changed = false;
+
+    for (const x of evaluated) {
+        const actual = Number(x.actualNumber);
+        const predicted = Number(x.number);
+
+        if (!x.period ||
+            !Number.isInteger(actual) || actual < 0 || actual > 9 ||
+            !Number.isInteger(predicted) || predicted < 0 || predicted > 9) {
+            continue;
+        }
+
+        const top3Source = Array.isArray(x.top3Numbers)
+            ? x.top3Numbers : [];
+        const top3 = top3Source.map(Number)
+            .filter(n => Number.isInteger(n) && n >= 0 && n <= 9)
+            .slice(0, 3);
+
+        const item = {
+            timeframe: tf,
+            period: String(x.period),
+            number: predicted,
+            actualNumber: actual,
+            size: String(x.size || (predicted >= 5 ? "BIG" : "SMALL")).toUpperCase(),
+            model: String(x.model || "unknown").replace("history-v7-", ""),
+            top3Numbers: top3
+        };
+
+        const index = rows.findIndex(r =>
+            r && r.timeframe === tf && String(r.period) === item.period
+        );
+
+        if (index >= 0) {
+            rows[index] = { ...rows[index], ...item };
+        } else {
+            rows.push(item);
+        }
+        changed = true;
+    }
+
+    if (changed) {
+        rows = rows.slice(-2000);
+        try {
+            localStorage.setItem(key, JSON.stringify(rows));
+        } catch (e) {
+            console.warn("Wingo performance storage unavailable:", e);
+        }
+    }
+}
+
+function renderWingoPerformanceDashboard() {
+    const source = document.getElementById("detectedPattern");
+    if (!source) return;
+
+    let panel = document.getElementById("wingoPerformanceDashboard");
+    if (!panel) {
+        panel = document.createElement("section");
+        panel.id = "wingoPerformanceDashboard";
+        panel.style.cssText =
+            "margin-top:12px;padding:12px;border:1px solid var(--border-color,#555);" +
+            "border-radius:10px;font-size:13px;line-height:1.7;overflow-wrap:anywhere;";
+        source.insertAdjacentElement("afterend", panel);
+    }
+
+    let rows = [];
+    try {
+        rows = JSON.parse(localStorage.getItem("wingo_performance_history_v1") || "[]");
+        if (!Array.isArray(rows)) rows = [];
+    } catch (_) {
+        rows = [];
+    }
+
+    function summarize(items) {
+        const total = items.length;
+        const sizePass = items.filter(x =>
+            (String(x.size).toUpperCase() === "BIG") === (Number(x.actualNumber) >= 5)
+        ).length;
+        const top1Pass = items.filter(x =>
+            Number(x.number) === Number(x.actualNumber)
+        ).length;
+        const top3Items = items.filter(x =>
+            Array.isArray(x.top3Numbers) && x.top3Numbers.length > 0
+        );
+        const top3Pass = top3Items.filter(x =>
+            x.top3Numbers.includes(Number(x.actualNumber))
+        ).length;
+
+        const rate = (n, d) => d ? (n / d * 100).toFixed(1) + "%" : "—";
+
+        return [
+            "Evaluated: " + total,
+            "BIG/SMALL PASS " + sizePass + " · FAIL " + (total - sizePass) +
+                " · " + rate(sizePass, total),
+            "Top-1 PASS " + top1Pass + " · FAIL " + (total - top1Pass) +
+                " · " + rate(top1Pass, total),
+            "Top-3 PASS " + top3Pass + " · FAIL " + (top3Items.length - top3Pass) +
+                " · " + rate(top3Pass, top3Items.length) +
+                " (" + top3Items.length + " checked)"
+        ];
+    }
+
+    const lines = ["LIVE PREDICTION PERFORMANCE"];
+
+    for (const tf of ["30s", "1m"]) {
+        const group = rows.filter(x => x && x.timeframe === tf);
+        lines.push("");
+        lines.push(tf.toUpperCase());
+        lines.push(...summarize(group));
+
+        const models = [...new Set(group.map(x => x.model || "unknown"))];
+        for (const model of models) {
+            lines.push("");
+            lines.push("MODEL · " + model.toUpperCase());
+            lines.push(...summarize(
+                group.filter(x => (x.model || "unknown") === model)
+            ));
+        }
+    }
+
+    lines.push("");
+    lines.push("Saved actual evaluations: " + rows.length + " · Maximum 2,000");
+    lines.push("Top-3 accuracy uses only records with saved Top-3 predictions.");
+    lines.push("Historical performance is not a guarantee of future results.");
+
+    panel.textContent = lines.join("\n");
+}
+
 function getLockedWingoPrediction(tf, records, liveRecords) {
     let store = {};
     try {
@@ -831,6 +973,8 @@ function renderDashboard() {
         tf, predictionHistory, validLive
     );
     const upcomingPrediction = predictionState.prediction;
+    recordWingoPerformance(tf, predictionState.history);
+    renderWingoPerformanceDashboard();
     const predictedNumber = upcomingPrediction
         ? upcomingPrediction.number : null;
     const predictedColour = upcomingPrediction

@@ -982,10 +982,18 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
             .toString().padStart(latestPeriod.length, "0");
 
         // Keep only one active prediction for each upcoming period.
-        const activeForPeriod = list.filter(item =>
-            String(item.period) === nextPeriod &&
-            item.status === "PENDING"
-        );
+        // Match periods numerically to avoid formatting or leading-zero mismatches.
+        const activeForPeriod = list.filter(item => {
+            if (!item || item.status !== "PENDING" ||
+                !/^\\d+$/.test(String(item.period))) {
+                return false;
+            }
+            try {
+                return BigInt(item.period) === BigInt(nextPeriod);
+            } catch (_) {
+                return false;
+            }
+        });
 
         if (activeForPeriod.length > 1) {
             const keepPrediction = activeForPeriod[activeForPeriod.length - 1];

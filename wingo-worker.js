@@ -288,6 +288,179 @@ async function writeCronStatus(summary) {
   return true;
 }
 
+
+function workerSelectModel(history) {
+  const methods = ["ngram", "transition", "recency", "frequency"];
+  function guess(h, method) {
+    if (!h.length) return [];
+    const scores = Array(10).fill(0);
+    if (method === "ngram") {
+      for (let k = Math.min(4, h.length - 1); k >= 1; k--) {
+        const tail = h.slice(-k);
+        const counts = Array(10).fill(0);
+        for (let i = 0; i < h.length - k; i++) {
+          if (tail.every((v, j) => h[i + j] === v)) counts[h[i + k]]++;
+        }
+        if (counts.reduce((a, b) => a + b, 0) >= 2) {
+          const top = counts.map((score, digit) => ({ score, digit }))
+            .filter(x => x.score > 0)
+            .sort((a, b) => b.score - a.score || a.digit - b.digit)
+            .slice(0, 3).map(x => x.digit);
+          if (top.length === 3) return top;
+          const fb = Array(10).fill(0);
+          h.slice(-12).forEach((n, i, arr) => { fb[n] += Math.pow(0.8, arr.length - 1 - i); });
+          const ex = fb.map((score, digit) => ({ score, digit }))
+            .filter(x => !top.includes(x.digit))
+            .sort((a, b) => b.score - a.score || a.digit - b.digit)
+            .map(x => x.digit);
+          return [...top, ...ex].slice(0, 3);
+        }
+      }
+      h.slice(-12).forEach((n, i, arr) => { scores[n] += Math.pow(0.8, arr.length - 1 - i); });
+    } else if (method === "transition") {
+      const last = h[h.length - 1];
+      for (let i = 0; i < h.length - 1; i++) {
+        if (h[i] === last) scores[h[i + 1]] += 0.5 + (i / h.length);
+      }
+      if (!scores.some(Boolean)) {
+        h.slice(-12).forEach((n, i, arr) => { scores[n] += Math.pow(0.8, arr.length - 1 - i); });
+      }
+    } else if (method === "recency") {
+      h.slice(-15).forEach((n, i, arr) => { scores[n] += Math.pow(0.75, arr.length - 1 - i); });
+    } else {
+      h.slice(-30).forEach(n => scores[n]++);
+    }
+    return scores.map((score, digit) => ({ score, digit }))
+      .sort((a, b) => b.score - a.score || a.digit - b.digit)
+      .slice(0, 3).map(x => x.digit);
+  }
+
+  function evalMethod(method, from, to) {
+    let top1 = 0, top3 = 0, sizeHits = 0, tested = 0;
+    for (let i = from; i < to; i++) {
+      const actual = history[i];
+      const g = guess(history.slice(0, i), method);
+      if (!g.length) continue;
+      tested++;
+      if (g[0] === actual) top1++;
+      if (g.includes(actual)) top3++;
+      if ((g[0] >= 5) === (actual >= 5)) sizeHits++;
+    }
+    return tested ? ((sizeHits / tested) * 50 + (top3 / tested) * 30 + (top1 / tested) * 20) : 0;
+  }
+
+  const splitAt = Math.max(30, Math.floor(history.length * 0.8));
+  const best = methods.sort((a, b) => evalMethod(b, 30, splitAt) - evalMethod(a, 30, splitAt))[0] || "frequency";
+  const top3 = guess(history, best);
+  const num = top3[0] ?? 0;
+  return { method: best, number: num, top3 };
+}
+
+async function autoPredictAndSettle(game) {
+  const [histRes, lockRes] = await Promise.all([
+    fetch(FIREBASE + "/universal-game-analyzer/history/wingo_" + game + ".json"),
+    fetch(FIREBASE + "/universal-game-analyzer/predictions/locked/" + game + "/byPeriod.json")
+  ]);
+  if (!histRes.ok) return { ok: false, reason: "history HTTP " + histRes.status };
+  const histObj = (await histRes.json()) || {};
+  const lockObj = lockRes.ok ? ((await lockRes.json()) || {}) : {};
+
+  const histMap = new Map();
+  for (const [k, v] of Object.entries(histObj)) {
+    const pStr = String(v?.issueNumber ?? v?.period ?? k);
+    const n = Number(v?.number ?? v?.result);
+    if (/^\d+$/.test(pStr) && Number.isInteger(n) && n >= 0 && n <= 9) {
+      histMap.set(BigInt(pStr).toString(), n);
+    }
+  }
+  if (histMap.size < 60) return { ok: false, reason: "insufficient history: " + histMap.size };
+
+  const sortedPeriods = [...histMap.keys()].sort((a, b) => {
+    const x = BigInt(a), y = BigInt(b);
+    return x < y ? -1 : x > y ? 1 : 0;
+  });
+  const latestPeriod = sortedPeriods[sortedPeriods.length - 1];
+  const latestBig = BigInt(latestPeriod);
+  const nextPeriod = (latestBig + 1n).toString().padStart(latestPeriod.length, "0");
+
+  const lockPatch = {};
+  const perfPatch = {};
+  const nowIso = new Date().toISOString();
+  const colOf = n => n === 0 ? "RED/VIOLET" : n === 5 ? "GREEN/VIOLET" : (n % 2 === 0 ? "RED" : "GREEN");
+  const sizeOf = n => n >= 5 ? "BIG" : "SMALL";
+
+  // 1. Settle pending or expire old >50 periods
+  for (const [k, item] of Object.entries(lockObj)) {
+    if (!item || item.status !== "PENDING") continue;
+    const pKey = /^\d+$/.test(String(item.period || k)) ? BigInt(String(item.period || k)).toString() : "";
+    if (!pKey) continue;
+    if (histMap.has(pKey)) {
+      const aNum = histMap.get(pKey);
+      const settled = {
+        ...item,
+        actualNumber: aNum,
+        actualSize: sizeOf(aNum),
+        actualColour: colOf(aNum),
+        status: aNum === Number(item.number) ? "MATCH" : "MISS",
+        settlementSource: "CLOUDFLARE_CRON",
+        evaluatedAt: nowIso
+      };
+      lockPatch[pKey] = settled;
+      perfPatch[pKey] = {
+        timeframe: game,
+        period: pKey,
+        number: Number(item.number),
+        actualNumber: aNum,
+        size: String(item.size || sizeOf(Number(item.number))).toUpperCase(),
+        model: String(item.model || "unknown").replace(/history-v[78]-/g, ""),
+        top3Numbers: Array.isArray(item.top3Numbers) ? item.top3Numbers : [Number(item.number)],
+        evaluatedAt: nowIso
+      };
+    } else if (latestBig - BigInt(pKey) > 50n) {
+      lockPatch[pKey] = { ...item, status: "EXPIRED", evaluatedAt: nowIso };
+    }
+  }
+
+  // 2. Lock nextPeriod prediction if not already present
+  if (!lockObj[nextPeriod] && !lockPatch[nextPeriod]) {
+    const sampleNums = sortedPeriods.slice(-300).map(pk => histMap.get(pk));
+    const res = workerSelectModel(sampleNums);
+    lockPatch[nextPeriod] = {
+      period: nextPeriod,
+      targetPeriod: nextPeriod,
+      sourceType: "CLOUDFLARE_CRON",
+      experimental: true,
+      number: res.number,
+      top3Numbers: res.top3,
+      size: sizeOf(res.number),
+      colour: colOf(res.number),
+      status: "PENDING",
+      sampleSize: sampleNums.length,
+      model: "history-v8-" + res.method,
+      signalAllowed: true,
+      signalFilterReason: "24/7 worker auto prediction",
+      validationScore: 50,
+      createdAt: nowIso
+    };
+  }
+
+  if (Object.keys(lockPatch).length) {
+    await fetch(FIREBASE + "/universal-game-analyzer/predictions/locked/" + game + "/byPeriod.json", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(lockPatch)
+    });
+  }
+  if (Object.keys(perfPatch).length) {
+    await fetch(FIREBASE + "/universal-game-analyzer/predictions/performance/" + game + "/byPeriod.json", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(perfPatch)
+    });
+  }
+  return { ok: true, lockedPatched: Object.keys(lockPatch).length, perfPatched: Object.keys(perfPatch).length, nextPeriod };
+}
+
 async function collectBoth() {
   const startedAt = new Date().toISOString();
   const games = {};
@@ -296,7 +469,9 @@ async function collectBoth() {
   for (const game of ["30s", "1m"]) {
     try {
       const result = await collectGame(game);
-      games[game] = { ok: true, ...result };
+      let autoPred = null;
+      try { autoPred = await autoPredictAndSettle(game); } catch (e) { autoPred = { ok: false, error: String(e) }; }
+      games[game] = { ok: true, ...result, autoPred };
       console.log("Wingo auto collection:", games[game]);
     } catch (error) {
       games[game] = {

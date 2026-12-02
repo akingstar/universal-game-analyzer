@@ -796,7 +796,7 @@ function recordWingoPerformance(tf, history) {
             number: predicted,
             actualNumber: actual,
             size: String(x.size || (predicted >= 5 ? "BIG" : "SMALL")).toUpperCase(),
-            model: String(x.model || "unknown").replace("history-v7-", ""),
+            model: String(x.model || "unknown").replace(/history-v[78]-/g, ""),
             top3Numbers: top3
         };
 
@@ -949,7 +949,6 @@ function renderWingoPerformanceDashboard() {
 // WINGO_PREDICTION_FIREBASE_SYNC_V1
 // Preserve local prediction history and merge it with Firebase per timeframe.
 async function syncWingoPredictionCloud(tf) {
-    if (!CLOUD_WRITES_ENABLED) return { ok: true, local: true, timeframe: tf };
     if (!["30s", "1m"].includes(tf)) {
         return { ok: false, error: "Invalid timeframe" };
     }
@@ -1057,6 +1056,7 @@ async function syncWingoPredictionCloud(tf) {
     };
 
     const patchNewRows = async (path, rows, immutable = false) => {
+        if (!CLOUD_WRITES_ENABLED) return 0;
         const existing = await readRemote(path);
         const existingByPeriod = new Map(
             existing
@@ -1123,6 +1123,7 @@ async function syncWingoPredictionCloud(tf) {
     };
 
     const pruneRemoteLocked = async (path, keepRows) => {
+        if (!CLOUD_WRITES_ENABLED) return 0;
         const response = await fetch(root + path + ".json", {
             cache: "no-store"
         });
@@ -1232,7 +1233,7 @@ async function syncWingoPredictionCloud(tf) {
                     item.size || (item.number >= 5 ? "BIG" : "SMALL")
                 ).toUpperCase(),
                 model: String(item.model || "unknown")
-                    .replace("history-v7-", ""),
+                    .replace(/history-v[78]-/g, ""),
                 top3Numbers: Array.isArray(item.top3Numbers)
                     ? item.top3Numbers.map(Number)
                         .filter(n => Number.isInteger(n) && n >= 0 && n <= 9)
@@ -1280,7 +1281,7 @@ async function syncWingoPredictionCloud(tf) {
 
         const result = {
             ok: true,
-            local: false,
+            local: !CLOUD_WRITES_ENABLED,
             timeframe: tf,
             locked: locked.length,
             performance: performance.length,
@@ -1623,7 +1624,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
     let prediction = null;
 
-    if (freshValid.length > 0 && valid.length >= 50) {
+    if (freshValid.length > 0 && valid.length >= 250) {
         const latestPeriod = String(freshValid[0].period);
         const nextPeriod = (BigInt(latestPeriod) + 1n)
             .toString().padStart(latestPeriod.length, "0");
@@ -1671,7 +1672,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
         if (prediction &&
             prediction.status === "PENDING" &&
-            (!String(prediction.model || "").startsWith("history-v7-") ||
+            (!String(prediction.model || "").startsWith("history-v8-") ||
              !hasCurrentEvidence)) {
             // Preserve the old prediction as an audit record.
             prediction.status = "EXPIRED";
@@ -1683,7 +1684,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         }
 
         if (!prediction) {
-            const sample = valid.slice(0, Math.min(100, valid.length));
+            const sample = valid.slice(0, Math.min(300, valid.length));
             const modelResult = selectWingoPredictionModel(sample);
             const number = modelResult.number;
 
@@ -1716,7 +1717,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
                 colour,
                 status: "PENDING",
                 sampleSize: sample.length,
-                model: "history-v7-" + modelResult.method,
+                model: "history-v8-" + modelResult.method,
                 signalAllowed: modelResult.signalAllowed,
                 signalFilterReason: modelResult.signalFilterReason,
                 historicalSizeAccuracy: modelResult.sizeAccuracy,
@@ -2471,7 +2472,14 @@ function renderDashboard() {
         tf, predictionHistory, validLive
     );
     const upcomingPrediction = predictionState.prediction;
-    recordWingoPerformance(tf, predictionState.history);
+    if (predictionState.storageSaved) {
+        recordWingoPerformance(tf, predictionState.history);
+    } else {
+        console.warn(
+            "Dashboard performance recording skipped: prediction storage unverified",
+            tf
+        );
+    }
     renderWingoPerformanceDashboard();
     const predictedNumber = upcomingPrediction &&
         upcomingPrediction.signalAllowed === true
@@ -2534,7 +2542,7 @@ function renderDashboard() {
               " · Top-1: " + upcomingPrediction.number +
               " · Top-3: " + top3 +
               " · BIG/SMALL: " + upcomingPrediction.size +
-              " · Model: " + String(upcomingPrediction.model || "").replace("history-v7-", "") +
+              " · Model: " + String(upcomingPrediction.model || "").replace(/history-v[78]-/g, "") +
               " · Historical tests: " + (upcomingPrediction.backtestCount || 0) +
               " · Size score: " +
               Number(upcomingPrediction.historicalSizeAccuracy || 0).toFixed(1) + "%" +
@@ -2690,7 +2698,7 @@ const WINGO_HISTORY_URL =
 const FIREBASE_DATABASE_URL =
     "https://fuck-u-1fd9c-default-rtdb.firebaseio.com";
 
-const CLOUD_WRITES_ENABLED = true;
+const CLOUD_WRITES_ENABLED = false;
 // Keep whole-app state PUT/restore disabled; sync only Wingo history and predictions.
 const FIREBASE_STATE_SYNC_ENABLED = false;
 const FIREBASE_STATE_URL =

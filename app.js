@@ -1058,7 +1058,12 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
             actual.number === 5 ? "GREEN/VIOLET" :
             actual.number % 2 === 0 ? "RED" : "GREEN";
 
-        if (actual.size !== undefined && actual.size !== expectedSize) {
+        const actualSizeValue = actual.size === undefined ||
+            actual.size === null
+            ? ""
+            : String(actual.size).trim().toUpperCase();
+
+        if (actualSizeValue && actualSizeValue !== expectedSize) {
             console.warn("Invalid actual size; settlement skipped:", item.period);
             continue;
         }

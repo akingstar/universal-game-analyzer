@@ -946,7 +946,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
     const list = rawList.filter(item =>
         item &&
         typeof item === "object" &&
-        /^\\d+$/.test(String(item.period)) &&
+        /^\d+$/.test(String(item.period)) &&
         Number.isInteger(item.number) &&
         item.number >= 0 &&
         item.number <= 9 &&
@@ -1012,7 +1012,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
     freshLive.forEach(record => {
         if (!record ||
-            !/^\\d+$/.test(String(record.period)) ||
+            !/^\d+$/.test(String(record.period)) ||
             !Number.isInteger(record.number) ||
             record.number < 0 ||
             record.number > 9) {
@@ -1051,7 +1051,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
     for (const item of list) {
         if (item.status !== "PENDING") continue;
-        if (!/^\\d+$/.test(String(item.period))) continue;
+        if (!/^\d+$/.test(String(item.period))) continue;
 
         // Direct lookup using the same canonical period key as the live map.
         let actual = null;
@@ -1064,7 +1064,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         if (!actual) continue;
 
         // Revalidate the selected source record immediately before settlement.
-        if (!/^\\d+$/.test(String(actual.period)) ||
+        if (!/^\d+$/.test(String(actual.period)) ||
             !Number.isInteger(actual.number) ||
             actual.number < 0 || actual.number > 9) {
             console.warn("Invalid settlement source record:", item.period);
@@ -1159,7 +1159,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         // Match periods numerically to avoid formatting or leading-zero mismatches.
         const activeForPeriod = list.filter(item => {
             if (!item || item.status !== "PENDING" ||
-                !/^\\d+$/.test(String(item.period))) {
+                !/^\d+$/.test(String(item.period))) {
                 return false;
             }
             try {
@@ -1330,11 +1330,11 @@ function renderPredictionHistory(history, baseBet, strategy) {
         const stake = strategy === "martingale"
             ? baseBet : baseBet;
         return `<tr class="border-t border-slate-800">
-            <td class="px-2 py-2 font-mono text-[9px]">${String(item.period)}</td>
-            <td class="px-2 py-2">${item.number} · ${item.size}</td>
+            <td class="px-2 py-2 font-mono text-[9px]">${escapeHtml(item.period)}</td>
+            <td class="px-2 py-2">${escapeHtml(item.number)} · ${escapeHtml(item.size)}</td>
             <td class="px-2 py-2">${actual}</td>
             <td class="px-2 py-2 font-bold ${color}">${status}</td>
-            <td class="px-2 py-2">₹${stake}*</td>
+            <td class="px-2 py-2">₹${escapeHtml(stake)}*</td>
         </tr>`;
     }).join("");
 
@@ -1359,6 +1359,16 @@ function renderPredictionHistory(history, baseBet, strategy) {
 }
 
 
+
+function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    })[char]);
+}
 
 let martingaleSimulationCache = null;
 
@@ -2288,9 +2298,12 @@ function normalizeWingoRecord(row) {
         row.number ?? row.openNumber ?? row.result ??
         row.lotteryNumber ?? row.open_num;
 
-    const number = parseInt(String(rawNumber).split(",")[0], 10);
+    const numberText = String(rawNumber ?? "").split(",")[0].trim();
+    const number = /^[0-9]$/.test(numberText)
+        ? Number(numberText) : NaN;
 
-    if (!period || !Number.isInteger(number) || number < 0 || number > 9)
+    if (!/^\d+$/.test(period) ||
+        !Number.isInteger(number) || number < 0 || number > 9)
         return null;
 
     return {

@@ -1543,10 +1543,10 @@ function renderDashboard() {
     recordWingoPerformance(tf, predictionState.history);
     renderWingoPerformanceDashboard();
     const predictedNumber = upcomingPrediction &&
-        upcomingPrediction.signalAllowed !== false
+        upcomingPrediction.signalAllowed === true
         ? upcomingPrediction.number : null;
     const predictedColour = upcomingPrediction &&
-        upcomingPrediction.signalAllowed !== false
+        upcomingPrediction.signalAllowed === true
         ? upcomingPrediction.colour : null;
 
     const signal = document.getElementById("signalBox");
@@ -1558,8 +1558,8 @@ function renderDashboard() {
     if (signal) {
         signal.textContent = !upcomingPrediction
             ? "WAIT"
-            : upcomingPrediction.signalAllowed === false
-                ? "WAIT · LOW HISTORICAL EVIDENCE"
+            : upcomingPrediction.signalAllowed !== true
+                ? "WAIT · VALIDATION REQUIRED"
                 : upcomingPrediction.size + " · NEXT ROUND";
         signal.className = "text-2xl font-black " +
             (!upcomingPrediction ? "text-amber-400" :
@@ -1593,7 +1593,7 @@ function renderDashboard() {
         pattern.textContent = !upcomingPrediction
             ? "Upcoming prediction ke liye 50 valid timeframe-specific actual results aur live period chahiye. Abhi " +
               validLive.length + " latest live results available hain."
-            : upcomingPrediction.signalAllowed === false
+            : upcomingPrediction.signalAllowed !== true
                 ? "Upcoming period: " + upcomingPrediction.period +
                   " · WAIT: " + (upcomingPrediction.signalFilterReason ||
                       "Insufficient historical evidence") +

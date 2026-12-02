@@ -3625,6 +3625,11 @@ function updateWingoTimers() {
         const stake = globalState?.baseBet ?? 10;
         const strat = globalState?.strategy || "Flat";
         const isLast5 = remaining <= 5;
+        const beepKey = tf + ":" + (tf === "1m" ? slot60 : slot30);
+        if (window.__wingoSoundEnabled && remaining === 5 && window.__wingoLastBeepKey !== beepKey) {
+            window.__wingoLastBeepKey = beepKey;
+            playWingoChime();
+        }
         const borderCol = isLast5 ? "#f59e0b" : "#0891b2";
         const badge = isLast5
             ? '<div style="font-size:11px;font-weight:800;color:#fbbf24">LAST ' + remaining + 's · FINAL CALL: ' + escapeHtml(sigText) + ' · #' + escapeHtml(numText) + ' (' + escapeHtml(colText) + ')</div>'
@@ -3679,3 +3684,46 @@ function renderMartingaleStrategyCard() {
     martingaleSimulationCache = null;
     return;
 }
+
+
+window.__wingoSoundEnabled = localStorage.getItem("wingo_sound_alert") === "1";
+window.__wingoLastBeepKey = "";
+
+function toggleSoundAlert() {
+    window.__wingoSoundEnabled = !window.__wingoSoundEnabled;
+    try { localStorage.setItem("wingo_sound_alert", window.__wingoSoundEnabled ? "1" : "0"); } catch (_) {}
+    const btn = document.getElementById("soundToggleBtn");
+    if (btn) {
+        btn.textContent = window.__wingoSoundEnabled ? "🔔 Sound" : "🔕 Sound";
+        btn.className = window.__wingoSoundEnabled
+            ? "text-[11px] bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 px-2.5 py-1.5 rounded-xl font-semibold transition-all cursor-pointer"
+            : "text-[11px] bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-700 px-2.5 py-1.5 rounded-xl font-semibold transition-all cursor-pointer";
+    }
+    if (window.__wingoSoundEnabled) playWingoChime();
+}
+
+function playWingoChime() {
+    try {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return;
+        const ctx = new Ctx();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.setValueAtTime(880, ctx.currentTime);
+        gain.gain.setValueAtTime(0.08, ctx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start();
+        osc.stop(ctx.currentTime + 0.25);
+    } catch (_) {}
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    const btn = document.getElementById("soundToggleBtn");
+    if (btn && window.__wingoSoundEnabled) {
+        btn.textContent = "🔔 Sound";
+        btn.className = "text-[11px] bg-emerald-500/20 hover:bg-emerald-500/30 text-emerald-300 border border-emerald-500/40 px-2.5 py-1.5 rounded-xl font-semibold transition-all cursor-pointer";
+    }
+});

@@ -1046,8 +1046,8 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         }
 
         item.actualNumber = actual.number;
-        item.actualSize = actual.size;
-        item.actualColour = actual.color;
+        item.actualSize = actual.size || expectedSize;
+        item.actualColour = actual.color || expectedColour;
         item.status = actual.number === item.number ? "MATCH" : "MISS";
         item.evaluatedAt = new Date().toISOString();
         changed = true;

@@ -977,7 +977,11 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
             prediction.status === "PENDING" &&
             (!String(prediction.model || "").startsWith("history-v7-") ||
              !hasCurrentEvidence)) {
-            list.splice(list.indexOf(prediction), 1);
+            // Preserve the old prediction as an audit record.
+            prediction.status = "EXPIRED";
+            prediction.expiredAt = new Date().toISOString();
+            prediction.expiryReason =
+                "Replaced because current validation evidence was missing";
             prediction = null;
             changed = true;
         }

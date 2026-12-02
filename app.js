@@ -989,6 +989,8 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
                 trainingSizeAccuracy: modelResult.trainingSizeAccuracy,
                 trainingTestCount: modelResult.trainingTestCount,
                 confidence: modelResult.confidence,
+                confidenceReason: modelResult.confidenceReason,
+                validationScore: modelResult.validationScore,
                 createdAt: new Date().toISOString()
             };
 

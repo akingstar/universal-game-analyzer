@@ -169,13 +169,12 @@ function renderDashboard() {
     const color = document.getElementById("colorSignal");
     const pattern = document.getElementById("detectedPattern");
 
+    // Recent frequency is descriptive only, not a next-round prediction.
+    // Keep the actionable signal at WAIT because no reliable predictive
+    // advantage has been established by the historical backtest.
     if (signal) {
-        signal.textContent = trend.signal;
-        signal.className = trend.signal === "BIG"
-            ? "text-2xl font-black text-emerald-400"
-            : trend.signal === "SMALL"
-                ? "text-2xl font-black text-rose-400"
-                : "text-2xl font-black text-amber-400";
+        signal.textContent = "WAIT";
+        signal.className = "text-2xl font-black text-amber-400";
     }
 
     if (number) number.textContent = "-";
@@ -187,7 +186,7 @@ function renderDashboard() {
               validLive.length + " available hain."
             : "Last 10 live results: BIG " + big + " · SMALL " + small +
               " · Number frequency: " + (frequency || "No data") +
-              ". Trend indicator only; next result unknown.";
+              ". Recent trend is descriptive only; next result remains unknown.";
     }
 
     const backtestEl = document.getElementById("backtestStats");

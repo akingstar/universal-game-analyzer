@@ -845,12 +845,12 @@ async function syncWingoPredictionCloud(tf) {
         const deletions = {};
 
         for (const [key, item] of Object.entries(remote)) {
-            if (!/^\\d+$/.test(key)) continue;
+            if (!/^\d+$/.test(key)) continue;
 
             const period = item && item.period != null
                 ? String(item.period) : key;
 
-            if (!/^\\d+$/.test(period)) continue;
+            if (!/^\d+$/.test(period)) continue;
 
             if (!keep.has(period)) deletions[key] = null;
         }

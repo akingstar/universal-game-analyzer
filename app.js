@@ -300,7 +300,7 @@ async function loadArchivedComparisonTimeframes() {
         }
     }
 
-    renderTimeframeComparison();
+
 }
 
 
@@ -440,7 +440,144 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         .filter(item => item.status === "MATCH" || item.status === "MISS")
         .slice(-1)[0] || null;
 
-    return { prediction, lastEvaluated };
+    return { prediction, lastEvaluated, history: list.slice().reverse() };
+}
+
+
+function renderPredictionHistory(history, baseBet, strategy) {
+    const host = document.getElementById("predictionHistory");
+    if (!host) return;
+
+    const rows = (Array.isArray(history) ? history : []).slice(-30).reverse();
+    if (!rows.length) {
+        host.innerHTML = '<p class="text-xs text-slate-400">Abhi koi locked prediction record nahi hai.</p>';
+        return;
+    }
+
+    const body = rows.map(item => {
+        const status = item.status === "MATCH" ? "PASS" :
+            item.status === "MISS" ? "FAIL" : "PENDING";
+        const color = status === "PASS" ? "text-emerald-400" :
+            status === "FAIL" ? "text-rose-400" : "text-amber-300";
+        const actual = Number.isInteger(item.actualNumber)
+            ? String(item.actualNumber) : "—";
+        const stake = strategy === "martingale"
+            ? baseBet : baseBet;
+        return `<tr class="border-t border-slate-800">
+            <td class="px-2 py-2 font-mono text-[9px]">${String(item.period)}</td>
+            <td class="px-2 py-2">${item.number} · ${item.size}</td>
+            <td class="px-2 py-2">${actual}</td>
+            <td class="px-2 py-2 font-bold ${color}">${status}</td>
+            <td class="px-2 py-2">₹${stake}*</td>
+        </tr>`;
+    }).join("");
+
+    const passed = rows.filter(x => x.status === "MATCH").length;
+    const failed = rows.filter(x => x.status === "MISS").length;
+    const pending = rows.filter(x => x.status === "PENDING").length;
+
+    host.innerHTML = `
+        <p class="text-[10px] text-slate-300 mb-2">
+            <span class="text-emerald-400 font-bold">PASS ${passed}</span>
+            · <span class="text-rose-400 font-bold">FAIL ${failed}</span>
+            · <span class="text-amber-300 font-bold">PENDING ${pending}</span>
+        </p>
+        <table class="w-full text-left text-[10px]">
+            <thead class="text-slate-500"><tr>
+                <th class="px-2 py-2">Period</th><th class="px-2 py-2">Prediction</th>
+                <th class="px-2 py-2">Actual</th><th class="px-2 py-2">Result</th>
+                <th class="px-2 py-2">Stake*</th>
+            </tr></thead><tbody>${body}</tbody>
+        </table>
+        <p class="text-[9px] text-slate-500 mt-2">*Configured base stake reference only; historical ledger does not represent actual bets.</p>`;
+}
+
+function renderStrategyHistory(records, baseBet) {
+    const host = document.getElementById("strategyHistory");
+    if (!host) return;
+
+    const valid = (Array.isArray(records) ? records : []).filter(r =>
+        r && ["BIG", "SMALL"].includes(r.size) &&
+        /^\d+$/.test(String(r.period))
+    );
+
+    if (valid.length < 11) {
+        host.innerHTML = '<p class="text-xs text-slate-400">Strategy comparison ke liye kam se kam 11 verified results chahiye.</p>';
+        return;
+    }
+
+    const sections = [];
+    for (const threshold of [7, 8, 9]) {
+        const rows = [];
+
+        // Oldest target to newest target; each signal sees only its 10 older results.
+        for (let i = valid.length - 11; i >= 0; i--) {
+            const sample = valid.slice(i + 1, i + 11);
+            const big = sample.filter(r => r.size === "BIG").length;
+            const small = 10 - big;
+            const signal = big >= threshold ? "BIG" :
+                small >= threshold ? "SMALL" : "WAIT";
+
+            if (signal === "WAIT") continue;
+            rows.push({
+                period: String(valid[i].period),
+                signal,
+                actual: valid[i].size,
+                pass: signal === valid[i].size
+            });
+        }
+
+        const wins = rows.filter(r => r.pass).length;
+        const losses = rows.length - wins;
+        const rate = rows.length ? (wins / rows.length * 100).toFixed(1) : "—";
+
+        function stakeSummary(mode) {
+            let lossStreak = 0;
+            let exposure = 0;
+            for (const row of rows) {
+                const stake = mode === "martingale"
+                    ? baseBet * Math.pow(2, Math.min(lossStreak, 10))
+                    : baseBet;
+                exposure += stake;
+                lossStreak = row.pass ? 0 : Math.min(10, lossStreak + 1);
+            }
+            return exposure;
+        }
+
+        const recent = rows.slice(-8).reverse().map(r => `
+            <tr class="border-t border-slate-800">
+                <td class="px-2 py-1.5 font-mono">${r.period}</td>
+                <td class="px-2 py-1.5">${r.signal}</td>
+                <td class="px-2 py-1.5">${r.actual}</td>
+                <td class="px-2 py-1.5 font-bold ${r.pass ? "text-emerald-400" : "text-rose-400"}">${r.pass ? "PASS" : "FAIL"}</td>
+            </tr>`).join("");
+
+        sections.push(`
+            <div class="rounded-lg border border-slate-800 p-3">
+                <div class="flex flex-wrap justify-between gap-2">
+                    <strong class="text-xs text-slate-200">Trend ${threshold}/10</strong>
+                    <strong class="text-xs text-cyan-300">${rate}% historical hit rate</strong>
+                </div>
+                <p class="text-[10px] text-slate-400 mt-1">
+                    PASS ${wins} · FAIL ${losses} · Signals ${rows.length} · WAIT ${valid.length - 10 - rows.length}
+                </p>
+                <p class="text-[10px] text-slate-300 mt-2">
+                    Flat exposure: ₹${stakeSummary("flat").toLocaleString("en-IN")}
+                    · Martingale exposure: ₹${stakeSummary("martingale").toLocaleString("en-IN")}
+                </p>
+                <p class="text-[9px] text-slate-500 mt-1">Simulated stake exposure only; payout and profit are not available from the API.</p>
+                <div class="overflow-x-auto mt-2">
+                    <table class="w-full text-left text-[9px]">
+                        <thead class="text-slate-500"><tr>
+                            <th class="px-2 py-1">Period</th><th class="px-2 py-1">Signal</th>
+                            <th class="px-2 py-1">Actual</th><th class="px-2 py-1">Outcome</th>
+                        </tr></thead><tbody>${recent}</tbody>
+                    </table>
+                </div>
+            </div>`);
+    }
+
+    host.innerHTML = sections.join("");
 }
 
 function renderDashboard() {
@@ -583,6 +720,7 @@ function renderDashboard() {
             ? storedRecords
             : validLive;
 
+        const allRecordsForStrategy = allRecords;
         const backtest = calculateHistoricalBacktest(allRecords);
 
         if (backtestEl) {
@@ -670,7 +808,7 @@ function renderDashboard() {
     setText("currentStrategy", strategy === "flat" ? "Flat" : "Martingale");
     setText("configuredStake", String(configuredStake));
     setText("actualWinRate", actualRate);
-    setText("moneyFlowStatus", "Unavailable — Worker API does not provide bet amounts");
+    setText("moneyFlowStatus", "Amount analysis uses configured stake simulations only; real bet amounts and payout are not supplied by the live API.");
 
     const stakeInput = document.getElementById("baseBetSetting");
     const strategyInput = document.getElementById("strategySetting");
@@ -681,7 +819,8 @@ function renderDashboard() {
     setText("statBig", String(big));
     setText("statSmall", String(small));
 
-    renderTimeframeComparison();
+    renderPredictionHistory(predictionState.history, baseBet, strategy);
+    renderStrategyHistory(latestWingoRecordsByTimeframe[tf] || validLive, baseBet);
 }
 
 

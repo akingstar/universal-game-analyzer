@@ -1593,7 +1593,13 @@ function renderDashboard() {
         pattern.textContent = !upcomingPrediction
             ? "Upcoming prediction ke liye 50 valid timeframe-specific actual results aur live period chahiye. Abhi " +
               validLive.length + " latest live results available hain."
-            : "Upcoming period: " + upcomingPrediction.period +
+            : upcomingPrediction.signalAllowed === false
+                ? "Upcoming period: " + upcomingPrediction.period +
+                  " · WAIT: " + (upcomingPrediction.signalFilterReason ||
+                      "Insufficient historical evidence") +
+                  " · Validation score: " +
+                  Number(upcomingPrediction.validationScore || 0).toFixed(1) + "%"
+                : "Upcoming period: " + upcomingPrediction.period +
               " · Top-1: " + upcomingPrediction.number +
               " · Top-3: " + top3 +
               " · BIG/SMALL: " + upcomingPrediction.size +

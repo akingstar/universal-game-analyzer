@@ -532,52 +532,94 @@ function normalizeWingoRecord(row) {
 
 const wingoFetchLocks = { "30s": false, "1m": false };
 
+
+async function settleWithin(promise, ms, fallback) {
+    let timer;
+    try {
+        return await Promise.race([
+            promise,
+            new Promise(resolve => {
+                timer = setTimeout(() => resolve(fallback), ms);
+            })
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+async function fetchWithTimeout(url, options = {}, ms = 15000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
+    try {
+        return await fetch(url, {
+            ...options,
+            signal: controller.signal
+        });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
 async function fetchWingoHistory(tf = globalState.activeTimeframe) {
     if (!["30s", "1m"].includes(tf)) return;
     if (wingoFetchLocks[tf]) return;
 
     wingoFetchLocks[tf] = true;
     const isActive = () => globalState.activeTimeframe === tf;
+
     if (isActive())
-        setIntegrationStatus("apiStatus", "Fetching " + tf + " live results...", false);
+        setIntegrationStatus("apiStatus", "Connecting to " + tf + " live feed...", false);
 
     try {
-        const saved = await loadSavedWingoHistory(tf).catch(error => {
-            console.warn("Saved " + tf + " history load:", error);
-            return [];
-        });
-
-        const response = await fetch(
+        // Fetch live Worker data FIRST. Firebase must never block live results.
+        const response = await fetchWithTimeout(
             WINGO_HISTORY_URL + "?game=" + encodeURIComponent(tf) +
             "&ts=" + Date.now(),
-            { cache: "no-store" }
+            { cache: "no-store" },
+            15000
         );
-        if (!response.ok) throw new Error("HTTP " + response.status);
+
+        if (!response.ok)
+            throw new Error("Worker HTTP " + response.status);
 
         const payload = await response.json();
         const rows = extractWingoRows(payload);
         const liveRecords = rows.map(normalizeWingoRecord).filter(Boolean);
+
         if (!liveRecords.length)
-            throw new Error("No valid " + tf + " records returned");
+            throw new Error("No valid " + tf + " live records");
+
+        // Display live results immediately, before Firebase is contacted.
+        latestWingoRecordsByTimeframe[tf] = liveRecords;
+        if (isActive()) {
+            latestWingoRecords = liveRecords;
+            renderWingoHistory(liveRecords);
+        }
+
+        // Firebase is optional history storage; limit its waiting time.
+        const saved = await settleWithin(
+            loadSavedWingoHistory(tf).catch(error => {
+                console.warn("Saved " + tf + " history:", error);
+                return [];
+            }),
+            5000,
+            []
+        );
 
         const merged = mergeWingoRecords(saved, liveRecords);
         latestWingoRecordsByTimeframe[tf] = merged;
+
         if (isActive()) {
             latestWingoRecords = merged;
             renderWingoHistory(merged);
-        }
 
-        await saveWingoHistory(tf, liveRecords).catch(error =>
-            console.warn("Firebase " + tf + " history save:", error)
-        );
-
-        if (isActive()) {
             const newest = liveRecords[0].period;
             if (/^\d+$/.test(newest)) {
                 const periodInput = document.getElementById("periodInput");
                 if (periodInput)
                     periodInput.value = (BigInt(newest) + 1n).toString();
             }
+
             setIntegrationStatus(
                 "apiStatus",
                 "LIVE " + tf + " · " + merged.length +
@@ -586,15 +628,43 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             );
             renderDashboard();
         }
+
+        // Saving to Firebase is also time-limited and cannot block refreshes.
+        await settleWithin(
+            saveWingoHistory(tf, liveRecords).catch(error => {
+                console.warn("Firebase " + tf + " history save:", error);
+                return null;
+            }),
+            5000,
+            null
+        );
+
     } catch (error) {
-        console.warn(tf + " history:", error);
+        console.warn(tf + " live history:", error);
+
+        // If Worker fails, try showing locally saved Firebase history.
+        const saved = await settleWithin(
+            loadSavedWingoHistory(tf).catch(() => []),
+            5000,
+            []
+        );
+
+        const cached = mergeWingoRecords(
+            saved,
+            latestWingoRecordsByTimeframe[tf] || []
+        );
+
+        latestWingoRecordsByTimeframe[tf] = cached;
+
         if (isActive()) {
-            const cached = latestWingoRecordsByTimeframe[tf] || [];
             latestWingoRecords = cached;
             if (cached.length) renderWingoHistory(cached);
+
             setIntegrationStatus(
                 "apiStatus",
-                tf + " API unavailable · " + cached.length + " saved",
+                cached.length
+                    ? "Cached " + tf + " history · " + cached.length + " records"
+                    : tf + " live feed unavailable · retrying",
                 false
             );
         }

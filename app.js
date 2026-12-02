@@ -916,6 +916,11 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         console.warn("Prediction storage read:", error);
     }
 
+    // Recover safely from an invalid prediction storage root.
+    if (!store || typeof store !== "object" || Array.isArray(store)) {
+        store = {};
+    }
+
     const rawList = Array.isArray(store[tf]) ? store[tf] : [];
 
     // Reject malformed prediction records before evaluation or retention.

@@ -659,13 +659,25 @@ function renderStrategyHistory(records, baseBet) {
     } catch (_) {}
 
     const strategySignalHistoryPanel = [7, 8, 9].map(threshold => {
-        const rows = strategySignalHistory
-            .filter(entry => entry.threshold === threshold)
-            .slice(0, 6);
+        const allSignals = strategySignalHistory.filter(
+            entry => entry.threshold === threshold
+        );
+        const passed = allSignals.filter(entry => entry.status === "PASS").length;
+        const failed = allSignals.filter(entry => entry.status === "FAIL").length;
+        const settled = passed + failed;
+        const accuracy = settled ? ((passed / settled) * 100).toFixed(1) : "—";
+
+        const rows = allSignals.slice(0, 6);
 
         return `
             <div class="mt-3">
                 <p class="text-xs font-bold text-slate-300">${threshold}/10 · Recent results</p>
+                <div class="grid grid-cols-4 gap-1 my-2 text-center">
+                    <div><strong class="text-emerald-400">${passed}</strong><p class="text-[9px] text-slate-500">PASS</p></div>
+                    <div><strong class="text-rose-400">${failed}</strong><p class="text-[9px] text-slate-500">FAIL</p></div>
+                    <div><strong class="text-cyan-300">${accuracy}${settled ? "%" : ""}</strong><p class="text-[9px] text-slate-500">ACCURACY</p></div>
+                    <div><strong class="text-amber-400">${allSignals.filter(entry => entry.status === "PENDING").length}</strong><p class="text-[9px] text-slate-500">PENDING</p></div>
+                </div>
                 ${rows.length ? rows.map(entry => `
                     <div class="flex justify-between gap-2 text-[10px] border-b border-slate-800 py-1">
                         <span class="text-slate-400">${entry.period}</span>

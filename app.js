@@ -1310,7 +1310,7 @@ function renderStrategyHistory(records, baseBet) {
                     const wins = rows.filter(r => r.pass).length;
                     const losses = rows.length - wins;
                     const rate = rows.length ? (wins / rows.length * 100).toFixed(1) : "—";
-                    const recent = rows.slice(-8).reverse().map(r => `
+                    const recent = rows.slice(-20).reverse().map(r => `
                         <tr class="border-t border-slate-800">
                             <td class="px-2 py-1.5 font-mono">${r.period}</td>
                             <td class="px-2 py-1.5">${r.signal}</td>

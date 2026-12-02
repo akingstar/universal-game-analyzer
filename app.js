@@ -304,6 +304,104 @@ async function loadArchivedComparisonTimeframes() {
 }
 
 
+
+const WINGO_LOCKED_PREDICTIONS_KEY = "wingo_locked_predictions_v1";
+
+function getLockedWingoPrediction(tf, records) {
+    let store = {};
+    try {
+        store = JSON.parse(
+            localStorage.getItem(WINGO_LOCKED_PREDICTIONS_KEY) || "{}"
+        ) || {};
+    } catch (error) {
+        console.warn("Prediction storage read:", error);
+    }
+
+    const list = Array.isArray(store[tf]) ? store[tf] : [];
+    const actualByPeriod = new Map(
+        records.map(record => [String(record.period), record])
+    );
+    let changed = false;
+
+    // Evaluate a locked prediction only when its exact period has a live result.
+    for (const item of list) {
+        if (item.status !== "PENDING") continue;
+        const actual = actualByPeriod.get(String(item.period));
+        if (!actual) continue;
+
+        item.actualNumber = actual.number;
+        item.actualSize = actual.size;
+        item.actualColour = actual.color;
+        item.status = actual.number === item.number ? "MATCH" : "MISS";
+        item.evaluatedAt = new Date().toISOString();
+        changed = true;
+    }
+
+    const valid = records.filter(record =>
+        record && /^\d+$/.test(String(record.period)) &&
+        Number.isInteger(record.number) &&
+        record.number >= 0 && record.number <= 9
+    );
+
+    let prediction = null;
+
+    if (valid.length >= 10) {
+        const latestPeriod = String(valid[0].period);
+        const nextPeriod = (BigInt(latestPeriod) + 1n)
+            .toString().padStart(latestPeriod.length, "0");
+
+        prediction = list.find(item =>
+            String(item.period) === nextPeriod
+        ) || null;
+
+        // Lock once per upcoming period. Never rewrite an existing prediction.
+        if (!prediction) {
+            const sample = valid.slice(0, 10);
+            const counts = Array(10).fill(0);
+            for (const record of sample) counts[record.number]++;
+
+            const highest = Math.max(...counts);
+            const number = sample.find(record =>
+                counts[record.number] === highest
+            ).number;
+
+            const colour = number === 0 ? "RED/VIOLET" :
+                number === 5 ? "GREEN/VIOLET" :
+                number % 2 === 0 ? "RED" : "GREEN";
+
+            prediction = {
+                period: nextPeriod,
+                number,
+                size: number >= 5 ? "BIG" : "SMALL",
+                colour,
+                status: "PENDING",
+                createdAt: new Date().toISOString()
+            };
+
+            list.push(prediction);
+            changed = true;
+        }
+    }
+
+    if (changed || !Array.isArray(store[tf])) {
+        store[tf] = list.slice(-500);
+        try {
+            localStorage.setItem(
+                WINGO_LOCKED_PREDICTIONS_KEY,
+                JSON.stringify(store)
+            );
+        } catch (error) {
+            console.warn("Prediction storage save:", error);
+        }
+    }
+
+    const lastEvaluated = list
+        .filter(item => item.status === "MATCH" || item.status === "MISS")
+        .slice(-1)[0] || null;
+
+    return { prediction, lastEvaluated };
+}
+
 function renderDashboard() {
     const tf = globalState.activeTimeframe || "30s";
     const live = latestLiveWingoRecordsByTimeframe[tf] || [];
@@ -378,34 +476,28 @@ function renderDashboard() {
             : "No number frequency data available";
     }
 
-    // Experimental next-number estimate from the latest 10 live results.
-    // If numbers tie, choose the most recent number among the tied leaders.
-    const predictedNumber = highestFrequency > 0
-        ? recentTen.find(r =>
-            allNumberCounts[r.number].count === highestFrequency
-          ).number
-        : null;
-
-    const predictedColour = predictedNumber === null ? null :
-        predictedNumber === 0 ? "RED/VIOLET" :
-        predictedNumber === 5 ? "GREEN/VIOLET" :
-        predictedNumber % 2 === 0 ? "RED" : "GREEN";
+    // One immutable experimental prediction for the next period.
+    const predictionState = getLockedWingoPrediction(tf, validLive);
+    const upcomingPrediction = predictionState.prediction;
+    const predictedNumber = upcomingPrediction
+        ? upcomingPrediction.number : null;
+    const predictedColour = upcomingPrediction
+        ? upcomingPrediction.colour : null;
 
     const signal = document.getElementById("signalBox");
     const number = document.getElementById("numberSignal");
     const color = document.getElementById("colorSignal");
     const pattern = document.getElementById("detectedPattern");
 
-    // Display the actual 7/10 historical trend calculation.
-    // This is a heuristic signal, not a guaranteed next-result prediction.
+    // Display the locked signal for the upcoming period.
     if (signal) {
-        signal.textContent = trend.signal === "WAIT"
-            ? "WAIT"
-            : trend.signal + " · 7/10 TREND";
+        signal.textContent = upcomingPrediction
+            ? upcomingPrediction.size + " · NEXT ROUND"
+            : "WAIT";
         signal.className = "text-2xl font-black " +
-            (trend.signal === "BIG" ? "text-emerald-400" :
-             trend.signal === "SMALL" ? "text-rose-400" :
-             "text-amber-400");
+            (!upcomingPrediction ? "text-amber-400" :
+             upcomingPrediction.size === "BIG"
+                ? "text-emerald-400" : "text-rose-400");
     }
 
     if (number) {
@@ -425,12 +517,18 @@ function renderDashboard() {
     }
 
     if (pattern) {
-        pattern.textContent = validLive.length < 10
-            ? "Trend signal ke liye 10 valid live results chahiye. Abhi " +
+        const evaluated = predictionState.lastEvaluated;
+        pattern.textContent = !upcomingPrediction
+            ? "Upcoming prediction ke liye 10 valid live results chahiye. Abhi " +
               validLive.length + " available hain."
-            : "Last 10 live results: BIG " + big + " · SMALL " + small +
-              " · Number frequency: " + (frequency || "No data") +
-              ". Experimental number estimate uses recent frequency; next result is not guaranteed.";
+            : "Upcoming period: " + upcomingPrediction.period +
+              " · Prediction locked before result. " +
+              (evaluated
+                ? "Previous period " + evaluated.period + ": " +
+                  evaluated.status + " (predicted " + evaluated.number +
+                  ", actual " + evaluated.actualNumber + "). "
+                : "") +
+              "Experimental historical estimate; guaranteed result nahi.";
     }
 
     const backtestEl = document.getElementById("backtestStats");

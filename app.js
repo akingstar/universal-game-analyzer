@@ -2320,10 +2320,10 @@ function renderStrategyHistory(records, baseBet) {
                             <div class="overflow-x-auto mt-2">
                                 <table class="w-full text-left text-[9px]">
                                     <thead class="text-slate-500"><tr>
-                                        <th class="px-2 py-1">Period</th>
-                                        <th class="px-2 py-1">Signal</th>
-                                        <th class="px-2 py-1">Actual</th>
-                                        <th class="px-2 py-1">Outcome</th>
+                                        <th class="px-1 py-1">Period</th>
+                                        <th class="px-1 py-1">Signal</th>
+                                        <th class="px-1 py-1">Actual</th>
+                                        <th class="px-1 py-1">Result</th>
                                     </tr></thead>
                                     <tbody>${recent || '<tr><td colspan="4" class="p-2 text-slate-500">No signals yet</td></tr>'}</tbody>
                                 </table>

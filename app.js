@@ -142,6 +142,142 @@ function updateSettings() {
     renderDashboard();
 }
 
+function renderTimeframeComparison() {
+    const container = document.getElementById("timeframeComparison");
+    if (!container) return;
+
+    const timeframes = [
+        { id: "30s", name: "30 Seconds" },
+        { id: "1m", name: "1 Minute" },
+        { id: "3m", name: "3 Minutes" },
+        { id: "5m", name: "5 Minutes" }
+    ];
+
+    container.replaceChildren();
+
+    for (const tf of timeframes) {
+        const records = Array.isArray(latestWingoRecordsByTimeframe[tf.id])
+            ? latestWingoRecordsByTimeframe[tf.id]
+            : [];
+
+        const valid = records.filter(r =>
+            r &&
+            ["BIG", "SMALL"].includes(r.size) &&
+            Number.isInteger(r.number) &&
+            r.number >= 0 && r.number <= 9
+        );
+
+        const liveRecords = latestLiveWingoRecordsByTimeframe[tf.id] || [];
+        const isLive = liveRecords.length > 0;
+        const status = isLive
+            ? "LIVE DATA"
+            : valid.length > 0
+                ? "SAVED HISTORY"
+                : "DATA UNAVAILABLE";
+
+        const recent = valid.slice(0, 10);
+        const big = recent.filter(r => r.size === "BIG").length;
+        const small = recent.length - big;
+
+        const streakSize = valid.length ? valid[0].size : null;
+        let streak = 0;
+
+        if (streakSize) {
+            for (const record of valid) {
+                if (record.size !== streakSize) break;
+                streak++;
+            }
+        }
+
+        const counts = Array.from({ length: 10 }, (_, n) => ({
+            number: n,
+            count: recent.filter(r => r.number === n).length
+        }));
+
+        const maxCount = Math.max(0, ...counts.map(x => x.count));
+        const mostFrequent = maxCount
+            ? counts.filter(x => x.count === maxCount)
+                .map(x => x.number).join(", ")
+            : "—";
+
+        const backtest = calculateHistoricalBacktest(valid);
+        const backtestText = backtest.rate === null
+            ? "Insufficient signals"
+            : backtest.rate.toFixed(1) + "% (" +
+              backtest.wins + "/" + backtest.tested + ")";
+
+        const card = document.createElement("div");
+        card.className =
+            "bg-slate-950/80 border border-slate-800 rounded-xl p-3 min-w-0";
+
+        const statusColor = isLive
+            ? "text-emerald-400"
+            : valid.length
+                ? "text-amber-400"
+                : "text-rose-400";
+
+        const frequencyText = counts
+            .map(x => x.number + ":" + x.count)
+            .join(" · ");
+
+        card.innerHTML = `
+            <div class="flex items-center justify-between gap-2 mb-3">
+                <strong class="text-sm text-slate-100">WinGo ${tf.name}</strong>
+                <span class="text-[9px] font-bold ${statusColor}">${status}</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center mb-3">
+                <div class="bg-slate-900 rounded-lg p-2">
+                    <span class="block text-[9px] text-slate-500">RECORDS</span>
+                    <strong class="text-sm text-slate-200">${valid.length}</strong>
+                </div>
+                <div class="bg-slate-900 rounded-lg p-2">
+                    <span class="block text-[9px] text-slate-500">BIG</span>
+                    <strong class="text-sm text-emerald-400">${big}</strong>
+                </div>
+                <div class="bg-slate-900 rounded-lg p-2">
+                    <span class="block text-[9px] text-slate-500">SMALL</span>
+                    <strong class="text-sm text-rose-400">${small}</strong>
+                </div>
+            </div>
+            <div class="space-y-2 text-[10px] text-slate-300">
+                <p><span class="text-slate-500">Latest streak:</span>
+                    ${streakSize ? streakSize + " · " + streak : "Unavailable"}
+                </p>
+                <p class="break-words"><span class="text-slate-500">Numbers (last 10):</span>
+                    ${valid.length ? frequencyText : "Unavailable"}
+                </p>
+                <p><span class="text-slate-500">Most frequent:</span>
+                    ${mostFrequent}${maxCount ? " · " + maxCount + " times" : ""}
+                </p>
+                <p><span class="text-slate-500">Historical backtest:</span>
+                    ${backtestText}
+                </p>
+            </div>
+            ${!valid.length
+                ? '<p class="text-[9px] text-rose-400 mt-3">No verified history available for this timeframe.</p>'
+                : '<p class="text-[9px] text-slate-500 mt-3">Historical description only · Not a prediction</p>'}
+        `;
+
+        container.appendChild(card);
+    }
+}
+
+
+async function loadArchivedComparisonTimeframes() {
+    for (const tf of ["3m", "5m"]) {
+        try {
+            const saved = await loadSavedWingoHistory(tf);
+            latestWingoRecordsByTimeframe[tf] = mergeWingoRecords(saved);
+        } catch (error) {
+            console.warn("Comparison history " + tf + ":", error);
+            latestWingoRecordsByTimeframe[tf] = [];
+        }
+    }
+
+    renderTimeframeComparison();
+}
+
+
 function renderDashboard() {
     const tf = globalState.activeTimeframe || "30s";
     const live = latestLiveWingoRecordsByTimeframe[tf] || [];
@@ -320,6 +456,8 @@ function renderDashboard() {
     setText("statTotal", String(validLive.slice(0, 10).length));
     setText("statBig", String(big));
     setText("statSmall", String(small));
+
+    renderTimeframeComparison();
 }
 
 
@@ -698,6 +836,8 @@ function renderWingoHistory(records) {
 switchTimeframe(globalState.activeTimeframe);
 loadFirebaseState();
 window.__wingoHistoryReady = true;
+loadArchivedComparisonTimeframes();
+renderTimeframeComparison();
 fetchWingoHistory("30s");
 fetchWingoHistory("1m");
 setInterval(() => {

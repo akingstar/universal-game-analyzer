@@ -960,15 +960,15 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         if (item.status !== "MATCH" && item.status !== "MISS") continue;
 
         const expectedSize = item.actualNumber >= 5 ? "BIG" : "SMALL";
-        const expectedColour = item.actualNumber === 0 ? "RED/VIOLET" :
-            item.actualNumber === 5 ? "GREEN/VIOLET" :
-            item.actualNumber % 2 === 0 ? "RED" : "GREEN";
+        const actualColour = String(item.actualColour || "").trim().toUpperCase();
+        const validColours = item.actualNumber === 0 || item.actualNumber === 5
+            ? ["VIOLET", "RED/VIOLET", "GREEN/VIOLET"]
+            : [item.actualNumber % 2 === 0 ? "RED" : "GREEN"];
 
         const validAudit = Number.isInteger(item.actualNumber) &&
             item.actualNumber >= 0 && item.actualNumber <= 9 &&
             item.actualSize === expectedSize &&
-            typeof item.actualColour === "string" &&
-            item.actualColour.length > 0 &&
+            validColours.includes(actualColour) &&
             typeof item.evaluatedAt === "string" &&
             Number.isFinite(Date.parse(item.evaluatedAt));
 

@@ -982,15 +982,10 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         if (item.status !== "PENDING") continue;
         if (!/^\\d+$/.test(String(item.period))) continue;
 
+        // Direct lookup using the same canonical period key as the live map.
         let actual = null;
         try {
-            const predictionPeriod = BigInt(item.period);
-            for (const [actualPeriod, actualRecord] of actualByPeriod) {
-                if (BigInt(actualPeriod) === predictionPeriod) {
-                    actual = actualRecord;
-                    break;
-                }
-            }
+            actual = actualByPeriod.get(BigInt(item.period).toString()) || null;
         } catch (_) {
             continue;
         }

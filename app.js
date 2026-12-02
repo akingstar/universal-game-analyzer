@@ -367,7 +367,8 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         // Evaluated MATCH/MISS records are never modified.
         if (prediction &&
             prediction.status === "PENDING" &&
-            prediction.sampleSize !== 50) {
+            (prediction.sampleSize !== 50 ||
+             prediction.model !== "transition-v1")) {
             list.splice(list.indexOf(prediction), 1);
             prediction = null;
             changed = true;
@@ -376,13 +377,32 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         // Lock once per upcoming period using the latest 50 live results.
         if (!prediction) {
             const sample = valid.slice(0, 50);
-            const counts = Array(10).fill(0);
-            for (const record of sample) counts[record.number]++;
 
-            const highest = Math.max(...counts);
-            const number = sample.find(record =>
-                counts[record.number] === highest
-            ).number;
+            // Estimate the next number from observed transitions:
+            // when the latest number appeared previously, inspect
+            // the number that followed it in chronological order.
+            const latestNumber = sample[0].number;
+            const transitionCounts = Array(10).fill(0);
+
+            for (let i = 1; i < sample.length; i++) {
+                if (sample[i].number === latestNumber) {
+                    transitionCounts[sample[i - 1].number]++;
+                }
+            }
+
+            // If there is no matching transition, use overall frequency
+            // excluding the newest result, so it is not copied as a default.
+            let scores = transitionCounts;
+
+            if (scores.every(count => count === 0)) {
+                scores = Array(10).fill(0);
+                for (const record of sample.slice(1)) {
+                    scores[record.number]++;
+                }
+            }
+
+            const highest = Math.max(...scores);
+            const number = scores.findIndex(count => count === highest);
 
             const colour = number === 0 ? "RED/VIOLET" :
                 number === 5 ? "GREEN/VIOLET" :
@@ -395,6 +415,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
                 colour,
                 status: "PENDING",
                 sampleSize: 50,
+                model: "transition-v1",
                 createdAt: new Date().toISOString()
             };
 

@@ -1440,6 +1440,14 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         const merged = mergeWingoRecords(saved, liveRecords);
         latestWingoRecordsByTimeframe[tf] = merged;
 
+        // Background-independent prediction settlement and performance tracking.
+        // Uses fresh live records only for exact-period PASS/FAIL evaluation.
+        const automaticPredictionState =
+            getLockedWingoPrediction(tf, merged, liveRecords);
+
+        recordWingoPerformance(tf, automaticPredictionState.history);
+        renderWingoPerformanceDashboard();
+
         // Automatic PASS/FAIL uses only fresh live results and exact period matches.
 
         if (isActive()) {
@@ -1588,3 +1596,22 @@ function updateWingoTimers() {
 
 updateWingoTimers();
 setInterval(updateWingoTimers, 250);
+
+// Catch up both live feeds when the app becomes visible or reconnects.
+let wingoResumeRefreshAt = 0;
+
+function refreshWingoFeedsOnResume() {
+    const now = Date.now();
+    if (now - wingoResumeRefreshAt < 2000) return;
+    wingoResumeRefreshAt = now;
+
+    fetchWingoHistory("30s");
+    fetchWingoHistory("1m");
+}
+
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshWingoFeedsOnResume();
+});
+
+window.addEventListener("pageshow", refreshWingoFeedsOnResume);
+window.addEventListener("online", refreshWingoFeedsOnResume);

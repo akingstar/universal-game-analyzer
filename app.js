@@ -73,6 +73,11 @@ function undoLast() {
         return;
     }
     const last = tfData.history.shift();
+    if (last && Array.isArray(tfData.loggedPeriods)) {
+        tfData.loggedPeriods = tfData.loggedPeriods.filter(
+            period => String(period) !== String(last.period)
+        );
+    }
     if (last.prev) {
         Object.assign(tfData, last.prev);
     } else {
@@ -209,6 +214,18 @@ function executeOutcome(actualOutcome) {
     }
 
     const tfData = globalState.timeframes[globalState.activeTimeframe];
+
+    // Keep a persistent per-timeframe period ledger, including older entries.
+    if (!Array.isArray(tfData.loggedPeriods)) {
+        tfData.loggedPeriods = (tfData.history || [])
+            .map(item => String(item.period))
+            .filter(period => /^\\d+$/.test(period));
+    }
+    if (tfData.loggedPeriods.includes(currentPeriod)) {
+        alert("This period is already recorded in this timeframe.");
+        return;
+    }
+
     const aiPrediction = runMasterAnalysis();
     if (aiPrediction.signal === "WAIT") {
         alert("Is timeframe ki verified live history abhi available nahi hai. Result log nahi kiya gaya.");
@@ -266,6 +283,7 @@ function executeOutcome(actualOutcome) {
     });
 
     if (tfData.history.length > 45) tfData.history.pop();
+    tfData.loggedPeriods.push(currentPeriod);
 
     try {
         periodInput.value = (BigInt(currentPeriod) + 1n).toString();

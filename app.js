@@ -493,15 +493,30 @@ function selectWingoPredictionModel(records) {
         validationScore < 60 ? "Historical score below HIGH threshold" :
         "20+ tests and score at least 60%";
 
-    // Experimental filter: suppress signals with weak validation evidence.
-    const signalAllowed =
-        validation.tested >= 10 && validationScore >= 55;
+    // Reject incomplete or invalid historical validation evidence.
+    const hasValidEvidence =
+        Number.isFinite(validation.tested) &&
+        Number.isFinite(validationScore) &&
+        Number.isFinite(validation.sizeAccuracy) &&
+        Number.isFinite(validation.top3Accuracy) &&
+        Number.isFinite(validation.top1Accuracy) &&
+        validation.sizeAccuracy >= 0 && validation.sizeAccuracy <= 100 &&
+        validation.top3Accuracy >= 0 && validation.top3Accuracy <= 100 &&
+        validation.top1Accuracy >= 0 && validation.top1Accuracy <= 100 &&
+        validation.tested >= 0;
 
-    const signalFilterReason = signalAllowed
-        ? "Historical validation passed; future result remains uncertain"
-        : validation.tested < 10
-            ? "WAIT: fewer than 10 validation tests"
-            : "WAIT: weighted validation score below 55%";
+    const signalAllowed =
+        hasValidEvidence &&
+        validation.tested >= 10 &&
+        validationScore >= 55;
+
+    const signalFilterReason = !hasValidEvidence
+        ? "WAIT: invalid or incomplete validation evidence"
+        : signalAllowed
+            ? "Historical validation passed; future result remains uncertain"
+            : validation.tested < 10
+                ? "WAIT: fewer than 10 validation tests"
+                : "WAIT: weighted validation score below 55%";
 
     return {
         number: nextGuesses.length ? nextGuesses[0] : 0,

@@ -3635,6 +3635,19 @@ function updateWingoTimers() {
             ? '<div style="font-size:11px;font-weight:800;color:#fbbf24">LAST ' + remaining + 's · FINAL CALL: ' + escapeHtml(sigText) + ' · #' + escapeHtml(numText) + ' (' + escapeHtml(colText) + ')</div>'
             : '<div style="font-size:10px;color:#94a3b8">Active call: <b style="color:#e2e8f0">' + escapeHtml(sigText) + ' · #' + escapeHtml(numText) + '</b> · Stake: ₹' + escapeHtml(String(stake)) + ' (' + escapeHtml(String(strat)) + ')</div>';
 
+        const recentDots = (typeof latestWingoRecordsByTimeframe !== "undefined" && Array.isArray(latestWingoRecordsByTimeframe[tf])
+            ? latestWingoRecordsByTimeframe[tf].slice(0, 10) : [])
+            .map(r => {
+                const n = Number(r.number);
+                const bg = n === 0 ? "linear-gradient(135deg,#ef4444 50%,#a855f7 50%)"
+                    : n === 5 ? "linear-gradient(135deg,#10b981 50%,#a855f7 50%)"
+                    : n % 2 === 0 ? "#ef4444" : "#10b981";
+                return '<span style="display:inline-flex;align-items:center;justify-content:center;width:20px;height:20px;border-radius:999px;font-size:10px;font-weight:800;color:#fff;background:' + bg + ';">' + n + '</span>';
+            }).join("");
+        const dotsHtml = recentDots
+            ? '<div style="display:flex;justify-content:center;align-items:center;gap:4px;margin-top:6px;flex-wrap:wrap">' + recentDots + '</div>'
+            : "";
+
         wingoTimerSlot.innerHTML =
             '<div style="background:#0f172a;color:#e2e8f0;border:1px solid ' + borderCol + ';' +
             'border-radius:12px;padding:10px 14px;font-size:13px;line-height:1.8;' +
@@ -3642,6 +3655,7 @@ function updateWingoTimers() {
             '<div style="font-weight:800;color:#22d3ee">LIVE ' + label + ' TIMER</div>' +
             '<div>Next live check: <b style="color:' + (isLast5 ? '#fbbf24' : '#34d399') + '">' + remaining + 's</b></div>' +
             badge +
+            dotsHtml +
             '</div>';
     }
 

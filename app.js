@@ -916,12 +916,28 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         console.warn("Prediction storage read:", error);
     }
 
-    const list = Array.isArray(store[tf]) ? store[tf] : [];
+    const rawList = Array.isArray(store[tf]) ? store[tf] : [];
+
+    // Reject malformed prediction records before evaluation or retention.
+    const allowedStatuses = new Set([
+        "PENDING", "MATCH", "MISS", "EXPIRED"
+    ]);
+
+    const list = rawList.filter(item =>
+        item &&
+        typeof item === "object" &&
+        /^\\d+$/.test(String(item.period)) &&
+        Number.isInteger(item.number) &&
+        item.number >= 0 &&
+        item.number <= 9 &&
+        allowedStatuses.has(item.status)
+    );
+
+    let changed = list.length !== rawList.length;
     const freshLive = Array.isArray(liveRecords) ? liveRecords : [];
     const actualByPeriod = new Map(
         freshLive.map(record => [String(record.period), record])
     );
-    let changed = false;
 
     for (const item of list) {
         if (item.status !== "PENDING") continue;

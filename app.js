@@ -190,17 +190,32 @@ function renderDashboard() {
               ". Trend indicator only; next result unknown.";
     }
 
-    const allRecords = latestWingoRecordsByTimeframe[tf] || validLive;
-    const backtest = calculateHistoricalBacktest(allRecords);
     const backtestEl = document.getElementById("backtestStats");
 
-    if (backtestEl) {
-        backtestEl.textContent = backtest.rate === null
-            ? "Historical backtest: insufficient history for a valid test."
-            : "Historical backtest: " + backtest.rate.toFixed(1) +
-              "% wins (" + backtest.wins + "/" + backtest.tested +
-              " signals) · WAIT skipped: " + backtest.skipped +
-              ". Past performance does not predict future results.";
+    try {
+        const storedRecords = latestWingoRecordsByTimeframe[tf];
+        const allRecords = Array.isArray(storedRecords)
+            ? storedRecords
+            : validLive;
+
+        const backtest = calculateHistoricalBacktest(allRecords);
+
+        if (backtestEl) {
+            backtestEl.textContent = backtest.rate === null
+                ? "Historical backtest: " + allRecords.length +
+                  " records loaded; insufficient qualifying signals."
+                : "Historical backtest: " + backtest.rate.toFixed(1) +
+                  "% wins (" + backtest.wins + "/" + backtest.tested +
+                  " signals) · WAIT skipped: " + backtest.skipped +
+                  " · Records: " + allRecords.length +
+                  ". Historical test only; future results are unknown.";
+        }
+    } catch (error) {
+        console.error("Historical backtest failed:", error);
+        if (backtestEl) {
+            backtestEl.textContent =
+                "Backtest error: " + (error.message || "Unknown error");
+        }
     }
 
     const session = globalState.timeframes[tf] || {};

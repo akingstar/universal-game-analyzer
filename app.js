@@ -942,6 +942,57 @@ function renderWingoPerformanceDashboard() {
     lines.push("Top-3 accuracy uses only records with saved Top-3 predictions.");
     lines.push("Historical performance is not a guarantee of future results.");
 
+    // READ-ONLY STORAGE DIAGNOSTICS: never writes or modifies saved records.
+    let lockedStore = {};
+    let lockedReadStatus = "OK";
+    try {
+        const lockedRaw = localStorage.getItem(WINGO_LOCKED_PREDICTIONS_KEY);
+        lockedStore = lockedRaw ? JSON.parse(lockedRaw) : {};
+        if (!lockedStore || typeof lockedStore !== "object" ||
+            Array.isArray(lockedStore)) {
+            throw new Error("Invalid locked prediction storage shape");
+        }
+    } catch (error) {
+        lockedReadStatus = "ERROR";
+        console.warn("Read-only locked ledger diagnostic failed:", error);
+    }
+
+    lines.push("");
+    lines.push("READ-ONLY STORAGE DIAGNOSTICS");
+    lines.push("Locked ledger read: " + lockedReadStatus);
+
+    for (const tf of ["30s", "1m"]) {
+        const locked = Array.isArray(lockedStore[tf])
+            ? lockedStore[tf] : [];
+        const count = status => locked.filter(x =>
+            x && String(x.status || "").toUpperCase() === status
+        ).length;
+        const evaluated = rows.filter(x => x && x.timeframe === tf).length;
+
+        const cloud = window.__wingoPredictionCloudStatus &&
+            window.__wingoPredictionCloudStatus[tf];
+        let cloudSummary = "not available";
+        if (cloud && typeof cloud === "object") {
+            cloudSummary =
+                "ok=" + String(cloud.ok) +
+                ", locked=" + String(cloud.locked ?? "—") +
+                ", performance=" + String(cloud.performance ?? "—") +
+                ", lockedWritten=" + String(cloud.lockedWritten ?? "—") +
+                ", performanceWritten=" + String(cloud.performanceWritten ?? "—");
+        }
+
+        lines.push(
+            tf.toUpperCase() +
+            " · locked=" + locked.length +
+            " · PENDING=" + count("PENDING") +
+            " · MATCH=" + count("MATCH") +
+            " · MISS=" + count("MISS") +
+            " · EXPIRED=" + count("EXPIRED")
+        );
+        lines.push(tf.toUpperCase() + " · performance rows=" + evaluated);
+        lines.push(tf.toUpperCase() + " · cloud=" + cloudSummary);
+    }
+
     panel.textContent = lines.join("\n");
 }
 

@@ -936,17 +936,39 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
     let changed = list.length !== rawList.length;
     const freshLive = Array.isArray(liveRecords) ? liveRecords : [];
     // Only valid live results may settle a pending prediction.
-    const actualByPeriod = new Map(
-        freshLive
-            .filter(record =>
-                record &&
-                /^\\d+$/.test(String(record.period)) &&
-                Number.isInteger(record.number) &&
-                record.number >= 0 &&
-                record.number <= 9
-            )
-            .map(record => [String(record.period), record])
-    );
+    // Reject conflicting actual results for the same period.
+    const actualCandidates = new Map();
+
+    freshLive.forEach(record => {
+        if (!record ||
+            !/^\\d+$/.test(String(record.period)) ||
+            !Number.isInteger(record.number) ||
+            record.number < 0 ||
+            record.number > 9) {
+            return;
+        }
+
+        const key = String(record.period);
+        if (!actualCandidates.has(key)) {
+            actualCandidates.set(key, new Set());
+        }
+        actualCandidates.get(key).add(record.number);
+    });
+
+    const actualByPeriod = new Map();
+    actualCandidates.forEach((numbers, period) => {
+        if (numbers.size === 1) {
+            actualByPeriod.set(period, {
+                period,
+                number: [...numbers][0]
+            });
+        } else {
+            console.warn(
+                "Conflicting live results; prediction settlement skipped:",
+                period
+            );
+        }
+    });
 
     for (const item of list) {
         if (item.status !== "PENDING") continue;

@@ -120,6 +120,7 @@ function importState(input) {
 }
 
 // Master Algorithmic Analysis Engine (Studocu + Scribd + Filo + Pattern Triggers)
+
 function runMasterAnalysis() {
     const tf = globalState.activeTimeframe;
     const records = ["30s", "1m"].includes(tf)
@@ -128,9 +129,11 @@ function runMasterAnalysis() {
 
     if (!["30s", "1m"].includes(tf)) {
         return {
-            signal: "WAIT", number: "-", color: "No verified live source",
+            signal: "WAIT",
+            number: "-",
+            color: "Not verified",
             confidence: 0,
-            pattern: tf + " live history source is not verified yet"
+            pattern: tf + " live source is not verified. No prediction issued."
         };
     }
 
@@ -138,153 +141,86 @@ function runMasterAnalysis() {
         return {
             signal: "WAIT",
             number: "-",
-            color: "Waiting for live history",
+            color: "Not verified",
             confidence: 0,
-            pattern: "Waiting for real WinGo API results"
+            pattern: "Waiting for verified live history. No prediction issued."
         };
     }
 
     const bigCount = records.filter(r => r.size === "BIG").length;
     const smallCount = records.filter(r => r.size === "SMALL").length;
 
-    let rawSignal;
-    if (bigCount > smallCount) rawSignal = "BIG";
-    else if (smallCount > bigCount) rawSignal = "SMALL";
-    else rawSignal = records[0].size;
-
     let streak = 1;
-    while (streak < records.length &&
-           records[streak].size === records[0].size) {
+    while (
+        streak < records.length &&
+        records[streak].size === records[0].size
+    ) {
         streak++;
     }
 
-    let patternDesc =
-        `LIVE API HISTORY ${records.length}: BIG ${bigCount}, SMALL ${smallCount}; ` +
-        `latest streak ${records[0].size} × ${streak}`;
-
-    if (globalState.reverseMode) {
-        rawSignal = rawSignal === "BIG" ? "SMALL" : "BIG";
-        patternDesc += " [INVERTED]";
-    }
-
-    // Choose the most frequent real number within the selected size.
-    const candidates = records
-        .filter(r => r.size === rawSignal)
-        .slice(0, 10);
-
-    const numberCounts = new Map();
-
-    candidates.forEach((record, index) => {
-        const item = numberCounts.get(record.number) || {count: 0, first: index};
-        item.count++;
-        numberCounts.set(record.number, item);
-    });
-
-    const ranked = [...numberCounts.entries()].sort((a, b) =>
-        b[1].count - a[1].count || a[1].first - b[1].first
-    );
-
-    const predictedNum = ranked.length ? ranked[0][0] : records[0].number;
-
-    patternDesc += `; NUMBER WINDOW ${candidates.length}: ${predictedNum} appeared ${ranked.length ? ranked[0][1].count : 0} times`;
-    const predictedColor = predictedNum === 0
-        ? "RED/VIOLET"
-        : predictedNum === 5
-            ? "GREEN/VIOLET"
-            : predictedNum % 2 === 0 ? "RED" : "GREEN";
-
-    // This is historical frequency, not a guaranteed win probability.
-    const confidence = Math.round(
-        Math.max(bigCount, smallCount) / records.length * 100
-    );
-
-    patternDesc += "; historical frequency only, not guaranteed";
-
     return {
-        signal: rawSignal,
-        number: predictedNum,
-        color: predictedColor,
-        confidence,
-        pattern: patternDesc
+        signal: "WAIT",
+        number: "-",
+        color: "Not verified",
+        confidence: 0,
+        pattern:
+            `LIVE HISTORY ${records.length}: BIG ${bigCount}, SMALL ${smallCount}; ` +
+            `latest ${records[0].size} streak × ${streak}. ` +
+            "Historical frequency is descriptive only; no verified predictive edge. " +
+            "Reverse mode cannot override WAIT."
     };
 }
+
 
 function executeOutcome(actualOutcome) {
     const periodInput = document.getElementById("periodInput");
     const currentPeriod = periodInput.value.trim();
 
-    if (!currentPeriod) {
-        alert("Enter period number!");
+    if (!/^\d+$/.test(currentPeriod)) {
+        alert("Enter a valid numeric period number!");
+        return;
+    }
+
+    if (!["BIG", "SMALL"].includes(actualOutcome)) {
+        alert("Invalid actual result.");
         return;
     }
 
     const tfData = globalState.timeframes[globalState.activeTimeframe];
 
-    // Keep a persistent per-timeframe period ledger, including older entries.
     if (!Array.isArray(tfData.loggedPeriods)) {
         tfData.loggedPeriods = (tfData.history || [])
             .map(item => String(item.period))
-            .filter(period => /^\\d+$/.test(period));
+            .filter(period => /^\d+$/.test(period));
     }
+
     if (tfData.loggedPeriods.includes(currentPeriod)) {
         alert("This period is already recorded in this timeframe.");
         return;
     }
 
-    const aiPrediction = runMasterAnalysis();
-    if (aiPrediction.signal === "WAIT") {
-        alert("Is timeframe ki verified live history abhi available nahi hai. Result log nahi kiya gaya.");
-        return;
-    }
-    const isWin = (aiPrediction.signal === actualOutcome);
+    // Keep existing statistics intact. This is an actual-result record,
+    // not a verified prediction or a simulated bet.
     const prevState = {
         total: tfData.total,
         wins: tfData.wins,
         losses: tfData.losses,
         profit: tfData.profit,
         recoveryLevel: tfData.recoveryLevel,
-        aiWeights: { ...tfData.aiWeights }
+        aiWeights: { ...(tfData.aiWeights || {}) }
     };
-
-    // Reinforcement Learning update weights
-    if (isWin) {
-        if (actualOutcome === "BIG") tfData.aiWeights.bigWeight += 5;
-        else tfData.aiWeights.smallWeight += 5;
-    } else {
-        if (actualOutcome === "BIG") tfData.aiWeights.smallWeight += 4;
-        else tfData.aiWeights.bigWeight += 4;
-    }
-
-    let multiplier = 1;
-    if (globalState.strategy === 'martingale') {
-        multiplier = Math.pow(2, tfData.recoveryLevel);
-    }
-
-    const stake = globalState.baseBet * multiplier;
-
-    tfData.total++;
-    if (isWin) {
-        tfData.wins++;
-        tfData.profit += (stake * 0.95);
-        tfData.recoveryLevel = 0;
-    } else {
-        tfData.losses++;
-        tfData.profit -= stake;
-        if (globalState.strategy === 'martingale') {
-            tfData.recoveryLevel = Math.min(tfData.recoveryLevel + 1, 4);
-        }
-    }
 
     tfData.history.unshift({
         prev: prevState,
         period: currentPeriod,
-        predicted: aiPrediction.signal,
-        number: aiPrediction.number,
-        color: aiPrediction.color,
+        predicted: "UNVERIFIED",
+        number: "-",
+        color: "Not verified",
         actual: actualOutcome,
-        win: isWin,
-        stake: stake,
-        pattern: aiPrediction.pattern
+        win: null,
+        stake: 0,
+        trackingOnly: true,
+        pattern: "Actual result manually recorded; no verified prediction was available."
     });
 
     if (tfData.history.length > 45) tfData.history.pop();
@@ -316,14 +252,16 @@ function renderDashboard() {
 
     const sigBox = document.getElementById("signalBox");
     sigBox.textContent = aiPrediction.signal;
-    sigBox.className = `text-2xl font-black ${aiPrediction.signal === 'BIG' ? 'text-emerald-400' : 'text-rose-400'}`;
+    sigBox.className = `text-2xl font-black ${aiPrediction.signal === 'BIG' ? 'text-emerald-400' : aiPrediction.signal === 'SMALL' ? 'text-rose-400' : 'text-amber-400'}`;
 
     document.getElementById("numberSignal").textContent = aiPrediction.number;
     
     const colorEl = document.getElementById("colorSignal");
     colorEl.textContent = aiPrediction.color;
     
-    if (aiPrediction.color.includes('GREEN')) {
+    if (aiPrediction.signal === "WAIT") {
+        colorEl.className = "text-xs font-black px-2.5 py-1 rounded inline-block mt-1 bg-amber-500/20 text-amber-400 border border-amber-500/30";
+    } else if (aiPrediction.color.includes('GREEN')) {
         colorEl.className = "text-xs font-black px-2.5 py-1 rounded inline-block mt-1 bg-emerald-500/20 text-emerald-400 border border-emerald-500/30";
     } else if (aiPrediction.color.includes('VIOLET')) {
         colorEl.className = "text-xs font-black px-2.5 py-1 rounded inline-block mt-1 bg-purple-500/20 text-purple-400 border border-purple-500/30";
@@ -332,12 +270,15 @@ function renderDashboard() {
     }
 
     document.getElementById("detectedPattern").textContent = aiPrediction.pattern;
-    document.getElementById("confidenceText").textContent = aiPrediction.confidence + "%";
-    document.getElementById("confidenceBar").style.width = aiPrediction.confidence + "%";
+    document.getElementById("confidenceText").textContent =
+        aiPrediction.signal === "WAIT" ? "N/A" : aiPrediction.confidence + "%";
+    document.getElementById("confidenceBar").style.width =
+        aiPrediction.signal === "WAIT" ? "0%" : aiPrediction.confidence + "%";
 
     const currentMultiplier = (globalState.strategy === 'martingale') ? Math.pow(2, tfData.recoveryLevel) : 1;
     const currentStake = globalState.baseBet * currentMultiplier;
-    document.getElementById("suggestedStake").textContent = `₹${currentStake}`;
+    document.getElementById("suggestedStake").textContent =
+        aiPrediction.signal === "WAIT" ? "No verified stake" : `₹${currentStake}`;
     document.getElementById("recoveryLevelBadge").textContent = `Lvl: ${tfData.recoveryLevel}`;
 
     document.getElementById("statTotal").textContent = tfData.total;
@@ -358,12 +299,12 @@ function renderDashboard() {
                 <div>
                     <span class="text-slate-400 font-mono text-[10px]">#${item.period}</span>
                     <div class="font-bold text-slate-300 mt-0.5">
-                        Pred: <span class="${item.predicted==='BIG'?'text-emerald-400':'text-rose-400'}">${item.predicted}</span> (No: <span class="text-amber-400">${item.number}</span> / ${item.color}) | Real: ${item.actual}
+                        Pred: <span class="${item.trackingOnly ? 'text-amber-400' : item.predicted==='BIG'?'text-emerald-400':'text-rose-400'}">${item.trackingOnly ? 'UNVERIFIED' : item.predicted}</span> (No: <span class="text-amber-400">${item.number}</span> / ${item.color}) | Real: ${item.actual}
                     </div>
                 </div>
                 <div class="text-right">
-                    <span class="px-2 py-0.5 rounded font-bold text-[10px] ${item.win ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'}">
-                        ${item.win ? `WIN (+₹${(item.stake*0.95).toFixed(0)})` : `LOSS (-₹${item.stake})`}
+                    <span class="px-2 py-0.5 rounded font-bold text-[10px] ${item.trackingOnly ? 'bg-amber-500/20 text-amber-400 border border-amber-500/30' : item.win ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : 'bg-rose-500/20 text-rose-400 border border-rose-500/30'}">
+                        ${item.trackingOnly ? 'ACTUAL SAVED · NO VERIFIED PREDICTION' : item.win ? `WIN (+₹${(item.stake*0.95).toFixed(0)})` : `LOSS (-₹${item.stake})`}
                     </span>
                 </div>
             </div>
@@ -683,7 +624,7 @@ function renderAutoPredictionHistory(tf) {
         : "0.0";
 
     summary.textContent =
-        `AUTO WIN RATE ${winRate}% · PASS ${passed} · FAIL ${failed} · WAIT ${items.filter(x => x.status === "WAIT").length} · MISSED ${items.filter(x => x.status === "MISSED").length}`;
+        `HISTORICAL LOG RATE ${winRate}% · PASS ${passed} · FAIL ${failed} · WAIT ${items.filter(x => x.status === "WAIT").length} · MISSED ${items.filter(x => x.status === "MISSED").length}`;
 
     box.replaceChildren();
 

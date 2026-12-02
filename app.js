@@ -755,7 +755,16 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
 
         const payload = await response.json();
         const rows = extractWingoRows(payload);
-        const liveRecords = rows.map(normalizeWingoRecord).filter(Boolean);
+        const liveRecords = rows
+            .map(normalizeWingoRecord)
+            .filter(record =>
+                record && /^\d+$/.test(String(record.period))
+            )
+            .sort((a, b) => {
+                const x = BigInt(a.period);
+                const y = BigInt(b.period);
+                return x > y ? -1 : x < y ? 1 : 0;
+            });
 
         if (!liveRecords.length)
             throw new Error("No valid " + tf + " live records");

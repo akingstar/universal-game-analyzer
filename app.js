@@ -1021,6 +1021,23 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
         if (!actual) continue;
 
+        // Validate source metadata before recording a settlement.
+        const expectedSize = actual.number >= 5 ? "BIG" : "SMALL";
+        const expectedColour = actual.number === 0 ? "RED/VIOLET" :
+            actual.number === 5 ? "GREEN/VIOLET" :
+            actual.number % 2 === 0 ? "RED" : "GREEN";
+
+        if (actual.size !== undefined && actual.size !== expectedSize) {
+            console.warn("Invalid actual size; settlement skipped:", item.period);
+            continue;
+        }
+        if (actual.color !== undefined &&
+            actual.color !== expectedColour &&
+            actual.color !== "VIOLET") {
+            console.warn("Invalid actual color; settlement skipped:", item.period);
+            continue;
+        }
+
         // Never overwrite an already recorded settlement.
         if (item.status !== "PENDING") continue;
         if (item.actualNumber !== undefined || item.evaluatedAt) {

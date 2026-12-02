@@ -90,7 +90,54 @@
                     <div id="colorSignal" class="text-xs font-black text-slate-400">Not predictable</div>
                 </div>
             </div>
-            <p id="detectedPattern" class="text-xs text-slate-400 mt-3">Loading live history statistics...</p>
+            <p id="detectedPattern" class="text-xs text-slate-400 mt-3">Loading live trend analysis...</p>
+            <div class="grid grid-cols-2 gap-2 mt-3 text-left">
+                <div class="bg-slate-950/70 rounded-xl p-3">
+                    <span class="text-[9px] uppercase text-slate-500 block">Current game</span>
+                    <strong id="currentGame" class="text-xs text-slate-200">WinGo 30 Seconds</strong>
+                </div>
+                <div class="bg-slate-950/70 rounded-xl p-3">
+                    <span class="text-[9px] uppercase text-slate-500 block">Current strategy</span>
+                    <strong id="currentStrategy" class="text-xs text-slate-200">Martingale</strong>
+                </div>
+                <div class="bg-slate-950/70 rounded-xl p-3">
+                    <span class="text-[9px] uppercase text-slate-500 block">Configured next stake</span>
+                    <strong id="configuredStake" class="text-xs text-slate-200">10</strong>
+                </div>
+                <div class="bg-slate-950/70 rounded-xl p-3">
+                    <span class="text-[9px] uppercase text-slate-500 block">Actual tracked win rate</span>
+                    <strong id="actualWinRate" class="text-xs text-slate-200">No tracked bets</strong>
+                </div>
+            </div>
+            <div class="mt-3 text-left bg-slate-950/70 rounded-xl p-3">
+                <span class="text-[9px] uppercase text-slate-500 block mb-1">Strategy settings</span>
+                <div class="grid grid-cols-2 gap-2">
+                    <label class="text-[10px] text-slate-400">
+                        Base stake
+                        <select id="baseBetSetting" onchange="updateSettings()"
+                            class="mt-1 w-full rounded-lg bg-slate-800 text-slate-100 p-2">
+                            <option value="10">10</option>
+                            <option value="50">50</option>
+                            <option value="100">100</option>
+                            <option value="500">500</option>
+                        </select>
+                    </label>
+                    <label class="text-[10px] text-slate-400">
+                        Strategy
+                        <select id="strategySetting" onchange="updateSettings()"
+                            class="mt-1 w-full rounded-lg bg-slate-800 text-slate-100 p-2">
+                            <option value="flat">Flat</option>
+                            <option value="martingale">Martingale</option>
+                        </select>
+                    </label>
+                </div>
+            </div>
+            <p id="backtestStats" class="text-xs text-slate-300 mt-3 text-left">
+                Historical backtest calculating...
+            </p>
+            <p id="moneyFlowStatus" class="text-[10px] text-amber-300 mt-2 text-left">
+                Money flow unavailable from current API.
+            </p>
         </div>
 
         <!-- Actual Result Metrics -->

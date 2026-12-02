@@ -79,24 +79,88 @@ function importState(input) {
 }
 
 
-// Live history analyzer: descriptive statistics only, never predicts random outcomes.
+// Live trend dashboard and chronological historical backtest.
+// Records are newest-first: each historical target is tested only against
+// older records at higher indexes, preventing future-data leakage.
+
+function classifyTrend(history) {
+    const valid = history.filter(r =>
+        r && ["BIG", "SMALL"].includes(r.size)
+    );
+    if (valid.length < 10) return { signal: "WAIT", big: 0, small: 0 };
+
+    const sample = valid.slice(0, 10);
+    const big = sample.filter(r => r.size === "BIG").length;
+    const small = sample.length - big;
+
+    if (big >= 7) return { signal: "BIG", big, small };
+    if (small >= 7) return { signal: "SMALL", big, small };
+    return { signal: "WAIT", big, small };
+}
+
+function calculateHistoricalBacktest(records) {
+    const valid = records.filter(r =>
+        r && ["BIG", "SMALL"].includes(r.size)
+    );
+
+    let tested = 0;
+    let wins = 0;
+    let skipped = 0;
+
+    // Index i is the historical target. Only older records i+1 onward
+    // are used to generate the signal for that target.
+    for (let i = 0; i + 10 < valid.length; i++) {
+        const trend = classifyTrend(valid.slice(i + 1, i + 11));
+        if (trend.signal === "WAIT") {
+            skipped++;
+            continue;
+        }
+        tested++;
+        if (trend.signal === valid[i].size) wins++;
+    }
+
+    return {
+        tested,
+        wins,
+        skipped,
+        rate: tested ? (wins / tested * 100) : null
+    };
+}
+
+function updateSettings() {
+    const stakeInput = document.getElementById("baseBetSetting");
+    const strategyInput = document.getElementById("strategySetting");
+
+    const stake = Number(stakeInput && stakeInput.value);
+    const strategy = strategyInput && strategyInput.value;
+
+    if ([10, 50, 100, 500].includes(stake)) globalState.baseBet = stake;
+    if (["flat", "martingale"].includes(strategy))
+        globalState.strategy = strategy;
+
+    saveState();
+    renderDashboard();
+}
+
 function renderDashboard() {
-    const tf = globalState.activeTimeframe;
+    const tf = globalState.activeTimeframe || "30s";
     const live = latestLiveWingoRecordsByTimeframe[tf] || [];
-    const records = live.filter(r =>
+    const validLive = live.filter(r =>
         r && ["BIG", "SMALL"].includes(r.size) &&
         Number.isInteger(r.number) && r.number >= 0 && r.number <= 9
-    ).slice(0, 10);
+    );
 
-    const big = records.filter(r => r.size === "BIG").length;
-    const small = records.length - big;
+    const trend = classifyTrend(validLive);
+    const big = validLive.slice(0, 10).filter(r => r.size === "BIG").length;
+    const small = validLive.slice(0, 10).length - big;
     const numberCounts = {};
-    records.forEach(r => {
+
+    validLive.slice(0, 10).forEach(r => {
         numberCounts[r.number] = (numberCounts[r.number] || 0) + 1;
     });
 
     const frequency = Object.entries(numberCounts)
-        .sort((x, y) => Number(y[1]) - Number(x[1]))
+        .sort((a, b) => b[1] - a[1])
         .map(([n, count]) => n + " (" + count + ")")
         .join(", ");
 
@@ -106,26 +170,84 @@ function renderDashboard() {
     const pattern = document.getElementById("detectedPattern");
 
     if (signal) {
-        signal.textContent = "WAIT";
-        signal.className = "text-2xl font-black text-amber-400";
-    }
-    if (number) number.textContent = "-";
-    if (color) color.textContent = "Not predictable";
-    if (pattern) {
-        pattern.textContent = records.length < 5
-            ? "Waiting for at least 5 valid live results."
-            : "Last " + records.length + " live results · BIG " + big +
-              " · SMALL " + small + " · Number frequency: " +
-              (frequency || "No data") +
-              ". Historical statistics only; next result is unknown.";
+        signal.textContent = trend.signal;
+        signal.className = trend.signal === "BIG"
+            ? "text-2xl font-black text-emerald-400"
+            : trend.signal === "SMALL"
+                ? "text-2xl font-black text-rose-400"
+                : "text-2xl font-black text-amber-400";
     }
 
-    document.getElementById("statTotal").textContent = records.length;
-    document.getElementById("statBig").textContent = big;
-    document.getElementById("statSmall").textContent = small;
+    if (number) number.textContent = "-";
+    if (color) color.textContent = "No number prediction";
+
+    if (pattern) {
+        pattern.textContent = validLive.length < 10
+            ? "Trend signal ke liye 10 valid live results chahiye. Abhi " +
+              validLive.length + " available hain."
+            : "Last 10 live results: BIG " + big + " · SMALL " + small +
+              " · Number frequency: " + (frequency || "No data") +
+              ". Trend indicator only; next result unknown.";
+    }
+
+    const allRecords = latestWingoRecordsByTimeframe[tf] || validLive;
+    const backtest = calculateHistoricalBacktest(allRecords);
+    const backtestEl = document.getElementById("backtestStats");
+
+    if (backtestEl) {
+        backtestEl.textContent = backtest.rate === null
+            ? "Historical backtest: insufficient history for a valid test."
+            : "Historical backtest: " + backtest.rate.toFixed(1) +
+              "% wins (" + backtest.wins + "/" + backtest.tested +
+              " signals) · WAIT skipped: " + backtest.skipped +
+              ". Past performance does not predict future results.";
+    }
+
+    const session = globalState.timeframes[tf] || {};
+    const totalBets = Number(session.total) || 0;
+    const wins = Number(session.wins) || 0;
+    const actualRate = totalBets > 0
+        ? (wins / totalBets * 100).toFixed(1) + "%"
+        : "No tracked bets";
+
+    const level = Math.max(0, Math.min(10, Number(session.recoveryLevel) || 0));
+    const baseBet = [10, 50, 100, 500].includes(Number(globalState.baseBet))
+        ? Number(globalState.baseBet) : 10;
+    const strategy = ["flat", "martingale"].includes(globalState.strategy)
+        ? globalState.strategy : "martingale";
+    const configuredStake = strategy === "martingale"
+        ? baseBet * Math.pow(2, level) : baseBet;
+
+    const gameNames = {
+        "30s": "WinGo 30 Seconds",
+        "1m": "WinGo 1 Minute",
+        "3m": "WinGo 3 Minutes",
+        "5m": "WinGo 5 Minutes"
+    };
+
+    const setText = (id, value) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = value;
+    };
+
+    setText("currentGame", gameNames[tf] || "WinGo " + tf);
+    setText("currentStrategy", strategy === "flat" ? "Flat" : "Martingale");
+    setText("configuredStake", String(configuredStake));
+    setText("actualWinRate", actualRate);
+    setText("moneyFlowStatus", "Unavailable — Worker API does not provide bet amounts");
+
+    const stakeInput = document.getElementById("baseBetSetting");
+    const strategyInput = document.getElementById("strategySetting");
+    if (stakeInput) stakeInput.value = String(baseBet);
+    if (strategyInput) strategyInput.value = strategy;
+
+    setText("statTotal", String(validLive.slice(0, 10).length));
+    setText("statBig", String(big));
+    setText("statSmall", String(small));
 }
 
 
+// WINGO_FIREBASE_INTEGRATION_V1
 // WINGO_FIREBASE_INTEGRATION_V1
 // No Firebase Authentication or login is used.
 const WINGO_HISTORY_URL =

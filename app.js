@@ -873,7 +873,7 @@ function renderWingoPerformanceDashboard() {
         panel.id = "wingoPerformanceDashboard";
         panel.style.cssText =
             "margin-top:12px;padding:12px;border:1px solid var(--border-color,#555);" +
-            "border-radius:10px;font-size:13px;line-height:1.7;overflow-wrap:anywhere;";
+            "border-radius:10px;font-size:13px;line-height:1.7;overflow-wrap:anywhere;white-space:pre-wrap;";
         source.insertAdjacentElement("afterend", panel);
     }
 
@@ -1537,6 +1537,11 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         }
     });
 
+    let latestActualBigInt = 0n;
+    for (const pk of actualByPeriod.keys()) {
+        try { const b = BigInt(pk); if (b > latestActualBigInt) latestActualBigInt = b; } catch (_) {}
+    }
+
     for (const item of list) {
         if (item.status !== "PENDING") continue;
         if (!/^\d+$/.test(String(item.period))) continue;
@@ -1549,7 +1554,16 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
             continue;
         }
 
-        if (!actual) continue;
+        if (!actual) {
+            try {
+                if (latestActualBigInt > 0n && latestActualBigInt - BigInt(item.period) > 50n) {
+                    item.status = "EXPIRED";
+                    item.evaluatedAt = new Date().toISOString();
+                    changed = true;
+                }
+            } catch (_) {}
+            continue;
+        }
 
         // Revalidate the selected source record immediately before settlement.
         if (!/^\d+$/.test(String(actual.period)) ||
@@ -1864,7 +1878,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
     const host = document.getElementById("predictionHistory");
     if (!host) return;
 
-    const rows = (Array.isArray(history) ? history : []).slice(0, 30);
+    const rows = (Array.isArray(history) ? history : []).filter(item => item && item.signalAllowed !== false).slice(0, 30);
     if (!rows.length) {
         host.innerHTML = '<p class="text-xs text-slate-400">Abhi koi locked prediction record nahi hai.</p>';
         return;
@@ -1872,9 +1886,11 @@ function renderPredictionHistory(history, baseBet, strategy) {
 
     const body = rows.map(item => {
         const status = item.status === "MATCH" ? "PASS" :
-            item.status === "MISS" ? "FAIL" : "PENDING";
+            item.status === "MISS" ? "FAIL" :
+            item.status === "EXPIRED" ? "EXPIRED" : "PENDING";
         const color = status === "PASS" ? "text-emerald-400" :
-            status === "FAIL" ? "text-rose-400" : "text-amber-300";
+            status === "FAIL" ? "text-rose-400" :
+            status === "EXPIRED" ? "text-slate-400" : "text-amber-300";
         const actual = Number.isInteger(item.actualNumber)
             ? String(item.actualNumber) : "—";
         return `<tr class="border-t border-slate-800">
@@ -2284,10 +2300,10 @@ function renderStrategyHistory(records, baseBet) {
                     const rate = rows.length ? (wins / rows.length * 100).toFixed(1) : "—";
                     const recent = rows.slice(-20).reverse().map(r => `
                         <tr class="border-t border-slate-800">
-                            <td class="px-2 py-1.5 font-mono">${r.period}</td>
-                            <td class="px-2 py-1.5">${r.signal}</td>
-                            <td class="px-2 py-1.5">${r.actual}</td>
-                            <td class="px-2 py-1.5 font-bold ${r.pass ? "text-emerald-400" : "text-rose-400"}">${r.pass ? "PASS" : "FAIL"}</td>
+                            <td class="px-1 py-1.5 font-mono" title="${r.period}">${String(r.period).slice(-6)}</td>
+                            <td class="px-1 py-1.5">${r.signal}</td>
+                            <td class="px-1 py-1.5">${r.actual}</td>
+                            <td class="px-1 py-1.5 font-bold ${r.pass ? "text-emerald-400" : "text-rose-400"}">${r.pass ? "PASS" : "FAIL"}</td>
                         </tr>
                     `).join("");
 
@@ -2388,7 +2404,7 @@ function renderStrategyHistory(records, baseBet) {
                 Colour mapping: 0/5 Violet, even numbers Red, odd numbers Green.
             </p>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${html}${renderMartingaleStrategyCard()}</div>`;
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${html}${renderMartingaleStrategyCard() || ""}</div>`;
 }
 
 function renderDashboard() {
@@ -2581,12 +2597,12 @@ function renderDashboard() {
             : (upcomingPrediction ? String(upcomingPrediction.number) : "");
 
         pattern.textContent = !upcomingPrediction
-            ? "Upcoming prediction ke liye 250 valid historical results aur live period chahiye. Latest live feed mein " +
-              validLive.length + " valid results available hain."
+            ? "At least 250 valid historical results and a live period are required. Currently " +
+              validLive.length + " valid results are available."
             : upcomingPrediction.signalAllowed !== true
                 ? "Upcoming period: " + upcomingPrediction.period +
-                  " · WAIT: " + (upcomingPrediction.signalFilterReason ||
-                      "Insufficient historical evidence") +
+                  " · WAIT: " + String(upcomingPrediction.signalFilterReason ||
+                      "Insufficient historical evidence").replace(/^WAIT:\s*/i, "") +
                   " · Validation score: " +
                   Number(upcomingPrediction.validationScore || 0).toFixed(1) + "%"
                 : "Upcoming period: " + upcomingPrediction.period +

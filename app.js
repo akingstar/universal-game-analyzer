@@ -2950,6 +2950,25 @@ function renderStrategyHistory(records, baseBet) {
             </p>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${html}${renderMartingaleStrategyCard() || ""}</div>`;
+
+    const topBS = allCards.find(c => c.label === "BIG / SMALL" && c.next && c.next !== "WAIT" && (parseFloat(c.rate) || 0) > 50);
+    const topCol = allCards.find(c => c.label === "COLOUR" && c.next && c.next !== "WAIT" && (parseFloat(c.rate) || 0) > 50);
+    const sigEl = document.getElementById("signalBox");
+    if (sigEl && topBS) {
+        sigEl.textContent = `${topBS.next} · TOP (${(parseFloat(topBS.rate) || 0).toFixed(1)}%)`;
+        sigEl.className = "text-2xl font-black " + (topBS.next === "BIG" ? "text-emerald-400" : "text-rose-400");
+    }
+    const patEl = document.getElementById("detectedPattern");
+    if (patEl && (topBS || topCol)) {
+        const extra = [
+            topBS ? `🏆 Auto Top B/S: ${topBS.next} (${topBS.name} · ${(parseFloat(topBS.rate) || 0).toFixed(1)}%)` : "",
+            topCol ? `Top Col: ${topCol.next} (${topCol.name} · ${(parseFloat(topCol.rate) || 0).toFixed(1)}%)` : ""
+        ].filter(Boolean).join("  ·  ");
+        if (!patEl.textContent.includes("Auto Top B/S:")) {
+            patEl.textContent = extra + "\n" + patEl.textContent;
+        }
+    }
+    if (typeof updateWingoTimers === "function") updateWingoTimers();
 }
 
 function renderDashboard() {

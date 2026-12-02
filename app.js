@@ -761,11 +761,26 @@ async function syncWingoPredictionCloud(tf) {
             }
         }
 
-        return [...map.values()].sort((a, b) => {
+        const sorted = [...map.values()].sort((a, b) => {
             const x = BigInt(a.period);
             const y = BigInt(b.period);
             return x < y ? -1 : x > y ? 1 : 0;
-        }).slice(performance ? -2000 : -500);
+        });
+
+        if (performance) return sorted.slice(-2000);
+
+        const pending = sorted.filter(
+            item => item.status === "PENDING"
+        );
+        const evaluated = sorted.filter(
+            item => ["MATCH", "MISS", "EXPIRED"].includes(item.status)
+        ).slice(-500);
+
+        return [...pending, ...evaluated].sort((a, b) => {
+            const x = BigInt(a.period);
+            const y = BigInt(b.period);
+            return x < y ? -1 : x > y ? 1 : 0;
+        });
     };
 
     const patchNewRows = async (path, rows) => {
@@ -809,6 +824,64 @@ async function syncWingoPredictionCloud(tf) {
         if (missing.length)
             throw new Error("Firebase verification failed: " +
                 path + " missing " + missing.length + " records");
+
+        return keys.length;
+    };
+
+    const pruneRemoteLocked = async (path, keepRows) => {
+        const response = await fetch(root + path + ".json", {
+            cache: "no-store"
+        });
+        if (!response.ok)
+            throw new Error("Firebase cleanup read HTTP " + response.status);
+
+        const remote = await response.json();
+        if (!remote || typeof remote !== "object" ||
+            Array.isArray(remote)) return 0;
+
+        const keep = new Set(
+            keepRows.map(item => String(item.period))
+        );
+        const deletions = {};
+
+        for (const [key, item] of Object.entries(remote)) {
+            if (!/^\\d+$/.test(key)) continue;
+
+            const period = item && item.period != null
+                ? String(item.period) : key;
+
+            if (!/^\\d+$/.test(period)) continue;
+
+            if (!keep.has(period)) deletions[key] = null;
+        }
+
+        const keys = Object.keys(deletions);
+        if (!keys.length) return 0;
+
+        const saved = await fetch(root + path + ".json", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(deletions)
+        });
+
+        if (!saved.ok)
+            throw new Error("Firebase cleanup PATCH HTTP " + saved.status);
+
+        const verifyResponse = await fetch(root + path + ".json", {
+            cache: "no-store"
+        });
+        if (!verifyResponse.ok)
+            throw new Error("Firebase cleanup verification HTTP " +
+                verifyResponse.status);
+
+        const verified = await verifyResponse.json() || {};
+        const remaining = keys.filter(key =>
+            Object.prototype.hasOwnProperty.call(verified, key)
+        );
+
+        if (remaining.length)
+            throw new Error("Firebase cleanup verification failed: " +
+                remaining.length + " old records remain");
 
         return keys.length;
     };
@@ -874,13 +947,18 @@ async function syncWingoPredictionCloud(tf) {
             patchNewRows(performancePath + "/byPeriod", performance)
         ]);
 
+        const lockedPruned = await pruneRemoteLocked(
+            lockedPath + "/byPeriod", locked
+        );
+
         const result = {
             ok: true,
             timeframe: tf,
             locked: locked.length,
             performance: performance.length,
             lockedWritten,
-            performanceWritten
+            performanceWritten,
+            lockedPruned
         };
 
         window.__wingoPredictionCloudStatus =

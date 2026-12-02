@@ -948,7 +948,14 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
             return;
         }
 
-        const key = String(record.period);
+        // Normalize numeric period IDs so leading zeros cannot hide conflicts.
+        let key;
+        try {
+            key = BigInt(record.period).toString();
+        } catch (_) {
+            return;
+        }
+
         if (!actualCandidates.has(key)) {
             actualCandidates.set(key, new Set());
         }

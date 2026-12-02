@@ -174,8 +174,14 @@ export default {
         meta: {
           game,
           returnedRecords: rows.length,
+          upstreamPage: Number(data?.data?.pageNo) || 1,
+          upstreamTotalPages: Number(data?.data?.totalPage) || null,
+          upstreamTotalCount: Number(data?.data?.totalCount) || null,
+          historyComplete: false,
+          historyScope: "latest-page-only",
+          paginationSupported: false,
           serverCollection: "enabled",
-          note: "Scheduled collection stores results in Firebase."
+          note: "Only the latest upstream page is available; complete history is not confirmed."
         }
       };
 

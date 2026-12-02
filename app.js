@@ -2,10 +2,51 @@ let firebaseSyncTimer = null;
 
 const WINGO_LOCKED_PREDICTIONS_KEY = "wingo_locked_predictions_v1";
 
-let globalState = JSON.parse(localStorage.getItem('universal_terminal_v90')) || {
+function readInitialGlobalState() {
+    const storageKey = "universal_terminal_v90";
+    const backupKey = "universal_terminal_v90_recovery_backup";
+    let raw;
+
+    try {
+        raw = localStorage.getItem(storageKey);
+    } catch (error) {
+        console.warn("Saved state could not be read:", error);
+        return null;
+    }
+
+    if (!raw) return null;
+
+    try {
+        const parsed = JSON.parse(raw);
+
+        if (parsed && typeof parsed === "object" &&
+            !Array.isArray(parsed) &&
+            parsed.timeframes &&
+            typeof parsed.timeframes === "object" &&
+            !Array.isArray(parsed.timeframes)) {
+            return parsed;
+        }
+
+        throw new Error("Saved state has an invalid structure");
+    } catch (error) {
+        // Preserve the original corrupt value before using defaults.
+        try {
+            if (localStorage.getItem(backupKey) === null) {
+                localStorage.setItem(backupKey, raw);
+            }
+        } catch (backupError) {
+            console.warn("Saved state recovery backup failed:", backupError);
+        }
+
+        console.warn("Invalid saved state; starting with defaults:", error);
+        return null;
+    }
+}
+
+let globalState = readInitialGlobalState() || {
     activeTimeframe: '30s',
     baseBet: 10,
-    strategy: 'martingale',
+    strategy: 'flat',
     reverseMode: false,
     timeframes: {
         '30s': { total: 0, wins: 0, losses: 0, profit: 0, history: [], recoveryLevel: 0, aiWeights: { bigWeight: 50, smallWeight: 50 } },
@@ -15,6 +56,9 @@ let globalState = JSON.parse(localStorage.getItem('universal_terminal_v90')) || 
     }
 };
 
+
+// Risk policy: no Martingale or loss-recovery progression.
+globalState.strategy = 'flat';
 
 function switchTimeframe(tf) {
     globalState.activeTimeframe = tf;
@@ -42,44 +86,125 @@ function switchTimeframe(tf) {
 
 
 function saveState() {
-    localStorage.setItem('universal_terminal_v90', JSON.stringify(globalState));
-    if (typeof queueFirebaseSync === "function") queueFirebaseSync();
+    try {
+        const serialized = JSON.stringify(globalState);
+        localStorage.setItem('universal_terminal_v90', serialized);
+    } catch (error) {
+        console.error(
+            "Local save failed; existing saved data was preserved.",
+            error
+        );
+        return false;
+    }
+
+    if (typeof queueFirebaseSync === "function") {
+        try {
+            queueFirebaseSync();
+        } catch (error) {
+            console.warn("Cloud sync queue failed; local save is safe.", error);
+        }
+    }
+
+    return true;
 }
 
 function resetSession() {
-    if (confirm("Reset locally saved result history and statistics?")) {
-        localStorage.removeItem('universal_terminal_v90');
-        location.reload();
+    if (!confirm("Reset locally saved result history, predictions and statistics?"))
+        return;
+
+    const keys = [
+        "universal_terminal_v90",
+        WINGO_LOCKED_PREDICTIONS_KEY,
+        "wingo_performance_history_v1"
+    ];
+
+    const previous = {};
+
+    try {
+        for (const key of keys) {
+            previous[key] = localStorage.getItem(key);
+        }
+
+        for (const key of keys) {
+            localStorage.removeItem(key);
+        }
+    } catch (error) {
+        for (const key of keys) {
+            try {
+                if (previous[key] === null || previous[key] === undefined) {
+                    localStorage.removeItem(key);
+                } else {
+                    localStorage.setItem(key, previous[key]);
+                }
+            } catch (rollbackError) {
+                console.error("Reset rollback failed for:", key, rollbackError);
+            }
+        }
+
+        alert("Reset failed. Previous data restoration was attempted: " + error.message);
+        return;
     }
+
+    location.reload();
 }
 
 function exportState() {
-    const readBackupValue = (key, fallback) => {
-        try {
-            const value = JSON.parse(localStorage.getItem(key) || "null");
-            return value == null ? fallback : value;
-        } catch (_) {
-            return fallback;
-        }
-    };
+    let objectUrl = null;
 
-    const backup = {
-        ...globalState,
-        _predictionHistory: {
-            locked: readBackupValue(WINGO_LOCKED_PREDICTIONS_KEY, {}),
-            performance: readBackupValue("wingo_performance_history_v1", [])
-        }
-    };
+    try {
+        const readBackupValue = (key, fallback) => {
+            try {
+                const value = JSON.parse(localStorage.getItem(key) || "null");
+                return value == null ? fallback : value;
+            } catch (error) {
+                console.warn("Backup value could not be read:", key, error);
+                return fallback;
+            }
+        };
 
-    const blob = new Blob(
-        [JSON.stringify(backup, null, 2)],
-        { type: "application/json" }
-    );
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = `wingo-session-${new Date().toISOString().slice(0, 10)}.json`;
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+        const backup = {
+            ...globalState,
+            _predictionHistory: {
+                locked: readBackupValue(WINGO_LOCKED_PREDICTIONS_KEY, {}),
+                performance: readBackupValue("wingo_performance_history_v1", [])
+            }
+        };
+
+        const serialized = JSON.stringify(backup, null, 2);
+        if (typeof serialized !== "string")
+            throw new Error("Session data could not be serialized.");
+
+        const blob = new Blob(
+            [serialized],
+            { type: "application/json" }
+        );
+
+        objectUrl = URL.createObjectURL(blob);
+
+        const link = document.createElement("a");
+        link.href = objectUrl;
+        link.download = `wingo-session-${new Date().toISOString().slice(0, 10)}.json`;
+        link.style.display = "none";
+
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+
+        const urlToRevoke = objectUrl;
+        objectUrl = null;
+        setTimeout(() => URL.revokeObjectURL(urlToRevoke), 1000);
+    } catch (error) {
+        if (objectUrl) {
+            try {
+                URL.revokeObjectURL(objectUrl);
+            } catch (cleanupError) {
+                console.warn("Export URL cleanup failed:", cleanupError);
+            }
+        }
+
+        console.error("Session export failed:", error);
+        alert("Backup export failed: " + (error.message || "Unknown error"));
+    }
 }
 
 function importState(input) {
@@ -90,19 +215,28 @@ function importState(input) {
     file.text().then(text => {
         const data = JSON.parse(text);
         const tfs = ["30s", "1m", "3m", "5m"];
-        const valid = data && data.timeframes &&
+
+        const valid = data &&
+            typeof data === "object" &&
+            !Array.isArray(data) &&
+            data.timeframes &&
+            typeof data.timeframes === "object" &&
+            !Array.isArray(data.timeframes) &&
             tfs.every(tf =>
                 data.timeframes[tf] &&
+                typeof data.timeframes[tf] === "object" &&
+                !Array.isArray(data.timeframes[tf]) &&
                 Array.isArray(data.timeframes[tf].history)
             );
 
         if (!valid) throw new Error("Not a valid session backup.");
+
         if (!tfs.includes(data.activeTimeframe))
             data.activeTimeframe = "30s";
         if (![10, 50, 100, 500].includes(data.baseBet))
             data.baseBet = 10;
-        if (!["martingale", "flat"].includes(data.strategy))
-            data.strategy = "martingale";
+        // Imported configurations cannot enable loss-doubling.
+        data.strategy = "flat";
 
         data.reverseMode = Boolean(data.reverseMode);
 
@@ -112,33 +246,65 @@ function importState(input) {
         const predictionBackup = data._predictionHistory;
         delete data._predictionHistory;
 
-        localStorage.setItem(
+        const storageKeys = [
             "universal_terminal_v90",
-            JSON.stringify(data)
-        );
+            WINGO_LOCKED_PREDICTIONS_KEY,
+            "wingo_performance_history_v1"
+        ];
 
-        if (predictionBackup &&
-            predictionBackup.locked &&
-            typeof predictionBackup.locked === "object" &&
-            !Array.isArray(predictionBackup.locked)) {
-            localStorage.setItem(
-                WINGO_LOCKED_PREDICTIONS_KEY,
-                JSON.stringify(predictionBackup.locked)
-            );
+        const previous = {};
+
+        // Read every current value before changing any storage entry.
+        for (const key of storageKeys) {
+            previous[key] = localStorage.getItem(key);
         }
 
-        if (predictionBackup &&
-            Array.isArray(predictionBackup.performance)) {
+        try {
             localStorage.setItem(
-                "wingo_performance_history_v1",
-                JSON.stringify(predictionBackup.performance.slice(-2000))
+                "universal_terminal_v90",
+                JSON.stringify(data)
+            );
+
+            if (predictionBackup &&
+                predictionBackup.locked &&
+                typeof predictionBackup.locked === "object" &&
+                !Array.isArray(predictionBackup.locked)) {
+                localStorage.setItem(
+                    WINGO_LOCKED_PREDICTIONS_KEY,
+                    JSON.stringify(predictionBackup.locked)
+                );
+            }
+
+            if (predictionBackup &&
+                Array.isArray(predictionBackup.performance)) {
+                localStorage.setItem(
+                    "wingo_performance_history_v1",
+                    JSON.stringify(predictionBackup.performance.slice(-2000))
+                );
+            }
+        } catch (error) {
+            // Roll back all values if any restore write fails.
+            for (const key of storageKeys) {
+                try {
+                    if (previous[key] === null) {
+                        localStorage.removeItem(key);
+                    } else {
+                        localStorage.setItem(key, previous[key]);
+                    }
+                } catch (rollbackError) {
+                    console.error("Restore rollback failed for:", key, rollbackError);
+                }
+            }
+
+            throw new Error(
+                "Restore could not be completed. Previous data was restored where storage allowed: " +
+                error.message
             );
         }
 
         location.reload();
     }).catch(err => alert("Restore failed: " + err.message));
 }
-
 
 // Live trend dashboard and chronological historical backtest.
 // Records are newest-first: each historical target is tested only against
@@ -222,8 +388,8 @@ function updateSettings() {
     const strategy = strategyInput && strategyInput.value;
 
     if ([10, 50, 100, 500].includes(stake)) globalState.baseBet = stake;
-    if (["flat", "martingale"].includes(strategy))
-        globalState.strategy = strategy;
+    // Ignore any UI request to enable Martingale.
+    globalState.strategy = "flat";
 
     saveState();
     renderDashboard();
@@ -481,17 +647,11 @@ function selectWingoPredictionModel(records) {
         validation.top3Accuracy * 0.30 +
         validation.top1Accuracy * 0.20;
 
-    const confidence =
-        validation.tested >= 20 && validationScore >= 60 ? "HIGH" :
-        validation.tested >= 10 && validationScore >= 55 ? "MEDIUM" :
-        "LOW";
-
+    // Historical backtests do not establish future probability.
+    const confidence = "UNVERIFIED";
     const confidenceReason =
-        validation.tested < 10 ? "Insufficient validation samples" :
-        validationScore < 55 ? "Historical score below 55%" :
-        validation.tested < 20 ? "Limited validation samples" :
-        validationScore < 60 ? "Historical score below HIGH threshold" :
-        "20+ tests and score at least 60%";
+        "Experimental historical score only; not a probability or guarantee. " +
+        validation.tested + " validation tests.";
 
     // Reject incomplete or invalid historical validation evidence.
     const hasValidEvidence =
@@ -509,16 +669,16 @@ function selectWingoPredictionModel(records) {
 
     const signalAllowed =
         hasValidEvidence &&
-        validation.tested >= 10 &&
-        validationScore >= 55;
+        validation.tested >= 50 &&
+        validationScore >= 60;
 
     const signalFilterReason = !hasValidEvidence
         ? "WAIT: invalid or incomplete validation evidence"
         : signalAllowed
-            ? "Historical validation passed; future result remains uncertain"
-            : validation.tested < 10
-                ? "WAIT: fewer than 10 validation tests"
-                : "WAIT: weighted validation score below 55%";
+            ? "Experimental signal only; no proven predictive edge"
+            : validation.tested < 50
+                ? "WAIT: fewer than 50 independent validation tests"
+                : "WAIT: validation score below experimental threshold";
 
     return {
         number: nextGuesses.length ? nextGuesses[0] : 0,
@@ -543,13 +703,33 @@ function selectWingoPredictionModel(records) {
 
 function recordWingoPerformance(tf, history) {
     const key = "wingo_performance_history_v1";
+    const recoveryKey = key + "_recovery_backup";
     let rows = [];
+    let originalRaw = null;
 
     try {
-        rows = JSON.parse(localStorage.getItem(key) || "[]");
-        if (!Array.isArray(rows)) rows = [];
-    } catch (_) {
-        rows = [];
+        originalRaw = localStorage.getItem(key);
+        rows = JSON.parse(originalRaw || "[]");
+
+        if (!Array.isArray(rows)) {
+            throw new Error("Performance history root is not an array");
+        }
+    } catch (error) {
+        // Never replace unreadable or malformed performance history.
+        try {
+            if (originalRaw !== null &&
+                localStorage.getItem(recoveryKey) === null) {
+                localStorage.setItem(recoveryKey, originalRaw);
+            }
+        } catch (backupError) {
+            console.warn("Performance recovery backup failed:", backupError);
+        }
+
+        console.warn(
+            "Performance history read failed; original data preserved:",
+            error
+        );
+        return;
     }
 
     const evaluated = (Array.isArray(history) ? history : [])
@@ -573,9 +753,16 @@ function recordWingoPerformance(tf, history) {
             .filter(n => Number.isInteger(n) && n >= 0 && n <= 9)
             .slice(0, 3);
 
+        let normalizedPeriod;
+        try {
+            normalizedPeriod = BigInt(String(x.period)).toString();
+        } catch (_) {
+            continue;
+        }
+
         const item = {
             timeframe: tf,
-            period: String(x.period),
+            period: normalizedPeriod,
             number: predicted,
             actualNumber: actual,
             size: String(x.size || (predicted >= 5 ? "BIG" : "SMALL")).toUpperCase(),
@@ -583,24 +770,65 @@ function recordWingoPerformance(tf, history) {
             top3Numbers: top3
         };
 
-        const index = rows.findIndex(r =>
-            r && r.timeframe === tf && String(r.period) === item.period
-        );
+        const index = rows.findIndex(r => {
+            if (!r || r.timeframe !== tf ||
+                !/^\d+$/.test(String(r.period))) return false;
+
+            try {
+                return BigInt(String(r.period)).toString() === item.period;
+            } catch (_) {
+                return false;
+            }
+        });
 
         if (index >= 0) {
-            rows[index] = { ...rows[index], ...item };
-        } else {
-            rows.push(item);
+            const previous = rows[index];
+
+            // Settled performance records are immutable.
+            if (Number(previous.actualNumber) !== item.actualNumber ||
+                Number(previous.number) !== item.number) {
+                console.warn(
+                    "Conflicting performance result preserved; overwrite skipped:",
+                    tf,
+                    item.period
+                );
+            }
+            continue;
         }
+
+        rows.push(item);
         changed = true;
     }
 
     if (changed) {
         rows = rows.slice(-2000);
+        const serialized = JSON.stringify(rows);
+
         try {
-            localStorage.setItem(key, JSON.stringify(rows));
-        } catch (e) {
-            console.warn("Wingo performance storage unavailable:", e);
+            localStorage.setItem(key, serialized);
+
+            if (localStorage.getItem(key) !== serialized) {
+                throw new Error("Performance history read-back verification failed");
+            }
+        } catch (error) {
+            // Restore the previous value if verification or saving fails.
+            try {
+                if (originalRaw === null) {
+                    localStorage.removeItem(key);
+                } else {
+                    localStorage.setItem(key, originalRaw);
+                }
+            } catch (restoreError) {
+                console.error(
+                    "Performance history restoration failed:",
+                    restoreError
+                );
+            }
+
+            console.warn(
+                "Wingo performance save failed; previous data restoration attempted:",
+                error
+            );
         }
     }
 }
@@ -623,8 +851,13 @@ function renderWingoPerformanceDashboard() {
     try {
         rows = JSON.parse(localStorage.getItem("wingo_performance_history_v1") || "[]");
         if (!Array.isArray(rows)) rows = [];
-    } catch (_) {
-        rows = [];
+    } catch (error) {
+        panel.textContent =
+            "Performance history could not be read. " +
+            "Original saved data has been preserved. " +
+            "Check the recovery backup before attempting any reset.";
+        console.warn("Performance dashboard read failed:", error);
+        return;
     }
 
     function summarize(items) {
@@ -1021,19 +1254,35 @@ async function syncWingoPredictionCloud(tf) {
 
 function getLockedWingoPrediction(tf, records, liveRecords) {
     let store = {};
+    let storedRaw = null;
     let storageReadFailed = false;
+
     try {
-        const storedRaw = localStorage.getItem(
-            WINGO_LOCKED_PREDICTIONS_KEY
-        );
+        storedRaw = localStorage.getItem(WINGO_LOCKED_PREDICTIONS_KEY);
         store = storedRaw ? JSON.parse(storedRaw) : {};
+
         if (!store || typeof store !== "object" || Array.isArray(store)) {
-            storageReadFailed = true;
-            store = {};
+            throw new Error("Prediction storage root is invalid");
         }
     } catch (error) {
         storageReadFailed = true;
-        console.warn("Prediction storage read; original data preserved:", error);
+
+        try {
+            const recoveryKey =
+                WINGO_LOCKED_PREDICTIONS_KEY + "_recovery_backup";
+
+            if (storedRaw !== null &&
+                localStorage.getItem(recoveryKey) === null) {
+                localStorage.setItem(recoveryKey, storedRaw);
+            }
+        } catch (backupError) {
+            console.warn("Prediction recovery backup failed:", backupError);
+        }
+
+        console.warn(
+            "Prediction storage read failed; original data preserved:",
+            error
+        );
     }
 
     if (storageReadFailed) {
@@ -1051,7 +1300,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
     const rawList = Array.isArray(store[tf]) ? store[tf] : [];
 
-    // Reject malformed prediction records before evaluation or retention.
+    // Preserve the original store before removing malformed entries.
     const allowedStatuses = new Set([
         "PENDING", "MATCH", "MISS", "EXPIRED"
     ]);
@@ -1067,6 +1316,20 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
     );
 
     let changed = list.length !== rawList.length;
+
+    if (changed) {
+        try {
+            const recoveryKey =
+                WINGO_LOCKED_PREDICTIONS_KEY + "_recovery_backup";
+
+            if (storedRaw !== null &&
+                localStorage.getItem(recoveryKey) === null) {
+                localStorage.setItem(recoveryKey, storedRaw);
+            }
+        } catch (backupError) {
+            console.warn("Malformed prediction backup failed:", backupError);
+        }
+    }
 
     // Flag malformed evaluated records without deleting audit evidence.
     for (const item of list) {
@@ -1231,6 +1494,16 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
             continue;
         }
 
+        // Immutable audit evidence for the exact live settlement source.
+        item.settlementSource = "LIVE_WORKER";
+        item.settlementRecord = {
+            period: String(actual.period),
+            number: actual.number,
+            size: actualSizeValue || expectedSize,
+            colour: actualColourValue || expectedColour
+        };
+        item.settlementVerifiedAt = new Date().toISOString();
+
         item.actualNumber = actual.number;
         item.actualSize = actualSizeValue || expectedSize;
         item.actualColour = actualColourValue || expectedColour;
@@ -1331,8 +1604,24 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
                 number === 5 ? "GREEN/VIOLET" :
                 number % 2 === 0 ? "RED" : "GREEN";
 
+            const auditCreatedAt = new Date().toISOString();
+            const sourceMeta = wingoSourceMetaByTimeframe[tf] || null;
+
             prediction = {
                 period: nextPeriod,
+                auditVersion: 1,
+                auditId: tf + ":" + nextPeriod + ":" + Date.now(),
+                targetPeriod: nextPeriod,
+                sourceType: "LIVE_WORKER_HISTORY",
+                sourceSnapshot: sample.slice(-20).map(record => ({
+                    period: String(record.period),
+                    number: Number(record.number)
+                })),
+                sourceMetaSnapshot: sourceMeta ? { ...sourceMeta } : null,
+                experimental: true,
+                confidenceType: "historical-validation-not-probability",
+                riskMode: "FLAT_ONLY",
+                moneyFlowAvailable: false,
                 number,
                 top3Numbers: Array.isArray(modelResult.top3)
                     ? modelResult.top3.slice(0, 3) : [number],
@@ -1353,13 +1642,15 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
                 confidence: modelResult.confidence,
                 confidenceReason: modelResult.confidenceReason,
                 validationScore: modelResult.validationScore,
-                createdAt: new Date().toISOString()
+                createdAt: auditCreatedAt
             };
 
             list.push(prediction);
             changed = true;
         }
     }
+
+    let storageSaved = true;
 
     if (changed || !Array.isArray(store[tf])) {
         // Retain every active prediction and the latest 500 evaluated records.
@@ -1394,9 +1685,11 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
             );
 
             if (savedStore !== serializedStore) {
+                storageSaved = false;
                 console.warn("Prediction storage verification failed.");
             }
         } catch (error) {
+            storageSaved = false;
             console.warn("Prediction storage save:", error);
         }
     }
@@ -1419,7 +1712,12 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
             return itemTime >= latestTime ? item : latest;
         }, null);
 
-    return { prediction, lastEvaluated, history: list.slice().reverse() };
+    return {
+        prediction,
+        lastEvaluated,
+        history: list.slice().reverse(),
+        storageSaved
+    };
 }
 
 
@@ -1440,14 +1738,11 @@ function renderPredictionHistory(history, baseBet, strategy) {
             status === "FAIL" ? "text-rose-400" : "text-amber-300";
         const actual = Number.isInteger(item.actualNumber)
             ? String(item.actualNumber) : "—";
-        const stake = strategy === "martingale"
-            ? baseBet : baseBet;
         return `<tr class="border-t border-slate-800">
             <td class="px-2 py-2 font-mono text-[9px]">${escapeHtml(item.period)}</td>
             <td class="px-2 py-2">${escapeHtml(item.number)} · ${escapeHtml(item.size)}</td>
             <td class="px-2 py-2">${actual}</td>
             <td class="px-2 py-2 font-bold ${color}">${status}</td>
-            <td class="px-2 py-2">₹${escapeHtml(stake)}*</td>
         </tr>`;
     }).join("");
 
@@ -1465,10 +1760,9 @@ function renderPredictionHistory(history, baseBet, strategy) {
             <thead class="text-slate-500"><tr>
                 <th class="px-2 py-2">Period</th><th class="px-2 py-2">Prediction</th>
                 <th class="px-2 py-2">Actual</th><th class="px-2 py-2">Result</th>
-                <th class="px-2 py-2">Stake*</th>
             </tr></thead><tbody>${body}</tbody>
         </table>
-        <p class="text-[9px] text-slate-500 mt-2">*Configured base stake reference only; historical ledger does not represent actual bets.</p>`;
+        <p class="text-[9px] text-amber-300 mt-2">Experimental analysis only. No actual bets, money-flow data, or guaranteed outcomes are represented.</p>`;
 }
 
 
@@ -2503,8 +2797,10 @@ function normalizeWingoRecord(row) {
         !Number.isInteger(number) || number < 0 || number > 9)
         return null;
 
+    const normalizedPeriod = BigInt(period).toString();
+
     return {
-        period,
+        period: normalizedPeriod,
         number,
         size: number >= 5 ? "BIG" : "SMALL",
         color: number === 0 ? "RED/VIOLET" : number === 5
@@ -2573,6 +2869,7 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             typeof payload.meta === "object" ? payload.meta : null;
 
         wingoSourceMetaByTimeframe[tf] = sourceMeta ? {
+            receivedAt: new Date().toISOString(),
             returnedRecords: Number(sourceMeta.returnedRecords) || 0,
             totalRecords: Number(sourceMeta.upstreamTotalCount) || 0,
             currentPage: Number(sourceMeta.upstreamPage) || 0,
@@ -2582,16 +2879,10 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         } : null;
 
         const rows = extractWingoRows(payload);
-        const liveRecords = rows
-            .map(normalizeWingoRecord)
-            .filter(record =>
-                record && /^\d+$/.test(String(record.period))
-            )
-            .sort((a, b) => {
-                const x = BigInt(a.period);
-                const y = BigInt(b.period);
-                return x > y ? -1 : x < y ? 1 : 0;
-            });
+        // Reject invalid and conflicting duplicate periods before prediction settlement.
+        // mergeWingoRecords keeps one copy of identical results and rejects
+        // a period entirely when the same source supplies conflicting numbers.
+        const liveRecords = mergeWingoRecords(rows);
 
         if (!liveRecords.length)
             throw new Error("No valid " + tf + " live records");
@@ -2622,7 +2913,14 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         const automaticPredictionState =
             getLockedWingoPrediction(tf, merged, liveRecords);
 
-        recordWingoPerformance(tf, automaticPredictionState.history);
+        if (automaticPredictionState.storageSaved) {
+            recordWingoPerformance(tf, automaticPredictionState.history);
+        } else {
+            console.warn(
+                "Performance recording skipped because prediction storage was not verified:",
+                tf
+            );
+        }
 
         // Merge legacy local predictions with Firebase and persist both histories.
         const cloudSyncResult = await syncWingoPredictionCloud(tf);
@@ -2816,3 +3114,10 @@ document.addEventListener("visibilitychange", () => {
 
 window.addEventListener("pageshow", refreshWingoFeedsOnResume);
 window.addEventListener("online", refreshWingoFeedsOnResume);
+
+
+// Safety override: disable Martingale simulation and loss-recovery progression.
+function renderMartingaleStrategyCard() {
+    martingaleSimulationCache = null;
+    return;
+}

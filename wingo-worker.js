@@ -44,9 +44,10 @@ function normalize(row) {
       !/^[0-9]$/.test(numberText)) return null;
 
   const number = Number(numberText);
+  const normalizedPeriod = BigInt(period).toString();
 
   return {
-    issueNumber: period,
+    issueNumber: normalizedPeriod,
     number: String(number)
   };
 }
@@ -99,20 +100,125 @@ async function collectGame(game) {
   if (!count)
     throw new Error(game + " returned no valid results");
 
-  const save = await fetch(
+  const historyUrl =
     FIREBASE + "/universal-game-analyzer/history/wingo_" +
-      game + ".json",
-    {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload)
+    game + ".json";
+
+  // Use Firebase ETags to prevent concurrent runs overwriting newer history.
+  const maxAttempts = 3;
+
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    const existingResponse = await fetch(historyUrl, {
+      headers: {
+        "Accept": "application/json",
+        "X-Firebase-ETag": "true"
+      },
+      cf: { cacheTtl: 0, cacheEverything: false }
+    });
+
+    if (!existingResponse.ok)
+      throw new Error(game + " Firebase history read HTTP " +
+        existingResponse.status);
+
+    const etag = existingResponse.headers.get("ETag");
+    if (!etag)
+      throw new Error(game + " Firebase ETag unavailable; write aborted");
+
+    const existingData = await existingResponse.json();
+
+    if (existingData !== null &&
+        (typeof existingData !== "object" ||
+         Array.isArray(existingData))) {
+      throw new Error(game + " Firebase history has invalid structure");
     }
+
+    const existing = existingData || {};
+    const additions = Object.create(null);
+    let alreadyPresent = 0;
+    let conflictsSkipped = 0;
+
+    for (const [period, record] of Object.entries(payload)) {
+      const existingKey = Object.keys(existing).find(key => {
+        if (!/^\d+$/.test(key)) return false;
+
+        try {
+          return BigInt(key).toString() === period;
+        } catch (_) {
+          return false;
+        }
+      });
+
+      if (existingKey === undefined) {
+        additions[period] = record;
+        continue;
+      }
+
+      const oldNumber = String(
+        existing[existingKey]?.number ??
+        existing[existingKey]?.result ?? ""
+      );
+
+      if (oldNumber === record.number) {
+        alreadyPresent++;
+      } else {
+        conflictsSkipped++;
+        console.warn(
+          game + " existing normalized-period conflict skipped:",
+          period
+        );
+      }
+    }
+
+    const newCount = Object.keys(additions).length;
+
+    if (!newCount) {
+      return {
+        game,
+        saved: 0,
+        alreadyPresent,
+        conflictsSkipped,
+        attempts: attempt
+      };
+    }
+
+    // Firebase ETag conditional writes use PUT.
+    // Merge against the latest snapshot and reject stale ETags.
+    const merged = { ...existing, ...additions };
+
+    const save = await fetch(historyUrl, {
+      method: "PUT",
+      headers: {
+        "Content-Type": "application/json",
+        "If-Match": etag
+      },
+      body: JSON.stringify(merged),
+      cf: { cacheTtl: 0, cacheEverything: false }
+    });
+
+    if (save.status === 412) {
+      console.warn(
+        game + " Firebase history changed concurrently; retrying:",
+        attempt
+      );
+      continue;
+    }
+
+    if (!save.ok)
+      throw new Error(game + " Firebase conditional save HTTP " +
+        save.status);
+
+    return {
+      game,
+      saved: newCount,
+      alreadyPresent,
+      conflictsSkipped,
+      attempts: attempt
+    };
+  }
+
+  throw new Error(
+    game + " Firebase history kept changing; retry limit reached"
   );
-
-  if (!save.ok)
-    throw new Error(game + " Firebase HTTP " + save.status);
-
-  return { game, saved: count };
 }
 
 async function collectBoth() {

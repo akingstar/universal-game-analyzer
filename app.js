@@ -963,11 +963,26 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         const nextPeriod = (BigInt(latestPeriod) + 1n)
             .toString().padStart(latestPeriod.length, "0");
 
-        // Reuse only an active pending prediction, never an expired audit entry.
-        prediction = list.find(item =>
+        // Keep only one active prediction for each upcoming period.
+        const activeForPeriod = list.filter(item =>
             String(item.period) === nextPeriod &&
             item.status === "PENDING"
-        ) || null;
+        );
+
+        if (activeForPeriod.length > 1) {
+            const keepPrediction = activeForPeriod[activeForPeriod.length - 1];
+
+            activeForPeriod.slice(0, -1).forEach(item => {
+                item.status = "EXPIRED";
+                item.expiredAt = new Date().toISOString();
+                item.expiryReason = "Duplicate active prediction for same period";
+                changed = true;
+            });
+
+            prediction = keepPrediction;
+        } else {
+            prediction = activeForPeriod[0] || null;
+        }
 
         // Refresh only legacy pending predictions missing validation metadata.
         const hasCurrentEvidence = prediction &&

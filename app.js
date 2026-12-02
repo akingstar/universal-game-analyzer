@@ -1024,157 +1024,240 @@ function renderPredictionHistory(history, baseBet, strategy) {
         <p class="text-[9px] text-slate-500 mt-2">*Configured base stake reference only; historical ledger does not represent actual bets.</p>`;
 }
 
+
 function renderStrategyHistory(records, baseBet) {
     const host = document.getElementById("strategyHistory");
     if (!host) return;
 
-    const valid = (Array.isArray(records) ? records : []).filter(r =>
-        r && ["BIG", "SMALL"].includes(r.size) &&
-        /^\d+$/.test(String(r.period))
-    );
-
-    if (valid.length < 11) {
-        host.innerHTML = '<p class="text-xs text-slate-400">Strategy comparison ke liye kam se kam 11 verified results chahiye.</p>';
-        return;
-    }
-
-    const sections = [];
-    for (const threshold of [7, 8, 9]) {
-        const rows = [];
-
-        // Oldest target to newest target; each signal sees only its 10 older results.
-        for (let i = valid.length - 11; i >= 0; i--) {
-            const sample = valid.slice(i + 1, i + 11);
-            const big = sample.filter(r => r.size === "BIG").length;
-            const small = 10 - big;
-            const signal = big >= threshold ? "BIG" :
-                small >= threshold ? "SMALL" : "WAIT";
-
-            if (signal === "WAIT") continue;
-            rows.push({
-                period: String(valid[i].period),
-                signal,
-                actual: valid[i].size,
-                pass: signal === valid[i].size
-            });
-        }
-
-        const wins = rows.filter(r => r.pass).length;
-        const losses = rows.length - wins;
-        const rate = rows.length ? (wins / rows.length * 100).toFixed(1) : "—";
-
-        function stakeSummary(mode) {
-            let lossStreak = 0;
-            let exposure = 0;
-            for (const row of rows) {
-                const stake = mode === "martingale"
-                    ? baseBet * Math.pow(2, Math.min(lossStreak, 10))
-                    : baseBet;
-                exposure += stake;
-                lossStreak = row.pass ? 0 : Math.min(10, lossStreak + 1);
-            }
-            return exposure;
-        }
-
-        const recent = rows.slice(-8).reverse().map(r => `
-            <tr class="border-t border-slate-800">
-                <td class="px-2 py-1.5 font-mono">${r.period}</td>
-                <td class="px-2 py-1.5">${r.signal}</td>
-                <td class="px-2 py-1.5">${r.actual}</td>
-                <td class="px-2 py-1.5 font-bold ${r.pass ? "text-emerald-400" : "text-rose-400"}">${r.pass ? "PASS" : "FAIL"}</td>
-            </tr>`).join("");
-
-        sections.push(`
-            <div class="rounded-lg border border-slate-800 p-3">
-                <div class="flex flex-wrap justify-between gap-2">
-                    <strong class="text-xs text-slate-200">Trend ${threshold}/10</strong>
-                    <strong class="text-xs text-cyan-300">${rate}% historical hit rate</strong>
-                </div>
-                <p class="text-[10px] text-slate-400 mt-1">
-                    PASS ${wins} · FAIL ${losses} · Signals ${rows.length} · WAIT ${valid.length - 10 - rows.length}
-                </p>
-                <p class="text-[10px] text-slate-300 mt-2">
-                    Flat exposure: ₹${stakeSummary("flat").toLocaleString("en-IN")}
-                    · Martingale exposure: ₹${stakeSummary("martingale").toLocaleString("en-IN")}
-                </p>
-                <p class="text-[9px] text-slate-500 mt-1">Simulated stake exposure only; payout and profit are not available from the API.</p>
-                <div class="overflow-x-auto mt-2">
-                    <table class="w-full text-left text-[9px]">
-                        <thead class="text-slate-500"><tr>
-                            <th class="px-2 py-1">Period</th><th class="px-2 py-1">Signal</th>
-                            <th class="px-2 py-1">Actual</th><th class="px-2 py-1">Outcome</th>
-                        </tr></thead><tbody>${recent}</tbody>
-                    </table>
-                </div>
-            </div>`);
-    }
-
-
-    // Independent next-round trend signals from latest actual results.
-    const liveStrategyRecords =
-        (latestLiveWingoRecordsByTimeframe[globalState.activeTimeframe] || [])
+    const valid = (Array.isArray(records) ? records : [])
         .filter(r =>
             r && /^\d+$/.test(String(r.period)) &&
-            ["BIG", "SMALL"].includes(r.size) &&
-            Number.isInteger(r.number) && r.number >= 0 && r.number <= 9
+            Number.isInteger(Number(r.number)) &&
+            Number(r.number) >= 0 && Number(r.number) <= 9
         )
+        .slice()
         .sort((a, b) => {
             const x = BigInt(a.period), y = BigInt(b.period);
             return x > y ? -1 : x < y ? 1 : 0;
-        });
+        })
+        .reverse();
 
-    const nextSample = liveStrategyRecords.slice(0, 10);
-    const nextBig = nextSample.filter(r => r.size === "BIG").length;
-    const nextSmall = nextSample.length - nextBig;
+    const colourOf = r => {
+        const raw = String(r.color || r.colour || "").toUpperCase();
+        if (["RED", "GREEN", "VIOLET"].includes(raw)) return raw;
+        const n = Number(r.number);
+        if (n === 0 || n === 5) return "VIOLET";
+        return n % 2 === 0 ? "RED" : "GREEN";
+    };
 
-    let nextPeriod = "Awaiting live period";
-    if (nextSample.length && /^\d+$/.test(String(nextSample[0].period))) {
-        const currentPeriod = String(nextSample[0].period);
-        nextPeriod = (BigInt(currentPeriod) + 1n)
-            .toString().padStart(currentPeriod.length, "0");
+    const configs = [
+        ["Frequency 10", a => majority(a.slice(-10))],
+        ["Frequency 20", a => majority(a.slice(-20))],
+        ["Frequency 50", a => majority(a.slice(-50))],
+        ["Weighted Recency", a => weighted(a.slice(-15))],
+        ["Streak Following", a => streak(a, false)],
+        ["Streak Reversal", a => streak(a, true)],
+        ["Transition Matrix", a => transition(a)],
+        ["N-Gram Pattern", a => ngram(a)],
+        ["Momentum", a => momentum(a)],
+        ["Mean Reversion", a => opposite(majority(a.slice(-10)))],
+        ["Bayesian Estimate", a => bayesian(a.slice(-20))],
+        ["Alternating Pattern", a => alternating(a)]
+    ];
+
+    function majority(a) {
+        if (!a.length) return null;
+        const counts = {};
+        a.forEach(x => counts[x] = (counts[x] || 0) + 1);
+        return Object.keys(counts).sort((x, y) =>
+            counts[y] - counts[x] || String(x).localeCompare(String(y))
+        )[0];
     }
 
-    // Always show a BIG/SMALL direction for each strategy.
-    // If a threshold is not reached, use the latest 10-result majority.
-    const majoritySignal = nextBig >= nextSmall
-        ? (nextBig === nextSmall && nextSample[0]
-            ? nextSample[0].size : "BIG")
-        : "SMALL";
+    function opposite(x) {
+        if (x === "BIG") return "SMALL";
+        if (x === "SMALL") return "BIG";
+        if (x === "RED") return "GREEN";
+        if (x === "GREEN") return "RED";
+        return x;
+    }
 
-    const nextStrategySignals = [7, 8, 9].map(threshold => {
-        let signal = majoritySignal;
+    function weighted(a) {
+        let scores = {};
+        a.forEach((x, i) => {
+            scores[x] = (scores[x] || 0) + i + 1;
+        });
+        return majority(
+            Object.keys(scores).sort((x, y) =>
+                scores[y] - scores[x]
+            )
+        );
+    }
 
-        if (nextSample.length >= 10) {
-            if (nextBig >= threshold) signal = "BIG";
-            else if (nextSmall >= threshold) signal = "SMALL";
+    function streak(a, reverse) {
+        if (!a.length) return null;
+        const last = a[a.length - 1];
+        let count = 0;
+        for (let i = a.length - 1; i >= 0 && a[i] === last; i--) count++;
+        return reverse && count >= 2 ? opposite(last) : last;
+    }
+
+    function transition(a) {
+        if (a.length < 2) return majority(a);
+        const last = a[a.length - 1];
+        const following = [];
+        for (let i = 0; i < a.length - 1; i++) {
+            if (a[i] === last) following.push(a[i + 1]);
         }
+        return majority(following) || majority(a.slice(-10));
+    }
 
-        return { threshold, signal };
-    });
+    function ngram(a) {
+        if (a.length < 3) return majority(a);
+        const pattern = a.slice(-2).join("|");
+        const following = [];
+        for (let i = 0; i < a.length - 2; i++) {
+            if (a[i] + "|" + a[i + 1] === pattern)
+                following.push(a[i + 2]);
+        }
+        return following.length >= 2
+            ? majority(following) : majority(a.slice(-10));
+    }
 
-    const nextSignalPanel = `
-        <div class="rounded-xl border border-cyan-800 bg-slate-900 p-3 mb-3">
-            <strong class="text-sm text-cyan-300">NEXT ROUND · STRATEGY PREDICTIONS</strong>
+    function momentum(a) {
+        if (a.length < 10) return majority(a);
+        const recent = a.slice(-5);
+        const previous = a.slice(-10, -5);
+        const r = recent.filter(x => x === a[a.length - 1]).length;
+        const p = previous.filter(x => x === a[a.length - 1]).length;
+        return r >= p ? majority(recent) : majority(previous);
+    }
+
+    function bayesian(a) {
+        if (!a.length) return null;
+        const counts = {};
+        a.forEach(x => counts[x] = (counts[x] || 0) + 1);
+        const categories = [...new Set(a)];
+        categories.sort((x, y) =>
+            ((counts[y] || 0) + 1) - ((counts[x] || 0) + 1)
+        );
+        return categories[0] || null;
+    }
+
+    function alternating(a) {
+        if (a.length >= 4) {
+            const last = a.slice(-4);
+            if (last[0] === last[2] && last[1] === last[3] &&
+                last[0] !== last[1]) return opposite(last[3]);
+        }
+        return majority(a.slice(-10));
+    }
+
+    function makeCards(label, sequence) {
+        if (sequence.length < 21) return [];
+
+        return configs.map(([name, predictor]) => {
+            let tested = 0;
+            let wins = 0;
+            const recent = [];
+
+            for (let i = 20; i < sequence.length; i++) {
+                const past = sequence.slice(0, i);
+                const signal = predictor(past);
+                const actual = sequence[i];
+                if (signal == null) continue;
+
+                tested++;
+                const pass = signal === actual;
+                if (pass) wins++;
+
+                if (i >= sequence.length - 9) {
+                    recent.push({ signal, actual, pass });
+                }
+            }
+
+            const next = predictor(sequence);
+            const rate = tested ? wins / tested * 100 : null;
+
+            return {
+                label,
+                name,
+                next,
+                tested,
+                wins,
+                losses: tested - wins,
+                rate,
+                recent
+            };
+        });
+    }
+
+    const sizeSequence = valid.map(r =>
+        Number(r.number) >= 5 ? "BIG" : "SMALL"
+    );
+
+    const colourSequence = valid.map(colourOf);
+
+    const cards = [
+        ...makeCards("BIG / SMALL", sizeSequence),
+        ...makeCards("COLOUR", colourSequence)
+    ];
+
+    if (!cards.length) {
+        host.innerHTML =
+            '<p class="text-xs text-slate-400">Strategies ke liye kam se kam 21 valid historical results chahiye.</p>';
+        return;
+    }
+
+    const period = valid.length
+        ? (BigInt(valid[0].period) + 1n)
+            .toString().padStart(String(valid[0].period).length, "0")
+        : "Waiting";
+
+    const html = cards.map((c, index) => {
+        const signalClass = c.next === "BIG" || c.next === "GREEN"
+            ? "text-emerald-400"
+            : c.next === "SMALL" || c.next === "RED"
+                ? "text-rose-400" : "text-violet-400";
+
+        const recent = c.recent.slice(-5).reverse().map(r =>
+            `<span class="${r.pass ? "text-emerald-400" : "text-rose-400"}">${r.pass ? "PASS" : "FAIL"}</span>`
+        ).join(" · ");
+
+        return `
+            <div class="rounded-lg border border-slate-700 bg-slate-900 p-3">
+                <div class="flex justify-between gap-2">
+                    <strong class="text-xs text-slate-200">${index + 1}. ${c.name}</strong>
+                    <span class="text-[9px] text-slate-400">${c.label}</span>
+                </div>
+                <p class="text-[10px] text-slate-500 mt-1">NEXT · ${period}</p>
+                <p class="font-black text-lg ${signalClass} mt-1">${c.next || "WAIT"}</p>
+                <div class="grid grid-cols-3 gap-1 mt-2 text-center">
+                    <div><p class="text-[9px] text-slate-500">HIT RATE</p>
+                        <strong class="text-xs">${c.rate === null ? "—" : c.rate.toFixed(1) + "%"}</strong></div>
+                    <div><p class="text-[9px] text-slate-500">PASS</p>
+                        <strong class="text-xs text-emerald-400">${c.wins}</strong></div>
+                    <div><p class="text-[9px] text-slate-500">FAIL</p>
+                        <strong class="text-xs text-rose-400">${c.losses}</strong></div>
+                </div>
+                <p class="text-[9px] text-slate-500 mt-2">Tested: ${c.tested} · Recent: ${recent || "No signals"}</p>
+            </div>`;
+    }).join("");
+
+    host.innerHTML = `
+        <div class="rounded-lg border border-cyan-900 bg-slate-950 p-3 mb-3">
+            <strong class="text-sm text-cyan-300">24 INDEPENDENT STRATEGY ANALYSES</strong>
             <p class="text-[10px] text-slate-400 mt-1">
-                Period ${nextPeriod} · Latest ${nextSample.length}/10 actual results
-                · BIG ${nextBig} / SMALL ${nextSmall}
+                Period ${period} · Historical records ${valid.length} ·
+                12 BIG/SMALL + 12 COLOUR
             </p>
-            <div class="grid grid-cols-3 gap-2 mt-3">
-                ${nextStrategySignals.map(item => `
-                    <div class="rounded-lg bg-slate-950 border border-slate-800 p-2 text-center">
-                        <p class="text-[10px] text-slate-400">${item.threshold}/10 STRATEGY</p>
-                        <p class="font-black text-sm ${
-                            item.signal === "BIG" ? "text-emerald-400" : "text-rose-400"
-                        }">${item.signal}</p>
-                    </div>
-                `).join("")}
-            </div>
             <p class="text-[9px] text-slate-500 mt-2">
-                Direction based on threshold signal or latest 10-result majority fallback.
+                Har strategy ka walk-forward historical test alag hai.
+                Hit rate past results hai, future guarantee nahi.
+                Colour mapping: 0/5 Violet, even numbers Red, odd numbers Green.
             </p>
-        </div>`;
-
-    host.innerHTML = nextSignalPanel + sections.join("");
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${html}</div>`;
 }
 
 function renderDashboard() {

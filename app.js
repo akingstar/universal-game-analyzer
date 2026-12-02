@@ -1359,6 +1359,87 @@ function renderPredictionHistory(history, baseBet, strategy) {
 }
 
 
+
+let martingaleSimulationCache = null;
+
+function renderMartingaleStrategyCard() {
+    if (!martingaleSimulationCache) {
+        const simulations = 10000;
+        const rounds = 500;
+        const startingBalance = 1000;
+        const baseBet = 10;
+
+        let totalBalance = 0;
+        let profitable = 0;
+        let below100 = 0;
+
+        for (let simulation = 0; simulation < simulations; simulation++) {
+            let balance = startingBalance;
+            let bet = baseBet;
+
+            for (let round = 0; round < rounds; round++) {
+                if (bet > balance) break;
+
+                balance -= bet;
+                const result = Math.floor(Math.random() * 10);
+
+                if ([1, 3, 7, 9].includes(result)) {
+                    balance += bet * 2;
+                    bet = baseBet;
+                } else if (result === 5) {
+                    balance += bet * 1.5;
+                    bet = baseBet;
+                } else {
+                    bet *= 2;
+                }
+            }
+
+            totalBalance += balance;
+            if (balance > startingBalance) profitable++;
+            if (balance < 100) below100++;
+        }
+
+        martingaleSimulationCache = {
+            average: totalBalance / simulations,
+            profitRate: profitable / simulations * 100,
+            below100Rate: below100 / simulations * 100
+        };
+    }
+
+    const result = martingaleSimulationCache;
+    const money = value => "₹" + value.toFixed(1);
+    const percent = value => value.toFixed(1) + "%";
+
+    return `
+        <div class="col-span-1 sm:col-span-2 rounded-lg border border-amber-800 bg-slate-950 p-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+                <strong class="text-sm text-amber-300">25TH STRATEGY · MARTINGALE</strong>
+                <span class="text-[10px] text-slate-400">BANKROLL SIMULATOR</span>
+            </div>
+            <p class="text-[10px] text-slate-400 mt-1">
+                10,000 simulations · 500 rounds · Starting ₹1,000 · Base bet ₹10
+            </p>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
+                <div class="rounded-lg bg-slate-900 p-3">
+                    <div class="text-[10px] text-slate-400">AVERAGE FINAL BALANCE</div>
+                    <strong class="text-lg text-white">${money(result.average)}</strong>
+                </div>
+                <div class="rounded-lg bg-slate-900 p-3">
+                    <div class="text-[10px] text-slate-400">BALANCE ABOVE ₹1,000</div>
+                    <strong class="text-lg text-white">${percent(result.profitRate)}</strong>
+                </div>
+                <div class="rounded-lg bg-slate-900 p-3">
+                    <div class="text-[10px] text-slate-400">BALANCE BELOW ₹100</div>
+                    <strong class="text-lg text-white">${percent(result.below100Rate)}</strong>
+                </div>
+            </div>
+            <p class="text-[9px] text-slate-500 mt-3">
+                Wins reset bet to ₹10; losses double the next bet. Simulation stops when
+                the next bet exceeds available balance. Random simulation, not a future prediction.
+            </p>
+        </div>`;
+}
+
 function renderStrategyHistory(records, baseBet) {
     const host = document.getElementById("strategyHistory");
     if (!host) return;
@@ -1750,7 +1831,7 @@ function renderStrategyHistory(records, baseBet) {
                 Colour mapping: 0/5 Violet, even numbers Red, odd numbers Green.
             </p>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${html}</div>`;
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${html}${renderMartingaleStrategyCard()}</div>`;
 }
 
 function renderDashboard() {

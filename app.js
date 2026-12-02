@@ -578,7 +578,53 @@ function renderStrategyHistory(records, baseBet) {
             </div>`);
     }
 
-    host.innerHTML = sections.join("");
+
+    // Independent next-round trend signals from latest actual results.
+    const nextSample = valid.slice(0, 10);
+    const nextBig = nextSample.filter(r => r.size === "BIG").length;
+    const nextSmall = nextSample.length - nextBig;
+
+    let nextPeriod = "Awaiting live period";
+    if (nextSample.length && /^\d+$/.test(String(nextSample[0].period))) {
+        const currentPeriod = String(nextSample[0].period);
+        nextPeriod = (BigInt(currentPeriod) + 1n)
+            .toString().padStart(currentPeriod.length, "0");
+    }
+
+    const nextStrategySignals = [7, 8, 9].map(threshold => {
+        let signal = "WAIT";
+        if (nextSample.length >= 10) {
+            if (nextBig >= threshold) signal = "BIG";
+            else if (nextSmall >= threshold) signal = "SMALL";
+        }
+        return { threshold, signal };
+    });
+
+    const nextSignalPanel = `
+        <div class="rounded-xl border border-cyan-800 bg-slate-900 p-3 mb-3">
+            <strong class="text-sm text-cyan-300">NEXT ROUND · STRATEGY SIGNALS</strong>
+            <p class="text-[10px] text-slate-400 mt-1">
+                Period ${nextPeriod} · Latest ${nextSample.length}/10 actual results
+                · BIG ${nextBig} / SMALL ${nextSmall}
+            </p>
+            <div class="grid grid-cols-3 gap-2 mt-3">
+                ${nextStrategySignals.map(item => `
+                    <div class="rounded-lg bg-slate-950 border border-slate-800 p-2 text-center">
+                        <p class="text-[10px] text-slate-400">${item.threshold}/10</p>
+                        <p class="font-black text-sm ${
+                            item.signal === "BIG" ? "text-emerald-400" :
+                            item.signal === "SMALL" ? "text-rose-400" :
+                            "text-amber-400"
+                        }">${item.signal}</p>
+                    </div>
+                `).join("")}
+            </div>
+            <p class="text-[9px] text-slate-500 mt-2">
+                Independent trend signals; main 50–100 result prediction remains separate.
+            </p>
+        </div>`;
+
+    host.innerHTML = nextSignalPanel + sections.join("");
 }
 
 function renderDashboard() {

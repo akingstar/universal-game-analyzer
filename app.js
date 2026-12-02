@@ -66,9 +66,9 @@ function switchTimeframe(tf) {
         const btn = document.getElementById("tab" + m);
         if (!btn) return;
         if (m === tf) {
-            btn.className = "py-2 rounded-lg bg-emerald-500 text-slate-950 transition-all cursor-pointer font-bold shadow-md";
+            btn.className = "py-2.5 rounded-xl bg-emerald-500 text-slate-950 transition-all cursor-pointer shadow-lg shadow-emerald-500/20 font-extrabold";
         } else {
-            btn.className = "py-2 rounded-lg bg-slate-800 text-slate-400 hover:text-slate-200 transition-all cursor-pointer font-bold";
+            btn.className = "py-2.5 rounded-xl bg-slate-900 text-slate-400 hover:text-slate-200 transition-all cursor-pointer font-bold";
         }
     });
     if (window.__wingoHistoryReady &&

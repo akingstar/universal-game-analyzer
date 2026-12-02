@@ -1890,44 +1890,77 @@ function renderPredictionHistory(history, baseBet, strategy) {
 
     const rows = (Array.isArray(history) ? history : []).slice(0, 30);
     if (!rows.length) {
-        host.innerHTML = '<p class="text-xs text-slate-400">Abhi koi locked prediction record nahi hai.</p>';
+        host.innerHTML = '<p class="text-xs text-slate-400">No locked prediction records yet.</p>';
         return;
     }
 
+    const colFromNum = n => n === 0 ? "RED/VIOLET" : n === 5 ? "GREEN/VIOLET" : (n % 2 === 0 ? "RED" : "GREEN");
+    const sizeFromNum = n => n >= 5 ? "BIG" : "SMALL";
+    const colMatch = (a, b) => {
+        const x = String(a || "").toUpperCase().split("/").filter(Boolean);
+        const y = String(b || "").toUpperCase().split("/").filter(Boolean);
+        return x.some(c => y.includes(c));
+    };
+
+    let bsPass = 0, bsTotal = 0, colPass = 0, colTotal = 0, numPass = 0, numTotal = 0;
+
     const body = rows.map(item => {
-        const status = item.status === "MATCH" ? "PASS" :
-            item.status === "MISS" ? "FAIL" :
-            item.status === "EXPIRED" ? "EXPIRED" : "PENDING";
-        const color = status === "PASS" ? "text-emerald-400" :
-            status === "FAIL" ? "text-rose-400" :
-            status === "EXPIRED" ? "text-slate-400" : "text-amber-300";
-        const actual = Number.isInteger(item.actualNumber)
-            ? String(item.actualNumber) : "—";
+        const pNum = Number(item.number);
+        const pSize = String(item.size || sizeFromNum(pNum)).toUpperCase();
+        const pCol = String(item.colour || item.color || colFromNum(pNum)).toUpperCase();
+        const hasActual = Number.isInteger(item.actualNumber);
+
+        let actualHtml = "—";
+        let resultHtml = item.status === "EXPIRED"
+            ? '<span class="text-slate-400 font-bold">EXPIRED</span>'
+            : '<span class="text-amber-300 font-bold">PENDING</span>';
+
+        if (hasActual) {
+            const aNum = Number(item.actualNumber);
+            const aSize = String(item.actualSize || sizeFromNum(aNum)).toUpperCase();
+            const aCol = String(item.actualColour || item.actualColor || colFromNum(aNum)).toUpperCase();
+
+            const okNum = aNum === pNum;
+            const okSize = aSize === pSize;
+            const okCol = colMatch(pCol, aCol);
+
+            numTotal++; if (okNum) numPass++;
+            bsTotal++; if (okSize) bsPass++;
+            colTotal++; if (okCol) colPass++;
+
+            const badge = (label, ok) =>
+                `<span class="${ok ? "text-emerald-400" : "text-rose-400"} font-bold">${label}:${ok ? "PASS" : "FAIL"}</span>`;
+
+            actualHtml = `${escapeHtml(aNum)} · ${escapeHtml(aSize)} · ${escapeHtml(aCol)}`;
+            resultHtml = `${badge("B/S", okSize)} · ${badge("Col", okCol)} · ${badge("#", okNum)}`;
+        }
+
         return `<tr class="border-t border-slate-800">
-            <td class="px-2 py-2 font-mono text-[9px]">${escapeHtml(item.period)}</td>
-            <td class="px-2 py-2">${escapeHtml(item.number)} · ${escapeHtml(item.size)}</td>
-            <td class="px-2 py-2">${actual}</td>
-            <td class="px-2 py-2 font-bold ${color}">${status}</td>
+            <td class="px-1.5 py-2 font-mono text-[9px]" title="${escapeHtml(item.period)}">${escapeHtml(String(item.period).slice(-6))}</td>
+            <td class="px-1.5 py-2 text-[9px]">${escapeHtml(pNum)} · ${escapeHtml(pSize)} · ${escapeHtml(pCol)}</td>
+            <td class="px-1.5 py-2 text-[9px]">${actualHtml}</td>
+            <td class="px-1.5 py-2 text-[9px]">${resultHtml}</td>
         </tr>`;
     }).join("");
 
-    const passed = rows.filter(x => x.status === "MATCH").length;
-    const failed = rows.filter(x => x.status === "MISS").length;
     const pending = rows.filter(x => x.status === "PENDING").length;
     const expired = rows.filter(x => x.status === "EXPIRED").length;
 
     host.innerHTML = `
         <p class="text-[10px] text-slate-300 mb-2">
-            <span class="text-emerald-400 font-bold">PASS ${passed}</span>
-            · <span class="text-rose-400 font-bold">FAIL ${failed}</span>
+            <span class="text-emerald-400 font-bold">B/S ${bsPass}/${bsTotal}</span>
+            · <span class="text-cyan-300 font-bold">Col ${colPass}/${colTotal}</span>
+            · <span class="text-violet-300 font-bold"># ${numPass}/${numTotal}</span>
             · <span class="text-amber-300 font-bold">PENDING ${pending}</span>${expired ? ` · <span class="text-slate-400 font-bold">EXPIRED ${expired}</span>` : ""}
         </p>
-        <table class="w-full text-left text-[10px]">
-            <thead class="text-slate-500"><tr>
-                <th class="px-2 py-2">Period</th><th class="px-2 py-2">Prediction</th>
-                <th class="px-2 py-2">Actual</th><th class="px-2 py-2">Result</th>
-            </tr></thead><tbody>${body}</tbody>
-        </table>
+        <div class="overflow-x-auto">
+            <table class="w-full text-left text-[10px]">
+                <thead class="text-slate-500"><tr>
+                    <th class="px-1.5 py-2">Period</th><th class="px-1.5 py-2">Prediction</th>
+                    <th class="px-1.5 py-2">Actual</th><th class="px-1.5 py-2">Result</th>
+                </tr></thead><tbody>${body}</tbody>
+            </table>
+        </div>
         <p class="text-[9px] text-amber-300 mt-2">Experimental analysis only. No actual bets, money-flow data, or guaranteed outcomes are represented.</p>`;
 }
 

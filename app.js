@@ -354,7 +354,17 @@ function getLockedWingoPrediction(tf, records) {
             String(item.period) === nextPeriod
         ) || null;
 
-        // Lock once per upcoming period. Never rewrite an existing prediction.
+        // Replace only an outdated pending prediction for this upcoming period.
+        // Evaluated MATCH/MISS records are never modified.
+        if (prediction &&
+            prediction.status === "PENDING" &&
+            prediction.sampleSize !== 50) {
+            list.splice(list.indexOf(prediction), 1);
+            prediction = null;
+            changed = true;
+        }
+
+        // Lock once per upcoming period using the latest 50 live results.
         if (!prediction) {
             const sample = valid.slice(0, 50);
             const counts = Array(10).fill(0);

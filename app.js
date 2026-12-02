@@ -971,7 +971,7 @@ function renderWingoPerformanceDashboard() {
 
         const cloud = window.__wingoPredictionCloudStatus &&
             window.__wingoPredictionCloudStatus[tf];
-        let cloudSummary = "not available";
+        let cloudSummary = "syncing...";
         if (cloud && typeof cloud === "object") {
             cloudSummary =
                 "ok=" + String(cloud.ok) +
@@ -1878,7 +1878,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
     const host = document.getElementById("predictionHistory");
     if (!host) return;
 
-    const rows = (Array.isArray(history) ? history : []).filter(item => item && item.signalAllowed !== false).slice(0, 30);
+    const rows = (Array.isArray(history) ? history : []).slice(0, 30);
     if (!rows.length) {
         host.innerHTML = '<p class="text-xs text-slate-400">Abhi koi locked prediction record nahi hai.</p>';
         return;
@@ -1904,12 +1904,13 @@ function renderPredictionHistory(history, baseBet, strategy) {
     const passed = rows.filter(x => x.status === "MATCH").length;
     const failed = rows.filter(x => x.status === "MISS").length;
     const pending = rows.filter(x => x.status === "PENDING").length;
+    const expired = rows.filter(x => x.status === "EXPIRED").length;
 
     host.innerHTML = `
         <p class="text-[10px] text-slate-300 mb-2">
             <span class="text-emerald-400 font-bold">PASS ${passed}</span>
             · <span class="text-rose-400 font-bold">FAIL ${failed}</span>
-            · <span class="text-amber-300 font-bold">PENDING ${pending}</span>
+            · <span class="text-amber-300 font-bold">PENDING ${pending}</span>${expired ? ` · <span class="text-slate-400 font-bold">EXPIRED ${expired}</span>` : ""}
         </p>
         <table class="w-full text-left text-[10px]">
             <thead class="text-slate-500"><tr>
@@ -2548,11 +2549,9 @@ function renderDashboard() {
         );
     }
     renderWingoPerformanceDashboard();
-    const predictedNumber = upcomingPrediction &&
-        upcomingPrediction.signalAllowed === true
+    const predictedNumber = upcomingPrediction
         ? upcomingPrediction.number : null;
-    const predictedColour = upcomingPrediction &&
-        upcomingPrediction.signalAllowed === true
+    const predictedColour = upcomingPrediction
         ? upcomingPrediction.colour : null;
 
     const signal = document.getElementById("signalBox");
@@ -2564,9 +2563,7 @@ function renderDashboard() {
     if (signal) {
         signal.textContent = !upcomingPrediction
             ? "WAIT"
-            : upcomingPrediction.signalAllowed !== true
-                ? "WAIT · VALIDATION REQUIRED"
-                : upcomingPrediction.size + " · NEXT ROUND";
+            : upcomingPrediction.size + " · NEXT ROUND";
         signal.className = "text-2xl font-black " +
             (!upcomingPrediction ? "text-amber-400" :
              upcomingPrediction.size === "BIG"
@@ -2599,13 +2596,7 @@ function renderDashboard() {
         pattern.textContent = !upcomingPrediction
             ? "At least 250 valid historical results and a live period are required. Currently " +
               validLive.length + " valid results are available."
-            : upcomingPrediction.signalAllowed !== true
-                ? "Upcoming period: " + upcomingPrediction.period +
-                  " · WAIT: " + String(upcomingPrediction.signalFilterReason ||
-                      "Insufficient historical evidence").replace(/^WAIT:\s*/i, "") +
-                  " · Validation score: " +
-                  Number(upcomingPrediction.validationScore || 0).toFixed(1) + "%"
-                : "Upcoming period: " + upcomingPrediction.period +
+            : "Upcoming period: " + upcomingPrediction.period +
               " · Top-1: " + upcomingPrediction.number +
               " · Top-3: " + top3 +
               " · BIG/SMALL: " + upcomingPrediction.size +

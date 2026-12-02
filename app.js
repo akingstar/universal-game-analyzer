@@ -2200,6 +2200,7 @@ async function saveWingoHistory(tf, records) {
     if (!Array.isArray(records) || !records.length) return;
 
     const payload = Object.create(null);
+    const conflicts = new Set();
 
     for (const record of records) {
         if (!record || typeof record !== "object") continue;
@@ -2207,9 +2208,19 @@ async function saveWingoHistory(tf, records) {
         const period = String(record.period ?? "");
         const number = Number(record.number);
 
-        if (!/^\\d+$/.test(period) ||
+        if (!/^\d+$/.test(period) ||
             !Number.isInteger(number) ||
             number < 0 || number > 9) {
+            continue;
+        }
+
+        if (conflicts.has(period)) continue;
+
+        if (Object.prototype.hasOwnProperty.call(payload, period)) {
+            if (payload[period].number !== String(number)) {
+                delete payload[period];
+                conflicts.add(period);
+            }
             continue;
         }
 
@@ -2219,8 +2230,15 @@ async function saveWingoHistory(tf, records) {
         };
     }
 
+    if (conflicts.size) {
+        console.warn(
+            "Firebase history: conflicting duplicate periods skipped:",
+            [...conflicts]
+        );
+    }
+
     if (!Object.keys(payload).length) {
-        console.warn("Firebase history save skipped: no valid records");
+        console.warn("Firebase history save skipped: no unambiguous valid records");
         return;
     }
 

@@ -168,7 +168,10 @@ function runMasterAnalysis() {
     }
 
     // Choose the most frequent real number within the selected size.
-    const candidates = records.filter(r => r.size === rawSignal);
+    const candidates = records
+        .filter(r => r.size === rawSignal)
+        .slice(0, 10);
+
     const numberCounts = new Map();
 
     candidates.forEach((record, index) => {
@@ -182,6 +185,8 @@ function runMasterAnalysis() {
     );
 
     const predictedNum = ranked.length ? ranked[0][0] : records[0].number;
+
+    patternDesc += `; NUMBER WINDOW ${candidates.length}: ${predictedNum} appeared ${ranked.length ? ranked[0][1].count : 0} times`;
     const predictedColor = predictedNum === 0
         ? "RED/VIOLET"
         : predictedNum === 5

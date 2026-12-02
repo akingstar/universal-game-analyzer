@@ -2209,8 +2209,93 @@ function renderStrategyHistory(records, baseBet) {
         ["Unanimous 5-Vote", a => unanimousVote(a)],
         ["Trend 7/10 Filter", a => extremeFilter(a, 7)],
         ["Trend 8/10 Filter", a => extremeFilter(a, 8)],
-        ["Trend 9/10 Filter", a => extremeFilter(a, 9)]
+        ["Trend 9/10 Filter", a => extremeFilter(a, 9)],
+        ["Markov 2-Step", a => markov2Step(a)],
+        ["CDM Dirichlet", a => cdmModel(a)],
+        ["Overdue Cold Gap", a => overdueGap(a)],
+        ["Z-Score Reversion", a => zScoreRevert(a)],
+        ["SMA 5/20 Crossover", a => smaCrossover(a)],
+        ["RSI(14) Reversal", a => rsiReversal(a)]
     ];
+
+    function markov2Step(a) {
+        if (a.length < 4) return majority(a);
+        const last1 = a[a.length - 1];
+        const last2 = a[a.length - 2];
+        const scores = {};
+        for (let i = 0; i < a.length - 1; i++) {
+            if (a[i] === last1) scores[a[i + 1]] = (scores[a[i + 1]] || 0) + 1;
+        }
+        for (let i = 0; i < a.length - 2; i++) {
+            if (a[i] === last2) scores[a[i + 2]] = (scores[a[i + 2]] || 0) + 0.8;
+        }
+        return Object.keys(scores).sort((x, y) => scores[y] - scores[x] || String(x).localeCompare(String(y)))[0] || majority(a.slice(-10));
+    }
+
+    function cdmModel(a) {
+        if (!a.length) return null;
+        const cats = [...new Set(a)];
+        const alpha = 2;
+        const recent = a.slice(-25);
+        const scores = {};
+        cats.forEach(c => {
+            const fullC = a.filter(x => x === c).length;
+            const recC = recent.filter(x => x === c).length;
+            scores[c] = (recC + alpha * ((fullC + 1) / (a.length + cats.length))) / (recent.length + alpha);
+        });
+        return cats.sort((x, y) => scores[y] - scores[x] || String(x).localeCompare(String(y)))[0] || null;
+    }
+
+    function overdueGap(a) {
+        if (a.length < 5) return majority(a);
+        const cats = [...new Set(a.slice(-30))];
+        let best = null, maxGap = -1;
+        for (const c of cats) {
+            const idx = a.lastIndexOf(c);
+            const gap = idx === -1 ? a.length : (a.length - 1 - idx);
+            if (gap > maxGap) { maxGap = gap; best = c; }
+        }
+        return maxGap >= 2 ? best : opposite(a[a.length - 1]);
+    }
+
+    function zScoreRevert(a) {
+        const w = a.slice(-20);
+        if (w.length < 20) return null;
+        const cats = [...new Set(w)].slice(0, 2);
+        if (cats.length < 2) return opposite(w[0]);
+        const c0 = w.filter(x => x === cats[0]).length;
+        const mean = 10;
+        const std = Math.sqrt(20 * 0.5 * 0.5);
+        const z = (c0 - mean) / std;
+        if (z >= 1.5) return cats[1];
+        if (z <= -1.5) return cats[0];
+        return null;
+    }
+
+    function smaCrossover(a) {
+        if (a.length < 20) return majority(a);
+        const s5 = a.slice(-5);
+        const s20 = a.slice(-20);
+        const cats = [...new Set(s20)];
+        let best = cats[0], bestDiff = -999;
+        for (const c of cats) {
+            const r5 = s5.filter(x => x === c).length / 5;
+            const r20 = s20.filter(x => x === c).length / 20;
+            if (r5 - r20 > bestDiff) { bestDiff = r5 - r20; best = c; }
+        }
+        return best || majority(s5);
+    }
+
+    function rsiReversal(a) {
+        const w = a.slice(-14);
+        if (w.length < 14) return null;
+        const cats = [...new Set(w)].slice(0, 2);
+        if (cats.length < 2) return opposite(w[0]);
+        const ratio = w.filter(x => x === cats[0]).length / 14;
+        if (ratio >= 0.71) return cats[1];
+        if (ratio <= 0.29) return cats[0];
+        return null;
+    }
 
     function streakStrict(a, minStreak) {
         if (!a.length) return null;

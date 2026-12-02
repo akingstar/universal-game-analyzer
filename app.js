@@ -600,6 +600,89 @@ function renderStrategyHistory(records, baseBet) {
         return { threshold, signal };
     });
 
+
+    // Persist each strategy's next-period signal and evaluate it on arrival.
+    const strategySignalStorageKey = "wingo_strategy_signal_history_v1";
+    let strategySignalHistory = [];
+
+    try {
+        const savedSignals = JSON.parse(
+            localStorage.getItem(strategySignalStorageKey) || "[]"
+        );
+        if (Array.isArray(savedSignals)) strategySignalHistory = savedSignals;
+    } catch (_) {
+        strategySignalHistory = [];
+    }
+
+    for (const entry of strategySignalHistory) {
+        if (entry.status !== "PENDING") continue;
+
+        const actualRecord = valid.find(
+            r => String(r.period) === String(entry.period)
+        );
+
+        if (actualRecord && ["BIG", "SMALL"].includes(actualRecord.size)) {
+            entry.actual = actualRecord.size;
+            entry.status = entry.prediction === actualRecord.size ? "PASS" : "FAIL";
+        }
+    }
+
+    if (/^\d+$/.test(String(nextPeriod))) {
+        for (const item of nextStrategySignals) {
+            const exists = strategySignalHistory.some(
+                entry => String(entry.period) === String(nextPeriod) &&
+                         entry.threshold === item.threshold
+            );
+
+            if (!exists) {
+                strategySignalHistory.push({
+                    period: String(nextPeriod),
+                    threshold: item.threshold,
+                    prediction: item.signal,
+                    actual: "",
+                    status: item.signal === "WAIT" ? "WAIT" : "PENDING"
+                });
+            }
+        }
+    }
+
+    strategySignalHistory.sort(
+        (a, b) => String(b.period).localeCompare(String(a.period))
+    );
+    strategySignalHistory = strategySignalHistory.slice(0, 150);
+
+    try {
+        localStorage.setItem(
+            strategySignalStorageKey,
+            JSON.stringify(strategySignalHistory)
+        );
+    } catch (_) {}
+
+    const strategySignalHistoryPanel = [7, 8, 9].map(threshold => {
+        const rows = strategySignalHistory
+            .filter(entry => entry.threshold === threshold)
+            .slice(0, 6);
+
+        return `
+            <div class="mt-3">
+                <p class="text-xs font-bold text-slate-300">${threshold}/10 · Recent results</p>
+                ${rows.length ? rows.map(entry => `
+                    <div class="flex justify-between gap-2 text-[10px] border-b border-slate-800 py-1">
+                        <span class="text-slate-400">${entry.period}</span>
+                        <span>${entry.prediction}</span>
+                        <span>${entry.actual || "—"}</span>
+                        <strong class="${
+                            entry.status === "PASS" ? "text-emerald-400" :
+                            entry.status === "FAIL" ? "text-rose-400" :
+                            entry.status === "PENDING" ? "text-amber-400" :
+                            "text-slate-400"
+                        }">${entry.status}</strong>
+                    </div>
+                `).join("") : '<p class="text-[10px] text-slate-500">No signals yet</p>'}
+            </div>
+        `;
+    }).join("");
+
     const nextSignalPanel = `
         <div class="rounded-xl border border-cyan-800 bg-slate-900 p-3 mb-3">
             <strong class="text-sm text-cyan-300">NEXT ROUND · STRATEGY SIGNALS</strong>
@@ -622,6 +705,10 @@ function renderStrategyHistory(records, baseBet) {
             <p class="text-[9px] text-slate-500 mt-2">
                 Independent trend signals; main 50–100 result prediction remains separate.
             </p>
+            <div class="mt-3 border-t border-slate-800 pt-2">
+                <strong class="text-xs text-cyan-300">STRATEGY PASS / FAIL HISTORY</strong>
+                ${strategySignalHistoryPanel}
+            </div>
         </div>`;
 
     host.innerHTML = nextSignalPanel + sections.join("");

@@ -1277,33 +1277,48 @@ renderTimeframeComparison();
 fetchWingoHistory("30s");
 fetchWingoHistory("1m");
 
-// Live 30-second refresh countdown.
-let nextWingoRefreshAt = Date.now() + 30000;
-
+// Independent 30-second and 1-minute live result timers.
 let wingoCountdown = document.getElementById("wingoLiveCountdown");
+
 if (!wingoCountdown) {
     wingoCountdown = document.createElement("div");
     wingoCountdown.id = "wingoLiveCountdown";
     wingoCountdown.style.cssText =
-        "position:fixed;right:12px;bottom:14px;z-index:9999;" +
+        "position:fixed;right:10px;bottom:12px;z-index:9999;" +
         "background:#0f172a;color:#e2e8f0;border:1px solid #0891b2;" +
-        "border-radius:12px;padding:9px 12px;font-size:12px;" +
-        "box-shadow:0 4px 16px #0008;";
+        "border-radius:12px;padding:10px 12px;font-size:12px;" +
+        "line-height:1.8;box-shadow:0 4px 16px #0008;";
     document.body.appendChild(wingoCountdown);
 }
 
-setInterval(() => {
-    const remaining = Math.max(
-        0,
-        Math.ceil((nextWingoRefreshAt - Date.now()) / 1000)
-    );
+let last30Slot = Math.floor(Date.now() / 30000);
+let last60Slot = Math.floor(Date.now() / 60000);
 
-    wingoCountdown.textContent =
-        "30s · Next live check: " + remaining + "s";
+function updateWingoTimers() {
+    const now = Date.now();
+    const slot30 = Math.floor(now / 30000);
+    const slot60 = Math.floor(now / 60000);
 
-    if (remaining <= 0) {
+    const remaining30 = Math.ceil((30000 - (now % 30000)) / 1000);
+    const remaining60 = Math.ceil((60000 - (now % 60000)) / 1000);
+
+    wingoCountdown.innerHTML =
+        '<div style="font-weight:800;color:#22d3ee">LIVE RESULT TIMERS</div>' +
+        '<div>30 SEC · Next live check: <b>' + remaining30 + 's</b></div>' +
+        '<div>1 MIN · Next live check: <b>' + remaining60 + 's</b></div>' +
+        '<div style="font-size:10px;color:#fbbf24;margin-top:3px">' +
+        'Actual bet amount: API data unavailable</div>';
+
+    if (slot30 > last30Slot) {
+        last30Slot = slot30;
         fetchWingoHistory("30s");
-        fetchWingoHistory("1m");
-        nextWingoRefreshAt = Date.now() + 30000;
     }
-}, 1000);
+
+    if (slot60 > last60Slot) {
+        last60Slot = slot60;
+        fetchWingoHistory("1m");
+    }
+}
+
+updateWingoTimers();
+setInterval(updateWingoTimers, 250);

@@ -3,22 +3,22 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>QUANT TERMINAL — Live Wingo History</title>
+    <title>AK COLOUR PREDICTION — Live Wingo Analyzer</title>
     <meta name="description" content="A free Wingo live history and actual result tracking tool.">
     <meta name="theme-color" content="#030712">
     <link rel="icon" href="favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="favicon.svg">
     <meta property="og:type" content="website">
-    <meta property="og:title" content="Quant Terminal — Master Quant v9.5">
+    <meta property="og:title" content="AK Colour Prediction — Live Wingo Analyzer">
     <meta property="og:description" content="Free browser-based Wingo live history and actual result tracker.">
     <meta property="og:url" content="https://akingstar.github.io/universal-game-analyzer/">
     <meta name="twitter:card" content="summary">
     <script src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
     <style>
         @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap');
-        body { font-family: 'Plus Jakarta Sans', sans-serif; background: radial-gradient(900px 520px at 85% -10%, rgba(16,185,129,.14), transparent 60%), radial-gradient(700px 420px at -10% 110%, rgba(34,211,238,.10), transparent 55%), #030712; }
+        body { font-family: 'Plus Jakarta Sans', sans-serif; background: radial-gradient(960px 560px at 85% -10%, rgba(16,185,129,.18), transparent 60%), radial-gradient(760px 460px at -10% 110%, rgba(34,211,238,.13), transparent 55%), #020617; }
         .font-mono { font-family: 'JetBrains Mono', monospace; }
-        .glass-card { background: linear-gradient(135deg, rgba(15, 23, 42, 0.9), rgba(2, 6, 23, 0.95)); backdrop-filter: blur(12px); }
+        .glass-card { background: linear-gradient(145deg, rgba(15, 23, 42, 0.92), rgba(2, 6, 23, 0.96)); backdrop-filter: blur(14px); box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.65); }
         .glow-emerald { box-shadow: 0 0 25px -5px rgba(16, 185, 129, 0.15); }
         ::selection { background: rgba(16,185,129,.45); color: #fff; }
         :focus-visible { outline: 2px solid rgba(52,211,153,.8); outline-offset: 3px; }
@@ -46,15 +46,15 @@
     </style>
 </head>
 <body class="bg-[#030712] text-slate-100 min-h-screen selection:bg-emerald-500 selection:text-slate-950">
-    <main class="w-full max-w-2xl mx-auto px-3 py-4 sm:px-6 sm:py-6 pb-24">
+    <main class="w-full max-w-3xl mx-auto px-3 py-4 sm:px-6 sm:py-6 pb-24">
 
         <!-- Header -->
         <header class="flex flex-wrap justify-between items-center gap-3 mb-5 border-b border-slate-800/60 pb-4">
             <div class="flex items-center gap-3">
                 <div class="w-9 h-9 rounded-xl flex items-center justify-center shadow-lg shadow-emerald-500/20 overflow-hidden"><svg viewBox="0 0 64 64" class="w-9 h-9" aria-hidden="true"><defs><linearGradient id="akg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#34d399"/><stop offset="1" stop-color="#22d3ee"/></linearGradient></defs><rect width="64" height="64" rx="16" fill="#031310"/><rect x="3" y="3" width="58" height="58" rx="14" fill="url(#akg)" opacity=".22"/><rect x="3.5" y="3.5" width="57" height="57" rx="13.5" fill="none" stroke="url(#akg)" stroke-opacity=".7"/><path d="M17 45 27 19h4l10 26" fill="none" stroke="#fff" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/><path d="M21.5 36.5h15" stroke="#fff" stroke-width="4.4" stroke-linecap="round"/><path d="M44 19v26M56 19 45.5 32 56 45" fill="none" stroke="#fff" stroke-width="4.4" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
                 <div>
-                    <h1 class="text-base font-black tracking-wide bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 bg-clip-text text-transparent">QUANT TERMINAL</h1>
-                    <p class="text-[10px] text-slate-400 font-medium">Live Wingo Result Tracker</p>
+                    <h1 class="text-base font-black tracking-wide bg-gradient-to-r from-emerald-400 via-teal-300 to-cyan-400 bg-clip-text text-transparent">AK COLOUR PREDICTION</h1>
+                    <p class="text-[10px] text-slate-400 font-medium">Live Wingo Colour & Signal Analyzer</p>
                 </div>
             </div>
             <div class="flex flex-wrap items-center justify-end gap-2">
@@ -79,7 +79,7 @@
                 <span id="apiStatus" class="text-[10px] text-amber-400">Connecting...</span>
             </div>
             <div class="flex flex-wrap items-center gap-2 mb-3">
-                <button onclick="fetchWingoHistory()" class="flex-1 py-2 rounded-xl bg-emerald-600 text-slate-950 text-xs font-bold">↻ Refresh history</button>
+                <button onclick="fetchWingoHistory()" class="flex-1 py-2 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-400 hover:from-emerald-400 hover:to-teal-300 text-slate-950 text-xs font-extrabold shadow-md shadow-emerald-500/20 transition-all cursor-pointer">↻ Refresh history</button>
                 <span id="firebaseStatus" class="text-[10px] text-slate-400 self-center">Firebase connecting...</span>
             </div>
             <div id="wingoHistory" aria-live="polite" class="space-y-2 max-h-[28rem] overflow-y-auto overscroll-contain pr-1 text-xs">

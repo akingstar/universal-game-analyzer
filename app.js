@@ -71,6 +71,7 @@ function switchTimeframe(tf) {
             btn.className = "py-2.5 rounded-xl bg-slate-900 text-slate-400 hover:text-slate-200 transition-all cursor-pointer font-bold";
         }
     });
+    if (typeof updateWingoTimers === 'function') updateWingoTimers();
     if (window.__wingoHistoryReady &&
         latestWingoRecordsByTimeframe &&
         latestWingoRecordsByTimeframe[tf]) {
@@ -2569,7 +2570,7 @@ function renderStrategyHistory(records, baseBet) {
                             </div>
                             <p class="text-[10px] text-slate-400 mt-1">
                                 PASS ${wins} · FAIL ${losses} · Signals ${rows.length}
-                                · WAIT ${Math.max(0, valid.length - 10 - rows.length)}
+                                · <span class="whitespace-nowrap">WAIT ${Math.max(0, valid.length - 10 - rows.length)}</span>
                             </p>
                             <div class="overflow-x-auto mt-2">
                                 <table class="w-full text-left text-[9px]">
@@ -2665,9 +2666,13 @@ function renderDashboard() {
     const tf = globalState.activeTimeframe || "30s";
 
     // Normalize Worker records: API sends issueNumber and number as strings.
-    const liveSource = Array.isArray(latestLiveWingoRecordsByTimeframe[tf])
+    const rawLive = Array.isArray(latestLiveWingoRecordsByTimeframe[tf])
         ? latestLiveWingoRecordsByTimeframe[tf]
         : [];
+    const savedFallback = Array.isArray(latestWingoRecordsByTimeframe[tf])
+        ? latestWingoRecordsByTimeframe[tf].slice(0, 10)
+        : [];
+    const liveSource = rawLive.length ? rawLive : savedFallback;
 
     const liveByPeriod = new Map();
 

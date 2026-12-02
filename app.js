@@ -123,7 +123,7 @@ function importState(input) {
 function runMasterAnalysis() {
     const tf = globalState.activeTimeframe;
     const records = ["30s", "1m"].includes(tf)
-        ? (latestWingoRecordsByTimeframe[tf] || []).slice(0, 50)
+        ? (latestLiveWingoRecordsByTimeframe[tf] || []).slice(0, 10)
         : [];
 
     if (!["30s", "1m"].includes(tf)) {
@@ -159,7 +159,7 @@ function runMasterAnalysis() {
     }
 
     let patternDesc =
-        `REAL HISTORY ${records.length}: BIG ${bigCount}, SMALL ${smallCount}; ` +
+        `LIVE API HISTORY ${records.length}: BIG ${bigCount}, SMALL ${smallCount}; ` +
         `latest streak ${records[0].size} × ${streak}`;
 
     if (globalState.reverseMode) {
@@ -388,6 +388,9 @@ const FIREBASE_STATE_URL =
 let latestWingoRecords = [];
 let latestWingoRecordsByTimeframe = {
     "30s": [], "1m": [], "3m": [], "5m": []
+};
+let latestLiveWingoRecordsByTimeframe = {
+    "30s": [], "1m": []
 };
 let wingoHistoryLoaded = false;
 let wingoFetchInProgress = false;
@@ -770,6 +773,7 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             throw new Error("No valid " + tf + " live records");
 
         // Display live results immediately, before Firebase is contacted.
+        latestLiveWingoRecordsByTimeframe[tf] = liveRecords;
         latestWingoRecordsByTimeframe[tf] = liveRecords;
         if (isActive()) {
             latestWingoRecords = liveRecords;
@@ -824,6 +828,11 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
 
     } catch (error) {
         console.warn(tf + " live history:", error);
+
+        // If Worker fails, cached history is display-only, not prediction data.
+        if (["30s", "1m"].includes(tf)) {
+            latestLiveWingoRecordsByTimeframe[tf] = [];
+        }
 
         // If Worker fails, try showing locally saved Firebase history.
         const saved = await settleWithin(

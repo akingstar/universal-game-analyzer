@@ -18,11 +18,13 @@ function responseHeaders() {
 }
 
 function extractRows(data) {
-  return data?.data?.list ||
+  const rows = data?.data?.list ||
     data?.data?.records ||
     data?.list ||
     data?.records ||
     [];
+
+  return Array.isArray(rows) ? rows : [];
 }
 
 function normalize(row) {
@@ -36,11 +38,12 @@ function normalize(row) {
   const raw = row.number ?? row.openNumber ??
     row.result ?? row.lotteryNumber ?? row.open_num;
 
-  const number = parseInt(String(raw).split(",")[0], 10);
+  const numberText = String(raw ?? "").split(",")[0].trim();
 
   if (!/^\d+$/.test(period) ||
-      !Number.isInteger(number) ||
-      number < 0 || number > 9) return null;
+      !/^[0-9]$/.test(numberText)) return null;
+
+  const number = Number(numberText);
 
   return {
     issueNumber: period,
@@ -63,10 +66,33 @@ async function collectGame(game) {
   const data = await upstream.json();
   const rows = extractRows(data);
 
-  const payload = {};
+  const payload = Object.create(null);
+  const conflicts = new Set();
+
   for (const row of rows) {
     const record = normalize(row);
-    if (record) payload[record.issueNumber] = record;
+    if (!record) continue;
+
+    const period = record.issueNumber;
+
+    if (conflicts.has(period)) continue;
+
+    if (Object.prototype.hasOwnProperty.call(payload, period)) {
+      if (payload[period].number !== record.number) {
+        delete payload[period];
+        conflicts.add(period);
+      }
+      continue;
+    }
+
+    payload[period] = record;
+  }
+
+  if (conflicts.size) {
+    console.warn(
+      game + " conflicting upstream periods skipped:",
+      [...conflicts]
+    );
   }
 
   const count = Object.keys(payload).length;

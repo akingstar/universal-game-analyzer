@@ -2167,9 +2167,44 @@ function mergeWingoRecords(...groups) {
     const unique = new Map();
 
     for (const group of groups) {
-        for (const record of group || []) {
-            if (!record || !/^\d+$/.test(String(record.period))) continue;
-            unique.set(String(record.period), record);
+        const groupRecords = new Map();
+        const conflicts = new Set();
+
+        for (const rawRecord of Array.isArray(group) ? group : []) {
+            const record = normalizeWingoRecord(rawRecord);
+            if (!record) continue;
+
+            const period = record.period;
+
+            if (conflicts.has(period)) continue;
+
+            const existing = groupRecords.get(period);
+
+            if (existing && existing.number !== record.number) {
+                groupRecords.delete(period);
+                conflicts.add(period);
+                console.warn(
+                    "Conflicting Wingo records skipped for period:",
+                    period
+                );
+                continue;
+            }
+
+            groupRecords.set(period, record);
+        }
+
+        // Later groups have priority: live records override saved records.
+        for (const [period, record] of groupRecords) {
+            const previous = unique.get(period);
+
+            if (previous && previous.number !== record.number) {
+                console.warn(
+                    "Wingo saved/live result mismatch; latest source used:",
+                    period
+                );
+            }
+
+            unique.set(period, record);
         }
     }
 

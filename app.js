@@ -1169,18 +1169,35 @@ function renderStrategyHistory(records, baseBet) {
                 const pass = signal === actual;
                 if (pass) wins++;
 
-                if (i >= sequence.length - 9) {
-                    recent.push({ signal, actual, pass });
+                if (i >= sequence.length - 10) {
+                    recent.push({
+                        period: String(valid[i].period),
+                        signal,
+                        actual,
+                        pass
+                    });
                 }
             }
 
-            const next = predictor(sequence);
+            const rawNext = predictor(sequence);
+            const recentWins = recent.filter(r => r.pass).length;
+            const reverseNeeded = recent.length === 10 && recentWins < 5;
+            const reversedNext = reverseNeeded ? opposite(rawNext) : rawNext;
+            const reversed = reverseNeeded && reversedNext !== rawNext;
+            const next = reversedNext;
             const rate = tested ? wins / tested * 100 : null;
+            const recentRate = recent.length
+                ? recentWins / recent.length * 100 : null;
 
             return {
                 label,
                 name,
                 next,
+                rawNext,
+                reverseNeeded,
+                reversed,
+                recentWins,
+                recentRate,
                 tested,
                 wins,
                 losses: tested - wins,
@@ -1207,9 +1224,10 @@ function renderStrategyHistory(records, baseBet) {
         return;
     }
 
-    const period = valid.length
-        ? (BigInt(valid[0].period) + 1n)
-            .toString().padStart(String(valid[0].period).length, "0")
+    const latestPeriod = valid.length ? String(valid[valid.length - 1].period) : "";
+    const period = latestPeriod
+        ? (BigInt(latestPeriod) + 1n)
+            .toString().padStart(latestPeriod.length, "0")
         : "Waiting";
 
 
@@ -1333,9 +1351,14 @@ function renderStrategyHistory(records, baseBet) {
             : c.next === "SMALL" || c.next === "RED"
                 ? "text-rose-400" : "text-violet-400";
 
-        const recent = c.recent.slice(-5).reverse().map(r =>
-            `<span class="${r.pass ? "text-emerald-400" : "text-rose-400"}">${r.pass ? "PASS" : "FAIL"}</span>`
-        ).join(" · ");
+        const recent = c.recent.slice(-10).reverse().map(r => `
+            <tr class="border-t border-slate-800">
+                <td class="px-2 py-1 font-mono">${r.period}</td>
+                <td class="px-2 py-1">${r.signal}</td>
+                <td class="px-2 py-1">${r.actual}</td>
+                <td class="px-2 py-1 font-bold ${r.pass ? "text-emerald-400" : "text-rose-400"}">${r.pass ? "PASS" : "FAIL"}</td>
+            </tr>
+        `).join("");
 
         return `
             <div class="rounded-lg border border-slate-700 bg-slate-900 p-3">
@@ -1345,6 +1368,10 @@ function renderStrategyHistory(records, baseBet) {
                 </div>
                 <p class="text-[10px] text-slate-500 mt-1">NEXT · ${period}</p>
                 <p class="font-black text-lg ${signalClass} mt-1">${c.next || "WAIT"}</p>
+                <p class="text-[9px] text-slate-400 mt-1">
+                    RAW: ${c.rawNext || "WAIT"} · LAST 10: ${c.recentWins}/10 PASS
+                    · ${c.reversed ? "REVERSED" : c.reverseNeeded ? "NO VALID OPPOSITE" : "ORIGINAL"}
+                </p>
                 <div class="grid grid-cols-3 gap-1 mt-2 text-center">
                     <div><p class="text-[9px] text-slate-500">HIT RATE</p>
                         <strong class="text-xs">${c.rate === null ? "—" : c.rate.toFixed(1) + "%"}</strong></div>
@@ -1353,7 +1380,26 @@ function renderStrategyHistory(records, baseBet) {
                     <div><p class="text-[9px] text-slate-500">FAIL</p>
                         <strong class="text-xs text-rose-400">${c.losses}</strong></div>
                 </div>
-                <p class="text-[9px] text-slate-500 mt-2">Tested: ${c.tested} · Recent: ${recent || "No signals"}</p>
+                <details class="mt-2">
+                    <summary class="cursor-pointer text-[10px] text-cyan-300">
+                        Latest 10 history · ${c.recentWins}/10 PASS
+                        · ${c.reversed ? "Next signal reversed" : "Original signal"}
+                    </summary>
+                    <div class="overflow-x-auto mt-2">
+                        <table class="w-full text-left text-[9px]">
+                            <thead class="text-slate-500"><tr>
+                                <th class="px-2 py-1">Period</th>
+                                <th class="px-2 py-1">Signal</th>
+                                <th class="px-2 py-1">Actual</th>
+                                <th class="px-2 py-1">Result</th>
+                            </tr></thead>
+                            <tbody>${recent || '<tr><td colspan="4">No history</td></tr>'}</tbody>
+                        </table>
+                    </div>
+                </details>
+                <p class="text-[9px] text-slate-500 mt-2">
+                    Overall tested: ${c.tested} · Overall PASS: ${c.wins} · FAIL: ${c.losses}
+                </p>
             </div>`;
     }).join("");
 

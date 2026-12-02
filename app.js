@@ -2215,8 +2215,94 @@ function renderStrategyHistory(records, baseBet) {
         ["Overdue Cold Gap", a => overdueGap(a)],
         ["Z-Score Reversion", a => zScoreRevert(a)],
         ["SMA 5/20 Crossover", a => smaCrossover(a)],
-        ["RSI(14) Reversal", a => rsiReversal(a)]
+        ["RSI(14) Reversal", a => rsiReversal(a)],
+        ["Sliding Bandit 2026", a => slidingBandit(a)],
+        ["Kalman Filter 2026", a => kalmanFilter(a)],
+        ["Quant Council 80%", a => quantCouncil(a)],
+        ["Entropy Regime 2026", a => entropyRegime(a)],
+        ["Markov Regime 2026", a => markovRegime(a)]
     ];
+
+    function slidingBandit(a) {
+        if (a.length < 15) return majority(a);
+        const arms = [
+            x => majority(x.slice(-10)),
+            x => weighted(x.slice(-15)),
+            x => transition(x),
+            x => ngram(x),
+            x => emaDecay(x.slice(-20))
+        ];
+        const w = 12;
+        const start = Math.max(5, a.length - w);
+        let bestArm = arms[0], bestScore = -1;
+        for (const arm of arms) {
+            let hits = 0, tot = 0;
+            for (let i = start; i < a.length; i++) {
+                const pred = arm(a.slice(0, i));
+                if (pred != null) { tot++; if (pred === a[i]) hits++; }
+            }
+            const score = (hits + 1) / (tot + 2);
+            if (score > bestScore) { bestScore = score; bestArm = arm; }
+        }
+        return bestArm(a);
+    }
+
+    function kalmanFilter(a) {
+        const w = a.slice(-25);
+        if (w.length < 6) return majority(w);
+        const cats = [...new Set(w)].slice(0, 2);
+        if (cats.length < 2) return cats[0];
+        let x = 0, pVar = 1, q = 0.08, r = 0.35;
+        for (const v of w) {
+            const z = v === cats[0] ? 1 : -1;
+            pVar += q;
+            const k = pVar / (pVar + r);
+            x = x + k * (z - x);
+            pVar = (1 - k) * pVar;
+        }
+        return x >= 0 ? cats[0] : cats[1];
+    }
+
+    function quantCouncil(a) {
+        const votes = [
+            majority(a.slice(-10)),
+            weighted(a.slice(-15)),
+            transition(a),
+            ngram(a),
+            momentum(a),
+            emaDecay(a.slice(-20)),
+            markov2Step(a),
+            smaCrossover(a)
+        ].filter(Boolean);
+        if (votes.length < 6) return null;
+        const top = majority(votes);
+        const agree = votes.filter(v => v === top).length;
+        return agree / votes.length >= 0.75 ? top : null;
+    }
+
+    function entropyRegime(a) {
+        const w = a.slice(-12);
+        if (w.length < 6) return majority(a);
+        const counts = {};
+        w.forEach(x => counts[x] = (counts[x] || 0) + 1);
+        let h = 0;
+        for (const c of Object.values(counts)) {
+            const prob = c / w.length;
+            h -= prob * Math.log2(prob);
+        }
+        return h >= 0.95 ? opposite(w[w.length - 1]) : majority(w);
+    }
+
+    function markovRegime(a) {
+        const w = a.slice(-10);
+        if (w.length < 6) return majority(a);
+        let flips = 0;
+        for (let i = 1; i < w.length; i++) if (w[i] !== w[i - 1]) flips++;
+        const flipRate = flips / (w.length - 1);
+        if (flipRate <= 0.35) return w[w.length - 1];
+        if (flipRate >= 0.65) return opposite(w[w.length - 1]);
+        return markov2Step(a);
+    }
 
     function markov2Step(a) {
         if (a.length < 4) return majority(a);

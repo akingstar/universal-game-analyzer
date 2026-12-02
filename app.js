@@ -896,8 +896,9 @@ function renderWingoPerformanceDashboard() {
         panel = document.createElement("section");
         panel.id = "wingoPerformanceDashboard";
         panel.style.cssText =
-            "margin-top:12px;padding:12px;border:1px solid var(--border-color,#555);" +
-            "border-radius:10px;font-size:13px;line-height:1.7;overflow-wrap:anywhere;white-space:pre-wrap;";
+            "margin-top:14px;padding:16px;border:1px solid rgba(51,65,85,0.75);" +
+            "border-radius:16px;background:linear-gradient(145deg,rgba(15,23,42,0.92),rgba(2,6,23,0.96));" +
+            "color:#cbd5e1;font-size:12px;line-height:1.7;box-shadow:0 10px 30px -10px rgba(0,0,0,0.65);";
         source.insertAdjacentElement("afterend", panel);
     }
 
@@ -1022,7 +1023,20 @@ function renderWingoPerformanceDashboard() {
         lines.push(tf.toUpperCase() + " · cloud=" + cloudSummary);
     }
 
-    panel.textContent = lines.join("\n");
+    panel.innerHTML = lines.map(line => {
+        const safe = escapeHtml(line);
+        if (!line) return '<div class="h-2"></div>';
+        if (line === "LIVE PREDICTION PERFORMANCE" || line === "READ-ONLY STORAGE DIAGNOSTICS") {
+            return `<div class="text-xs font-extrabold tracking-wide text-cyan-300 border-b border-slate-800 pb-1.5 mb-1">${safe}</div>`;
+        }
+        if (line === "30S" || line === "1M" || line.startsWith("MODEL · ")) {
+            return `<div class="text-[11px] font-bold text-emerald-300 mt-1">${safe}</div>`;
+        }
+        if (line.startsWith("Next Prediction:")) {
+            return `<div class="inline-block mt-1 mb-1 px-2.5 py-1 rounded-lg bg-cyan-500/15 border border-cyan-500/30 text-[11px] font-bold text-cyan-200">${safe}</div>`;
+        }
+        return `<div class="text-[11px] text-slate-300">${safe}</div>`;
+    }).join("");
 }
 
 

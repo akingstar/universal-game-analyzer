@@ -1021,9 +1021,12 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
         if (!actual) continue;
 
-        // Settle each pending prediction only once.
+        // Never overwrite an already recorded settlement.
         if (item.status !== "PENDING") continue;
-        if (item.actualNumber !== undefined || item.evaluatedAt) continue;
+        if (item.actualNumber !== undefined || item.evaluatedAt) {
+            console.warn("Existing settlement preserved:", item.period);
+            continue;
+        }
 
         item.actualNumber = actual.number;
         item.actualSize = actual.size;

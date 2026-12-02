@@ -2206,13 +2206,14 @@ async function saveWingoHistory(tf, records) {
         if (!record || typeof record !== "object") continue;
 
         const period = String(record.period ?? "");
-        const number = Number(record.number);
+        const rawNumber = String(record.number ?? "").trim();
 
         if (!/^\d+$/.test(period) ||
-            !Number.isInteger(number) ||
-            number < 0 || number > 9) {
+            !/^[0-9]$/.test(rawNumber)) {
             continue;
         }
+
+        const number = Number(rawNumber);
 
         if (conflicts.has(period)) continue;
 

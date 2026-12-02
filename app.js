@@ -1087,11 +1087,9 @@ function renderStrategyHistory(records, baseBet) {
         a.forEach((x, i) => {
             scores[x] = (scores[x] || 0) + i + 1;
         });
-        return majority(
-            Object.keys(scores).sort((x, y) =>
-                scores[y] - scores[x]
-            )
-        );
+        return Object.keys(scores).sort((x, y) =>
+            scores[y] - scores[x] || String(x).localeCompare(String(y))
+        )[0] || null;
     }
 
     function streak(a, reverse) {
@@ -1214,6 +1212,121 @@ function renderStrategyHistory(records, baseBet) {
             .toString().padStart(String(valid[0].period).length, "0")
         : "Waiting";
 
+
+    // Restore the original 7/10, 8/10 and 9/10 BIG/SMALL analysis.
+    // Walk-forward: each historical signal uses only its preceding 10 results.
+    const thresholdRows = {};
+
+    for (const threshold of [7, 8, 9]) {
+        const rows = [];
+
+        for (let i = 10; i < valid.length; i++) {
+            const sample = valid.slice(i - 10, i);
+            const big = sample.filter(r => Number(r.number) >= 5).length;
+            const small = 10 - big;
+            const signal = big >= threshold ? "BIG" :
+                small >= threshold ? "SMALL" : "WAIT";
+
+            if (signal === "WAIT") continue;
+
+            const actual = Number(valid[i].number) >= 5 ? "BIG" : "SMALL";
+            rows.push({
+                period: String(valid[i].period),
+                signal,
+                actual,
+                pass: signal === actual
+            });
+        }
+
+        thresholdRows[threshold] = rows;
+    }
+
+    const latestTen = valid.slice(-10);
+    const nextBig = latestTen.filter(r => Number(r.number) >= 5).length;
+    const nextSmall = latestTen.length - nextBig;
+
+    const fallbackSignal = nextBig === nextSmall
+        ? (latestTen.length && Number(latestTen[latestTen.length - 1].number) >= 5 ? "BIG" : "SMALL")
+        : nextBig > nextSmall ? "BIG" : "SMALL";
+
+    const nextPeriod = valid.length
+        ? (BigInt(valid[valid.length - 1].period) + 1n)
+            .toString().padStart(String(valid[valid.length - 1].period).length, "0")
+        : "Awaiting live period";
+
+    const nextThresholdSignals = [7, 8, 9].map(threshold => {
+        let signal = fallbackSignal;
+        if (latestTen.length === 10) {
+            if (nextBig >= threshold) signal = "BIG";
+            else if (nextSmall >= threshold) signal = "SMALL";
+        }
+        return { threshold, signal };
+    });
+
+    const thresholdPanel = `
+        <div class="rounded-xl border border-cyan-800 bg-slate-900 p-3 mb-3">
+            <strong class="text-sm text-cyan-300">NEXT ROUND · 7/10, 8/10 & 9/10 STRATEGIES</strong>
+            <p class="text-[10px] text-slate-400 mt-1">
+                Period ${nextPeriod} · Latest ${latestTen.length}/10 results
+                · BIG ${nextBig} / SMALL ${nextSmall}
+            </p>
+            <div class="grid grid-cols-3 gap-2 mt-3">
+                ${nextThresholdSignals.map(item => `
+                    <div class="rounded-lg bg-slate-950 border border-slate-800 p-2 text-center">
+                        <p class="text-[10px] text-slate-400">TREND ${item.threshold}/10</p>
+                        <p class="font-black text-sm ${
+                            item.signal === "BIG" ? "text-emerald-400" : "text-rose-400"
+                        }">${item.signal}</p>
+                    </div>
+                `).join("")}
+            </div>
+            <p class="text-[9px] text-slate-500 mt-2">
+                Historical pattern analysis only; no future outcome is guaranteed.
+            </p>
+        </div>
+        <div class="mb-3">
+            <strong class="text-sm text-slate-200">SEPARATE 7/10, 8/10 & 9/10 HISTORICAL ANALYSIS</strong>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 mt-2">
+                ${[7, 8, 9].map(threshold => {
+                    const rows = thresholdRows[threshold] || [];
+                    const wins = rows.filter(r => r.pass).length;
+                    const losses = rows.length - wins;
+                    const rate = rows.length ? (wins / rows.length * 100).toFixed(1) : "—";
+                    const recent = rows.slice(-8).reverse().map(r => `
+                        <tr class="border-t border-slate-800">
+                            <td class="px-2 py-1.5 font-mono">${r.period}</td>
+                            <td class="px-2 py-1.5">${r.signal}</td>
+                            <td class="px-2 py-1.5">${r.actual}</td>
+                            <td class="px-2 py-1.5 font-bold ${r.pass ? "text-emerald-400" : "text-rose-400"}">${r.pass ? "PASS" : "FAIL"}</td>
+                        </tr>
+                    `).join("");
+
+                    return `
+                        <div class="rounded-lg border border-slate-700 bg-slate-950 p-3">
+                            <div class="flex justify-between gap-2">
+                                <strong class="text-xs text-slate-200">Trend ${threshold}/10</strong>
+                                <strong class="text-xs text-cyan-300">${rate}% hit rate</strong>
+                            </div>
+                            <p class="text-[10px] text-slate-400 mt-1">
+                                PASS ${wins} · FAIL ${losses} · Signals ${rows.length}
+                                · WAIT ${Math.max(0, valid.length - 10 - rows.length)}
+                            </p>
+                            <div class="overflow-x-auto mt-2">
+                                <table class="w-full text-left text-[9px]">
+                                    <thead class="text-slate-500"><tr>
+                                        <th class="px-2 py-1">Period</th>
+                                        <th class="px-2 py-1">Signal</th>
+                                        <th class="px-2 py-1">Actual</th>
+                                        <th class="px-2 py-1">Outcome</th>
+                                    </tr></thead>
+                                    <tbody>${recent || '<tr><td colspan="4" class="p-2 text-slate-500">No signals yet</td></tr>'}</tbody>
+                                </table>
+                            </div>
+                        </div>`;
+                }).join("")}
+            </div>
+        </div>`;
+
     const html = cards.map((c, index) => {
         const signalClass = c.next === "BIG" || c.next === "GREEN"
             ? "text-emerald-400"
@@ -1244,7 +1357,7 @@ function renderStrategyHistory(records, baseBet) {
             </div>`;
     }).join("");
 
-    host.innerHTML = `
+    host.innerHTML = thresholdPanel + `
         <div class="rounded-lg border border-cyan-900 bg-slate-950 p-3 mb-3">
             <strong class="text-sm text-cyan-300">24 INDEPENDENT STRATEGY ANALYSES</strong>
             <p class="text-[10px] text-slate-400 mt-1">

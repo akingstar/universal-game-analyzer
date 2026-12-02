@@ -343,13 +343,19 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         record && /^\d+$/.test(String(record.period)) &&
         Number.isInteger(record.number) &&
         record.number >= 0 && record.number <= 9
-    );
+    ).sort((a, b) => {
+        const x = BigInt(a.period), y = BigInt(b.period);
+        return x > y ? -1 : x < y ? 1 : 0;
+    });
 
     const freshValid = freshLive.filter(record =>
         record && /^\d+$/.test(String(record.period)) &&
         Number.isInteger(record.number) &&
         record.number >= 0 && record.number <= 9
-    );
+    ).sort((a, b) => {
+        const x = BigInt(a.period), y = BigInt(b.period);
+        return x > y ? -1 : x < y ? 1 : 0;
+    });
 
     let prediction = null;
 
@@ -580,7 +586,19 @@ function renderStrategyHistory(records, baseBet) {
 
 
     // Independent next-round trend signals from latest actual results.
-    const nextSample = valid.slice(0, 10);
+    const liveStrategyRecords =
+        (latestLiveWingoRecordsByTimeframe[globalState.activeTimeframe] || [])
+        .filter(r =>
+            r && /^\d+$/.test(String(r.period)) &&
+            ["BIG", "SMALL"].includes(r.size) &&
+            Number.isInteger(r.number) && r.number >= 0 && r.number <= 9
+        )
+        .sort((a, b) => {
+            const x = BigInt(a.period), y = BigInt(b.period);
+            return x > y ? -1 : x < y ? 1 : 0;
+        });
+
+    const nextSample = liveStrategyRecords.slice(0, 10);
     const nextBig = nextSample.filter(r => r.size === "BIG").length;
     const nextSmall = nextSample.length - nextBig;
 
@@ -617,7 +635,7 @@ function renderStrategyHistory(records, baseBet) {
     for (const entry of strategySignalHistory) {
         if (entry.status !== "PENDING") continue;
 
-        const actualRecord = valid.find(
+        const actualRecord = liveStrategyRecords.find(
             r => String(r.period) === String(entry.period)
         );
 
@@ -634,7 +652,7 @@ function renderStrategyHistory(records, baseBet) {
                          entry.threshold === item.threshold
             );
 
-            if (!exists) {
+            if (!exists && item.signal !== "WAIT") {
                 strategySignalHistory.push({
                     period: String(nextPeriod),
                     threshold: item.threshold,
@@ -646,9 +664,13 @@ function renderStrategyHistory(records, baseBet) {
         }
     }
 
-    strategySignalHistory.sort(
-        (a, b) => String(b.period).localeCompare(String(a.period))
+    strategySignalHistory = strategySignalHistory.filter(
+        entry => entry.status !== "WAIT"
     );
+    strategySignalHistory.sort((a, b) => {
+        const x = BigInt(a.period), y = BigInt(b.period);
+        return x > y ? -1 : x < y ? 1 : 0;
+    });
     strategySignalHistory = strategySignalHistory.slice(0, 150);
 
     try {
@@ -849,7 +871,8 @@ function renderDashboard() {
             ? "Upcoming prediction ke liye 50 valid live results chahiye. Abhi " +
               validLive.length + " available hain."
             : "Upcoming period: " + upcomingPrediction.period +
-              " · 50 latest live results model · Prediction locked before result. " +
+              " · " + upcomingPrediction.sampleSize +
+              " latest actual results model · Locked before result. " +
               (evaluated
                 ? "Previous period " + evaluated.period + ": " +
                   evaluated.status + " (predicted " + evaluated.number +

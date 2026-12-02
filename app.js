@@ -1174,9 +1174,17 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         }
     }
 
+    // Select the most recently settled prediction by its evaluation time.
     const lastEvaluated = list
         .filter(item => item.status === "MATCH" || item.status === "MISS")
-        .slice(-1)[0] || null;
+        .reduce((latest, item) => {
+            if (!latest) return item;
+
+            const itemTime = Date.parse(item.evaluatedAt || "");
+            const latestTime = Date.parse(latest.evaluatedAt || "");
+
+            return itemTime >= latestTime ? item : latest;
+        }, null);
 
     return { prediction, lastEvaluated, history: list.slice().reverse() };
 }

@@ -2194,19 +2194,42 @@ async function loadSavedWingoHistory(tf) {
 }
 
 async function saveWingoHistory(tf, records) {
-    if (!records.length) return;
-    const payload = {};
+    if (!["30s", "1m"].includes(tf))
+        throw new Error("Invalid Wingo history timeframe");
+
+    if (!Array.isArray(records) || !records.length) return;
+
+    const payload = Object.create(null);
+
     for (const record of records) {
-        payload[record.period] = {
-            issueNumber: record.period,
-            number: String(record.number)
+        if (!record || typeof record !== "object") continue;
+
+        const period = String(record.period ?? "");
+        const number = Number(record.number);
+
+        if (!/^\\d+$/.test(period) ||
+            !Number.isInteger(number) ||
+            number < 0 || number > 9) {
+            continue;
+        }
+
+        payload[period] = {
+            issueNumber: period,
+            number: String(number)
         };
     }
+
+    if (!Object.keys(payload).length) {
+        console.warn("Firebase history save skipped: no valid records");
+        return;
+    }
+
     const response = await fetch(firebaseWingoHistoryUrl(tf), {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(payload)
     });
+
     if (!response.ok)
         throw new Error("Firebase history save HTTP " + response.status);
 }

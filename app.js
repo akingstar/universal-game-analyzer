@@ -967,9 +967,16 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
             String(item.period) === nextPeriod
         ) || null;
 
+        // Refresh only legacy pending predictions missing validation metadata.
+        const hasCurrentEvidence = prediction &&
+            typeof prediction.signalAllowed === "boolean" &&
+            Number.isFinite(prediction.validationScore) &&
+            typeof prediction.signalFilterReason === "string";
+
         if (prediction &&
             prediction.status === "PENDING" &&
-            !String(prediction.model || "").startsWith("history-v7-")) {
+            (!String(prediction.model || "").startsWith("history-v7-") ||
+             !hasCurrentEvidence)) {
             list.splice(list.indexOf(prediction), 1);
             prediction = null;
             changed = true;

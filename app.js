@@ -18,6 +18,7 @@ function switchTimeframe(tf) {
     globalState.activeTimeframe = tf;
     ['30s', '1m', '3m', '5m'].forEach(m => {
         const btn = document.getElementById("tab" + m);
+        if (!btn) return;
         if (m === tf) {
             btn.className = "py-2 rounded-lg bg-emerald-500 text-slate-950 transition-all cursor-pointer font-bold shadow-md";
         } else {

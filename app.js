@@ -493,6 +493,16 @@ function selectWingoPredictionModel(records) {
         validationScore < 60 ? "Historical score below HIGH threshold" :
         "20+ tests and score at least 60%";
 
+    // Experimental filter: suppress signals with weak validation evidence.
+    const signalAllowed =
+        validation.tested >= 10 && validationScore >= 55;
+
+    const signalFilterReason = signalAllowed
+        ? "Historical validation passed; future result remains uncertain"
+        : validation.tested < 10
+            ? "WAIT: fewer than 10 validation tests"
+            : "WAIT: weighted validation score below 55%";
+
     return {
         number: nextGuesses.length ? nextGuesses[0] : 0,
         top3: nextGuesses,
@@ -507,7 +517,9 @@ function selectWingoPredictionModel(records) {
         modelStats: validationStats,
         confidence,
         confidenceReason,
-        validationScore
+        validationScore,
+        signalAllowed,
+        signalFilterReason
     };
 }
 
@@ -967,6 +979,8 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
                 status: "PENDING",
                 sampleSize: sample.length,
                 model: "history-v7-" + modelResult.method,
+                signalAllowed: modelResult.signalAllowed,
+                signalFilterReason: modelResult.signalFilterReason,
                 historicalSizeAccuracy: modelResult.sizeAccuracy,
                 historicalNumberAccuracy: modelResult.numberAccuracy,
                 historicalTop3Accuracy: modelResult.top3Accuracy,
@@ -1528,9 +1542,11 @@ function renderDashboard() {
     const upcomingPrediction = predictionState.prediction;
     recordWingoPerformance(tf, predictionState.history);
     renderWingoPerformanceDashboard();
-    const predictedNumber = upcomingPrediction
+    const predictedNumber = upcomingPrediction &&
+        upcomingPrediction.signalAllowed !== false
         ? upcomingPrediction.number : null;
-    const predictedColour = upcomingPrediction
+    const predictedColour = upcomingPrediction &&
+        upcomingPrediction.signalAllowed !== false
         ? upcomingPrediction.colour : null;
 
     const signal = document.getElementById("signalBox");
@@ -1540,9 +1556,11 @@ function renderDashboard() {
 
     // Display the locked signal for the upcoming period.
     if (signal) {
-        signal.textContent = upcomingPrediction
-            ? upcomingPrediction.size + " · NEXT ROUND"
-            : "WAIT";
+        signal.textContent = !upcomingPrediction
+            ? "WAIT"
+            : upcomingPrediction.signalAllowed === false
+                ? "WAIT · LOW HISTORICAL EVIDENCE"
+                : upcomingPrediction.size + " · NEXT ROUND";
         signal.className = "text-2xl font-black " +
             (!upcomingPrediction ? "text-amber-400" :
              upcomingPrediction.size === "BIG"

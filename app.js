@@ -955,6 +955,29 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
     let changed = list.length !== rawList.length;
 
+    // Flag malformed evaluated records without deleting audit evidence.
+    for (const item of list) {
+        if (item.status !== "MATCH" && item.status !== "MISS") continue;
+
+        const expectedSize = item.actualNumber >= 5 ? "BIG" : "SMALL";
+        const expectedColour = item.actualNumber === 0 ? "RED/VIOLET" :
+            item.actualNumber === 5 ? "GREEN/VIOLET" :
+            item.actualNumber % 2 === 0 ? "RED" : "GREEN";
+
+        const validAudit = Number.isInteger(item.actualNumber) &&
+            item.actualNumber >= 0 && item.actualNumber <= 9 &&
+            item.actualSize === expectedSize &&
+            typeof item.actualColour === "string" &&
+            item.actualColour.length > 0 &&
+            typeof item.evaluatedAt === "string" &&
+            Number.isFinite(Date.parse(item.evaluatedAt));
+
+        if (!validAudit && item.auditWarning !== "INCOMPLETE_SETTLEMENT_METADATA") {
+            item.auditWarning = "INCOMPLETE_SETTLEMENT_METADATA";
+            changed = true;
+        }
+    }
+
     // Deduplicate stored predictions by normalized period and status.
     // Keep the newest occurrence and preserve all distinct audit statuses.
     const seenPredictionKeys = new Set();

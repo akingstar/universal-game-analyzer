@@ -347,7 +347,7 @@ function renderDashboard() {
     }
 }
 
-switchTimeframe(globalState.activeTimeframe);
+
 
 
 // WINGO_FIREBASE_INTEGRATION_V1
@@ -703,6 +703,7 @@ function renderWingoHistory(records) {
     });
 }
 
+switchTimeframe(globalState.activeTimeframe);
 loadFirebaseState();
 window.__wingoHistoryReady = true;
 fetchWingoHistory("30s");

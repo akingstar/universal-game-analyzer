@@ -378,6 +378,19 @@ function renderDashboard() {
             : "No number frequency data available";
     }
 
+    // Experimental next-number estimate from the latest 10 live results.
+    // If numbers tie, choose the most recent number among the tied leaders.
+    const predictedNumber = highestFrequency > 0
+        ? recentTen.find(r =>
+            allNumberCounts[r.number].count === highestFrequency
+          ).number
+        : null;
+
+    const predictedColour = predictedNumber === null ? null :
+        predictedNumber === 0 ? "RED/VIOLET" :
+        predictedNumber === 5 ? "GREEN/VIOLET" :
+        predictedNumber % 2 === 0 ? "RED" : "GREEN";
+
     const signal = document.getElementById("signalBox");
     const number = document.getElementById("numberSignal");
     const color = document.getElementById("colorSignal");
@@ -395,26 +408,19 @@ function renderDashboard() {
              "text-amber-400");
     }
 
-    const savedForTf = latestWingoRecordsByTimeframe[tf] || [];
-    const latestActual = validLive[0] || savedForTf.find(r =>
-        r && Number.isInteger(r.number) &&
-        r.number >= 0 && r.number <= 9 &&
-        ["BIG", "SMALL"].includes(r.size)
-    );
-
     if (number) {
-        number.textContent = latestActual
-            ? String(latestActual.number) : "Unavailable";
+        number.textContent = predictedNumber === null
+            ? "Unavailable" : String(predictedNumber);
+        number.className = "text-3xl font-black text-cyan-400";
     }
 
     if (color) {
-        color.textContent = latestActual
-            ? latestActual.color : "Unavailable";
+        color.textContent = predictedColour || "Unavailable";
         color.className = "text-xs font-black " +
-            (!latestActual ? "text-slate-400" :
-             latestActual.color.includes("GREEN") ? "text-emerald-400" :
-             latestActual.color.includes("RED") &&
-             !latestActual.color.includes("VIOLET") ? "text-rose-400" :
+            (!predictedColour ? "text-slate-400" :
+             predictedColour.includes("GREEN") ? "text-emerald-400" :
+             predictedColour.includes("RED") &&
+             !predictedColour.includes("VIOLET") ? "text-rose-400" :
              "text-purple-400");
     }
 
@@ -424,7 +430,7 @@ function renderDashboard() {
               validLive.length + " available hain."
             : "Last 10 live results: BIG " + big + " · SMALL " + small +
               " · Number frequency: " + (frequency || "No data") +
-              ". Recent trend is descriptive only; next result remains unknown.";
+              ". Experimental number estimate uses recent frequency; next result is not guaranteed.";
     }
 
     const backtestEl = document.getElementById("backtestStats");

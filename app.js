@@ -1143,12 +1143,18 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         });
 
         if (activeForPeriod.length > 1) {
-            const keepPrediction = activeForPeriod[activeForPeriod.length - 1];
+            // Keep the newest stored prediction and expire earlier collisions.
+            const keepPrediction = activeForPeriod.reduce((latest, item) => {
+                const itemIndex = list.indexOf(item);
+                const latestIndex = list.indexOf(latest);
+                return itemIndex > latestIndex ? item : latest;
+            });
 
-            activeForPeriod.slice(0, -1).forEach(item => {
+            activeForPeriod.forEach(item => {
+                if (item === keepPrediction) return;
                 item.status = "EXPIRED";
                 item.expiredAt = new Date().toISOString();
-                item.expiryReason = "Duplicate active prediction for same period";
+                item.expiryReason = "Duplicate active prediction for same normalized period";
                 changed = true;
             });
 

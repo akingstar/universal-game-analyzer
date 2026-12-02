@@ -1,5 +1,7 @@
 let firebaseSyncTimer = null;
 
+const WINGO_LOCKED_PREDICTIONS_KEY = "wingo_locked_predictions_v1";
+
 let globalState = JSON.parse(localStorage.getItem('universal_terminal_v90')) || {
     activeTimeframe: '30s',
     baseBet: 10,
@@ -52,7 +54,27 @@ function resetSession() {
 }
 
 function exportState() {
-    const blob = new Blob([JSON.stringify(globalState, null, 2)], { type: "application/json" });
+    const readBackupValue = (key, fallback) => {
+        try {
+            const value = JSON.parse(localStorage.getItem(key) || "null");
+            return value == null ? fallback : value;
+        } catch (_) {
+            return fallback;
+        }
+    };
+
+    const backup = {
+        ...globalState,
+        _predictionHistory: {
+            locked: readBackupValue(WINGO_LOCKED_PREDICTIONS_KEY, {}),
+            performance: readBackupValue("wingo_performance_history_v1", [])
+        }
+    };
+
+    const blob = new Blob(
+        [JSON.stringify(backup, null, 2)],
+        { type: "application/json" }
+    );
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
     link.download = `wingo-session-${new Date().toISOString().slice(0, 10)}.json`;
@@ -64,17 +86,55 @@ function importState(input) {
     const file = input.files && input.files[0];
     input.value = "";
     if (!file) return;
+
     file.text().then(text => {
         const data = JSON.parse(text);
-        const tfs = ['30s', '1m', '3m', '5m'];
-        const valid = data && data.timeframes && tfs.every(tf => data.timeframes[tf] && Array.isArray(data.timeframes[tf].history));
+        const tfs = ["30s", "1m", "3m", "5m"];
+        const valid = data && data.timeframes &&
+            tfs.every(tf =>
+                data.timeframes[tf] &&
+                Array.isArray(data.timeframes[tf].history)
+            );
+
         if (!valid) throw new Error("Not a valid session backup.");
-        if (!tfs.includes(data.activeTimeframe)) data.activeTimeframe = '30s';
-        if (![10, 50, 100, 500].includes(data.baseBet)) data.baseBet = 10;
-        if (!['martingale', 'flat'].includes(data.strategy)) data.strategy = 'martingale';
+        if (!tfs.includes(data.activeTimeframe))
+            data.activeTimeframe = "30s";
+        if (![10, 50, 100, 500].includes(data.baseBet))
+            data.baseBet = 10;
+        if (!["martingale", "flat"].includes(data.strategy))
+            data.strategy = "martingale";
+
         data.reverseMode = Boolean(data.reverseMode);
-        if (!confirm("Restore this backup? Current local session will be replaced.")) return;
-        localStorage.setItem('universal_terminal_v90', JSON.stringify(data));
+
+        if (!confirm("Restore this backup? Current local session will be replaced."))
+            return;
+
+        const predictionBackup = data._predictionHistory;
+        delete data._predictionHistory;
+
+        localStorage.setItem(
+            "universal_terminal_v90",
+            JSON.stringify(data)
+        );
+
+        if (predictionBackup &&
+            predictionBackup.locked &&
+            typeof predictionBackup.locked === "object" &&
+            !Array.isArray(predictionBackup.locked)) {
+            localStorage.setItem(
+                WINGO_LOCKED_PREDICTIONS_KEY,
+                JSON.stringify(predictionBackup.locked)
+            );
+        }
+
+        if (predictionBackup &&
+            Array.isArray(predictionBackup.performance)) {
+            localStorage.setItem(
+                "wingo_performance_history_v1",
+                JSON.stringify(predictionBackup.performance.slice(-2000))
+            );
+        }
+
         location.reload();
     }).catch(err => alert("Restore failed: " + err.message));
 }

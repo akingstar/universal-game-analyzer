@@ -1021,6 +1021,22 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
         if (!actual) continue;
 
+        // Revalidate the selected source record immediately before settlement.
+        if (!/^\\d+$/.test(String(actual.period)) ||
+            !Number.isInteger(actual.number) ||
+            actual.number < 0 || actual.number > 9) {
+            console.warn("Invalid settlement source record:", item.period);
+            continue;
+        }
+
+        let actualPeriodKey;
+        try {
+            actualPeriodKey = BigInt(actual.period).toString();
+        } catch (_) {
+            continue;
+        }
+        if (actualPeriodKey !== BigInt(item.period).toString()) continue;
+
         // Validate source metadata before recording a settlement.
         const expectedSize = actual.number >= 5 ? "BIG" : "SMALL";
         const expectedColour = actual.number === 0 ? "RED/VIOLET" :

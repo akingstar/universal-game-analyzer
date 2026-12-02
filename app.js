@@ -3356,13 +3356,24 @@ function updateWingoTimers() {
     const label = tf === "1m" ? "1 MIN" : "30 SEC";
 
     if (wingoTimerSlot) {
+        const sigText = (document.getElementById("signalBox")?.textContent || "WAIT").replace(" · NEXT ROUND", "");
+        const numText = document.getElementById("numberSignal")?.textContent || "—";
+        const colText = document.getElementById("colorSignal")?.textContent || "—";
+        const stake = globalState?.baseBet ?? 10;
+        const strat = globalState?.strategy || "Flat";
+        const isLast5 = remaining <= 5;
+        const borderCol = isLast5 ? "#f59e0b" : "#0891b2";
+        const badge = isLast5
+            ? '<div style="font-size:11px;font-weight:800;color:#fbbf24">LAST ' + remaining + 's · FINAL CALL: ' + escapeHtml(sigText) + ' · #' + escapeHtml(numText) + ' (' + escapeHtml(colText) + ')</div>'
+            : '<div style="font-size:10px;color:#94a3b8">Active call: <b style="color:#e2e8f0">' + escapeHtml(sigText) + ' · #' + escapeHtml(numText) + '</b> · Stake: ₹' + escapeHtml(String(stake)) + ' (' + escapeHtml(String(strat)) + ')</div>';
+
         wingoTimerSlot.innerHTML =
-            '<div style="background:#0f172a;color:#e2e8f0;border:1px solid #0891b2;' +
+            '<div style="background:#0f172a;color:#e2e8f0;border:1px solid ' + borderCol + ';' +
             'border-radius:12px;padding:10px 14px;font-size:13px;line-height:1.8;' +
             'text-align:center;box-shadow:0 4px 16px #0005">' +
             '<div style="font-weight:800;color:#22d3ee">LIVE ' + label + ' TIMER</div>' +
-            '<div>Next live check: <b style="color:#34d399">' + remaining + 's</b></div>' +
-            '<div style="font-size:10px;color:#fbbf24">Actual bet amount: API data unavailable</div>' +
+            '<div>Next live check: <b style="color:' + (isLast5 ? '#fbbf24' : '#34d399') + '">' + remaining + 's</b></div>' +
+            badge +
             '</div>';
     }
 

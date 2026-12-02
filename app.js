@@ -918,8 +918,42 @@ async function syncWingoPredictionCloud(tf) {
             localLocked
         );
 
+        // Recover evaluated performance from the authoritative locked ledger.
+        // This repairs missing local performance entries without changing results.
+        const lockedPerformance = locked
+            .filter(item =>
+                item &&
+                (item.status === "MATCH" || item.status === "MISS") &&
+                Number.isInteger(item.number) &&
+                item.number >= 0 && item.number <= 9 &&
+                Number.isInteger(item.actualNumber) &&
+                item.actualNumber >= 0 && item.actualNumber <= 9
+            )
+            .map(item => ({
+                timeframe: tf,
+                period: String(item.period),
+                number: item.number,
+                actualNumber: item.actualNumber,
+                size: String(
+                    item.size || (item.number >= 5 ? "BIG" : "SMALL")
+                ).toUpperCase(),
+                model: String(item.model || "unknown")
+                    .replace("history-v7-", ""),
+                top3Numbers: Array.isArray(item.top3Numbers)
+                    ? item.top3Numbers.map(Number)
+                        .filter(n => Number.isInteger(n) && n >= 0 && n <= 9)
+                        .slice(0, 3)
+                    : []
+            }));
+
+        // Merge recovered locked evaluations first; existing cloud/local
+        // performance entries take precedence and retain richer metadata.
         const performance = mergeRows(
-            [...legacyPerformance, ...indexedPerformance],
+            [
+                ...lockedPerformance,
+                ...legacyPerformance,
+                ...indexedPerformance
+            ],
             localPerformance,
             true
         );
@@ -1392,7 +1426,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
     const host = document.getElementById("predictionHistory");
     if (!host) return;
 
-    const rows = (Array.isArray(history) ? history : []).slice(-30).reverse();
+    const rows = (Array.isArray(history) ? history : []).slice(0, 30);
     if (!rows.length) {
         host.innerHTML = '<p class="text-xs text-slate-400">Abhi koi locked prediction record nahi hai.</p>';
         return;

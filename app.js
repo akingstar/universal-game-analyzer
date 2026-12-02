@@ -2152,6 +2152,9 @@ let latestWingoRecordsByTimeframe = {
 let latestLiveWingoRecordsByTimeframe = {
     "30s": [], "1m": []
 };
+let wingoSourceMetaByTimeframe = {
+    "30s": null, "1m": null
+};
 let wingoHistoryLoaded = false;
 let wingoFetchInProgress = false;
 
@@ -2371,6 +2374,19 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             throw new Error("Worker HTTP " + response.status);
 
         const payload = await response.json();
+
+        const sourceMeta = payload && payload.meta &&
+            typeof payload.meta === "object" ? payload.meta : null;
+
+        wingoSourceMetaByTimeframe[tf] = sourceMeta ? {
+            returnedRecords: Number(sourceMeta.returnedRecords) || 0,
+            totalRecords: Number(sourceMeta.upstreamTotalCount) || 0,
+            currentPage: Number(sourceMeta.upstreamPage) || 0,
+            totalPages: Number(sourceMeta.upstreamTotalPages) || 0,
+            historyComplete: sourceMeta.historyComplete === true,
+            historyScope: String(sourceMeta.historyScope || "unknown")
+        } : null;
+
         const rows = extractWingoRows(payload);
         const liveRecords = rows
             .map(normalizeWingoRecord)
@@ -2419,6 +2435,21 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
 
         renderWingoPerformanceDashboard();
 
+        const sourceInfo = wingoSourceMetaByTimeframe[tf];
+        const sourceSummary = sourceInfo
+            ? " · Source " + sourceInfo.returnedRecords +
+                (sourceInfo.totalRecords > 0
+                    ? "/" + sourceInfo.totalRecords : "") +
+                (sourceInfo.currentPage > 0
+                    ? " · Page " + sourceInfo.currentPage +
+                        (sourceInfo.totalPages > 0
+                            ? "/" + sourceInfo.totalPages : "")
+                    : "") +
+                (sourceInfo.historyComplete
+                    ? " · Complete"
+                    : " · Latest page only")
+            : "";
+
         // Automatic PASS/FAIL uses only fresh live results and exact period matches.
 
         if (isActive()) {
@@ -2429,6 +2460,7 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
                 "apiStatus",
                 "LIVE " + tf + " · " + merged.length +
                     " saved · " + liveRecords.length + " latest" +
+                    sourceSummary +
                     (cloudSyncResult.ok
                         ? " · Cloud synced"
                         : " · CLOUD ERROR: " + String(cloudSyncResult.error || "Unknown error").slice(0, 180) + ""),
@@ -2453,6 +2485,7 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         // If Worker fails, cached history is display-only, not prediction data.
         if (["30s", "1m"].includes(tf)) {
             latestLiveWingoRecordsByTimeframe[tf] = [];
+            wingoSourceMetaByTimeframe[tf] = null;
         }
 
         // If Worker fails, try showing locally saved Firebase history.

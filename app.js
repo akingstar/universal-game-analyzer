@@ -608,16 +608,22 @@ function selectWingoPredictionModel(records) {
                     return top;
                 }
             }
-            h.slice(-30).forEach(n => scores[n]++);
+            h.slice(-12).forEach((n, i, arr) => {
+                scores[n] += Math.pow(0.8, arr.length - 1 - i);
+            });
         } else if (method === "transition") {
             const last = h[h.length - 1];
             for (let i = 0; i < h.length - 1; i++) {
-                if (h[i] === last) scores[h[i + 1]]++;
+                if (h[i] === last) scores[h[i + 1]] += 0.5 + (i / h.length);
             }
-            if (!scores.some(Boolean)) h.slice(-30).forEach(n => scores[n]++);
+            if (!scores.some(Boolean)) {
+                h.slice(-12).forEach((n, i, arr) => {
+                    scores[n] += Math.pow(0.8, arr.length - 1 - i);
+                });
+            }
         } else if (method === "recency") {
-            h.slice(-30).forEach((n, i, arr) => {
-                scores[n] += 1 / (1 + (arr.length - 1 - i) * 0.05);
+            h.slice(-15).forEach((n, i, arr) => {
+                scores[n] += Math.pow(0.75, arr.length - 1 - i);
             });
         } else {
             h.slice(-30).forEach(n => scores[n]++);

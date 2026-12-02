@@ -591,11 +591,21 @@ function selectWingoPredictionModel(records) {
 
                 const matches = counts.reduce((a, b) => a + b, 0);
                 if (matches >= 2) {
-                    return counts.map((score, digit) => ({ score, digit }))
+                    const top = counts.map((score, digit) => ({ score, digit }))
                         .filter(x => x.score > 0)
                         .sort((a, b) => b.score - a.score || a.digit - b.digit)
                         .slice(0, 3)
                         .map(x => x.digit);
+                    if (top.length < 3) {
+                        const fallbackScores = Array(10).fill(0);
+                        h.slice(-30).forEach(n => fallbackScores[n]++);
+                        const extras = fallbackScores.map((score, digit) => ({ score, digit }))
+                            .filter(x => !top.includes(x.digit))
+                            .sort((a, b) => b.score - a.score || a.digit - b.digit)
+                            .map(x => x.digit);
+                        return [...top, ...extras].slice(0, 3);
+                    }
+                    return top;
                 }
             }
             h.slice(-30).forEach(n => scores[n]++);
@@ -2050,7 +2060,7 @@ function renderStrategyHistory(records, baseBet) {
         ["N-Gram Pattern", a => ngram(a)],
         ["Momentum", a => momentum(a)],
         ["Mean Reversion", a => opposite(majority(a.slice(-10)))],
-        ["Bayesian Estimate", a => bayesian(a.slice(-20))],
+        ["Bayesian Estimate", a => bayesian(a.slice(-15), a)],
         ["Alternating Pattern", a => alternating(a)]
     ];
 
@@ -2120,14 +2130,21 @@ function renderStrategyHistory(records, baseBet) {
         return r >= p ? majority(recent) : majority(previous);
     }
 
-    function bayesian(a) {
+    function bayesian(a, priorSeq) {
         if (!a.length) return null;
-        const counts = {};
-        a.forEach(x => counts[x] = (counts[x] || 0) + 1);
-        const categories = [...new Set(a)];
-        categories.sort((x, y) =>
-            ((counts[y] || 0) + 1) - ((counts[x] || 0) + 1)
-        );
+        const priorCounts = {};
+        const full = Array.isArray(priorSeq) && priorSeq.length ? priorSeq : a;
+        full.forEach(x => priorCounts[x] = (priorCounts[x] || 0) + 1);
+        const recentCounts = {};
+        a.forEach(x => recentCounts[x] = (recentCounts[x] || 0) + 1);
+        const categories = [...new Set([...full, ...a])];
+        const scores = {};
+        categories.forEach(c => {
+            const priorRate = ((priorCounts[c] || 0) + 1) / (full.length + categories.length);
+            const recentRate = ((recentCounts[c] || 0) + 1) / (a.length + categories.length);
+            scores[c] = priorRate * 0.4 + recentRate * 0.6;
+        });
+        categories.sort((x, y) => scores[y] - scores[x] || String(x).localeCompare(String(y)));
         return categories[0] || null;
     }
 

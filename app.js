@@ -1752,7 +1752,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
                 auditId: tf + ":" + nextPeriod + ":" + Date.now(),
                 targetPeriod: nextPeriod,
                 sourceType: "LIVE_WORKER_HISTORY",
-                sourceSnapshot: sample.slice(-20).map(record => ({
+                sourceSnapshot: sample.slice(0, 20).map(record => ({
                     period: String(record.period),
                     number: Number(record.number)
                 })),
@@ -2581,8 +2581,8 @@ function renderDashboard() {
             : (upcomingPrediction ? String(upcomingPrediction.number) : "");
 
         pattern.textContent = !upcomingPrediction
-            ? "Upcoming prediction ke liye 50 valid timeframe-specific actual results aur live period chahiye. Abhi " +
-              validLive.length + " latest live results available hain."
+            ? "Upcoming prediction ke liye 250 valid historical results aur live period chahiye. Latest live feed mein " +
+              validLive.length + " valid results available hain."
             : upcomingPrediction.signalAllowed !== true
                 ? "Upcoming period: " + upcomingPrediction.period +
                   " · WAIT: " + (upcomingPrediction.signalFilterReason ||

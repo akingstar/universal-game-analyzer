@@ -1,0 +1,167 @@
+const ALLOWED = "https://akingstar.github.io";
+
+const FIREBASE =
+  "https://fuck-u-1fd9c-default-rtdb.firebaseio.com";
+
+const ENDPOINTS = {
+  "30s": "https://draw.ar-lottery01.com/WinGo/WinGo_30S/GetHistoryIssuePage.json",
+  "1m": "https://draw.ar-lottery01.com/WinGo/WinGo_1M/GetHistoryIssuePage.json"
+};
+
+function responseHeaders() {
+  return {
+    "Access-Control-Allow-Origin": ALLOWED,
+    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Headers": "Content-Type",
+    "Cache-Control": "no-store"
+  };
+}
+
+function extractRows(data) {
+  return data?.data?.list ||
+    data?.data?.records ||
+    data?.list ||
+    data?.records ||
+    [];
+}
+
+function normalize(row) {
+  if (!row || typeof row !== "object") return null;
+
+  const period = String(
+    row.issueNumber ?? row.issue ?? row.period ??
+    row.issue_no ?? row.periodNumber ?? ""
+  );
+
+  const raw = row.number ?? row.openNumber ??
+    row.result ?? row.lotteryNumber ?? row.open_num;
+
+  const number = parseInt(String(raw).split(",")[0], 10);
+
+  if (!/^\d+$/.test(period) ||
+      !Number.isInteger(number) ||
+      number < 0 || number > 9) return null;
+
+  return {
+    issueNumber: period,
+    number: String(number)
+  };
+}
+
+async function collectGame(game) {
+  const upstream = await fetch(ENDPOINTS[game], {
+    headers: {
+      "Accept": "application/json",
+      "User-Agent": "Mozilla/5.0"
+    },
+    cf: { cacheTtl: 0, cacheEverything: false }
+  });
+
+  if (!upstream.ok)
+    throw new Error(game + " upstream HTTP " + upstream.status);
+
+  const data = await upstream.json();
+  const rows = extractRows(data);
+
+  const payload = {};
+  for (const row of rows) {
+    const record = normalize(row);
+    if (record) payload[record.issueNumber] = record;
+  }
+
+  const count = Object.keys(payload).length;
+  if (!count)
+    throw new Error(game + " returned no valid results");
+
+  const save = await fetch(
+    FIREBASE + "/universal-game-analyzer/history/wingo_" +
+      game + ".json",
+    {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload)
+    }
+  );
+
+  if (!save.ok)
+    throw new Error(game + " Firebase HTTP " + save.status);
+
+  return { game, saved: count };
+}
+
+async function collectBoth() {
+  const results = await Promise.allSettled([
+    collectGame("30s"),
+    collectGame("1m")
+  ]);
+
+  for (const result of results) {
+    if (result.status === "fulfilled") {
+      console.log("Wingo auto collection:", result.value);
+    } else {
+      console.error("Wingo collection failed:", result.reason);
+    }
+  }
+
+  return results;
+}
+
+export default {
+  async fetch(request) {
+    const headers = responseHeaders();
+
+    if (request.method === "OPTIONS")
+      return new Response(null, { headers });
+
+    if (request.method !== "GET")
+      return Response.json(
+        { error: "Method not allowed" },
+        { status: 405, headers }
+      );
+
+    const game = new URL(request.url).searchParams.get("game") || "1m";
+
+    if (!ENDPOINTS[game])
+      return Response.json(
+        { error: "Unsupported game" },
+        { status: 400, headers }
+      );
+
+    try {
+      const upstream = await fetch(ENDPOINTS[game], {
+        headers: {
+          "Accept": "application/json",
+          "User-Agent": "Mozilla/5.0"
+        },
+        cf: { cacheTtl: 0, cacheEverything: false }
+      });
+
+      if (!upstream.ok)
+        throw new Error("Upstream HTTP " + upstream.status);
+
+      const data = await upstream.json();
+      const rows = extractRows(data);
+
+      return Response.json({
+        ...data,
+        meta: {
+          game,
+          returnedRecords: rows.length,
+          serverCollection: "enabled",
+          note: "Scheduled collection stores results in Firebase."
+        }
+      }, { headers });
+
+    } catch (error) {
+      return Response.json({
+        error: "Upstream history unavailable",
+        game,
+        detail: String(error.message || error)
+      }, { status: 502, headers });
+    }
+  },
+
+  async scheduled(controller, env, ctx) {
+    ctx.waitUntil(collectBoth());
+  }
+};

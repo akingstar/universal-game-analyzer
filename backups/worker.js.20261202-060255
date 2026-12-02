@@ -1,0 +1,108 @@
+const API_URL = "https://draw.ar-lottery01.com/WinGo/WinGo_1M/GetHistoryIssuePage.json";
+const ALLOWED = "https://akingstar.github.io";
+const PAGE_SIZE = 10;
+const MAX_PAGES = 50;
+
+export default {
+  async fetch(request) {
+    const origin = request.headers.get("Origin") || "";
+    const headers = {
+      "Access-Control-Allow-Origin": ALLOWED,
+      "Access-Control-Allow-Methods": "GET, OPTIONS",
+      "Access-Control-Allow-Headers": "Content-Type",
+      "Cache-Control": "no-store",
+      "Content-Type": "application/json"
+    };
+
+    if (origin && origin !== ALLOWED)
+      return new Response('{"error":"Origin not allowed"}', {status:403,headers});
+
+    if (request.method === "OPTIONS")
+      return new Response(null,{status:204,headers});
+
+    if (request.method !== "GET")
+      return new Response('{"error":"GET only"}',{status:405,headers});
+
+    async function fetchPage(page) {
+      const url = new URL(API_URL);
+      url.searchParams.set("pageNo", String(page));
+      url.searchParams.set("pageSize", String(PAGE_SIZE));
+
+      const response = await fetch(url.toString(), {
+        headers: {"Accept":"application/json","User-Agent":"Mozilla/5.0"},
+        signal: AbortSignal.timeout(12000)
+      });
+
+      if (!response.ok) throw new Error("Upstream HTTP " + response.status);
+
+      const json = await response.json();
+      if (!Array.isArray(json?.data?.list))
+        throw new Error("Invalid page " + page);
+
+      return json;
+    }
+
+    try {
+      const first = await fetchPage(1);
+      const totalPages = Math.max(1, Number(first.data.totalPage) || 1);
+      const pageLimit = Math.min(totalPages, MAX_PAGES);
+      const pages = [first];
+      const failedPages = [];
+
+      // Batch requests to avoid overwhelming the upstream API.
+      for (let start = 2; start <= pageLimit; start += 10) {
+        const batch = [];
+        for (let page = start; page <= Math.min(start + 9, pageLimit); page++)
+          batch.push({page, promise: fetchPage(page)});
+
+        const results = await Promise.allSettled(batch.map(x => x.promise));
+
+        results.forEach((result, index) => {
+          if (result.status === "fulfilled") pages.push(result.value);
+          else failedPages.push(batch[index].page);
+        });
+      }
+
+      const seen = new Set();
+      const records = [];
+
+      for (const page of pages) {
+        for (const row of page.data.list) {
+          const issue = String(row.issueNumber ?? row.issue ?? "");
+          if (!issue || seen.has(issue)) continue;
+          seen.add(issue);
+          records.push(row);
+        }
+      }
+
+      records.sort((a, b) =>
+        String(b.issueNumber ?? b.issue ?? "")
+          .localeCompare(String(a.issueNumber ?? a.issue ?? ""), undefined, {numeric:true})
+      );
+
+      const result = {
+        ...first,
+        data: {
+          ...first.data,
+          list: records,
+          pageNo: 1,
+          totalPage: totalPages,
+          totalCount: Number(first.data.totalCount) || records.length
+        },
+        meta: {
+          fetchedPages: pages.length,
+          totalPages,
+          failedPages,
+          complete: failedPages.length === 0 && totalPages <= MAX_PAGES
+        }
+      };
+
+      return new Response(JSON.stringify(result), {status:200,headers});
+    } catch (error) {
+      return new Response(JSON.stringify({
+        error:"History fetch failed",
+        detail:String(error.message || error)
+      }), {status:502,headers});
+    }
+  }
+};

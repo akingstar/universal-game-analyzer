@@ -686,6 +686,7 @@ function renderWingoPerformanceDashboard() {
 // WINGO_PREDICTION_FIREBASE_SYNC_V1
 // Preserve local prediction history and merge it with Firebase per timeframe.
 async function syncWingoPredictionCloud(tf) {
+    if (!CLOUD_WRITES_ENABLED) return { ok: true, local: true, timeframe: tf };
     if (!["30s", "1m"].includes(tf)) {
         return { ok: false, error: "Invalid timeframe" };
     }
@@ -2254,6 +2255,7 @@ const WINGO_HISTORY_URL =
 const FIREBASE_DATABASE_URL =
     "https://fuck-u-1fd9c-default-rtdb.firebaseio.com";
 
+const CLOUD_WRITES_ENABLED = false;
 const FIREBASE_STATE_URL =
     FIREBASE_DATABASE_URL + "/universal-game-analyzer/state.json";
 
@@ -2341,6 +2343,7 @@ async function loadSavedWingoHistory(tf) {
 }
 
 async function saveWingoHistory(tf, records) {
+    if (!CLOUD_WRITES_ENABLED) return;
     if (!["30s", "1m"].includes(tf))
         throw new Error("Invalid Wingo history timeframe");
 
@@ -2414,6 +2417,7 @@ function queueFirebaseSync() {
 }
 
 async function syncFirebaseState() {
+    if (!CLOUD_WRITES_ENABLED) return;
     try {
         const response = await fetch(FIREBASE_STATE_URL, {
             method: "PUT",
@@ -2429,6 +2433,7 @@ async function syncFirebaseState() {
 }
 
 async function loadFirebaseState() {
+    if (!CLOUD_WRITES_ENABLED) { setIntegrationStatus("firebaseStatus", "Local mode", true); return; }
     try {
         const response = await fetch(FIREBASE_STATE_URL, {
             cache: "no-store"
@@ -2651,7 +2656,7 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
                     " saved · " + liveRecords.length + " latest" +
                     sourceSummary +
                     (cloudSyncResult.ok
-                        ? " · Cloud synced"
+                        ? (cloudSyncResult.local ? " · Local only" : " · Cloud synced")
                         : " · CLOUD ERROR: " + String(cloudSyncResult.error || "Unknown error").slice(0, 180) + ""),
                 cloudSyncResult.ok
             );

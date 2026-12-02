@@ -957,18 +957,19 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         }
 
         if (!actualCandidates.has(key)) {
-            actualCandidates.set(key, new Set());
+            actualCandidates.set(key, new Map());
         }
-        actualCandidates.get(key).add(record.number);
+        actualCandidates.get(key).set(record.number, record);
     });
 
     const actualByPeriod = new Map();
-    actualCandidates.forEach((numbers, period) => {
-        if (numbers.size === 1) {
-            actualByPeriod.set(period, {
+    actualCandidates.forEach((recordsByNumber, period) => {
+        if (recordsByNumber.size === 1) {
+            // Preserve the complete source record, including size and color.
+            actualByPeriod.set(
                 period,
-                number: [...numbers][0]
-            });
+                recordsByNumber.values().next().value
+            );
         } else {
             console.warn(
                 "Conflicting live results; prediction settlement skipped:",

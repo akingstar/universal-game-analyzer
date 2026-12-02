@@ -1016,7 +1016,8 @@ function renderWingoPerformanceDashboard() {
                 ", locked=" + String(cloud.locked ?? "—") +
                 ", performance=" + String(cloud.performance ?? "—") +
                 ", lockedWritten=" + String(cloud.lockedWritten ?? "—") +
-                ", performanceWritten=" + String(cloud.performanceWritten ?? "—");
+                ", performanceWritten=" + String(cloud.performanceWritten ?? "—") +
+                (!cloud.ok && cloud.error ? ", error=" + String(cloud.error) : "");
         }
 
         lines.push(
@@ -1135,11 +1136,13 @@ async function syncWingoPredictionCloud(tf) {
                 map.set(key, { ...old, ...item });
         }
 
-        const sorted = [...map.values()].sort((a, b) => {
-            const x = BigInt(a.period);
-            const y = BigInt(b.period);
-            return x < y ? -1 : x > y ? 1 : 0;
-        });
+        const sorted = [...map.values()]
+            .filter(item => item && /^\d+$/.test(String(item.period ?? "")))
+            .sort((a, b) => {
+                const x = BigInt(a.period);
+                const y = BigInt(b.period);
+                return x < y ? -1 : x > y ? 1 : 0;
+            });
 
         if (performance) return sorted.slice(-2000);
 

@@ -1,1 +1,7 @@
 old-aviator.html
+new.js
+main
+*.bak
+cloudflare/
+.dev.vars
+node_modules/

@@ -1191,7 +1191,13 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
             item && item.status === "PENDING"
         );
         const evaluatedRecords = list
-            .filter(item => item && item.status !== "PENDING")
+            .filter(item =>
+                item &&
+                ["MATCH", "MISS", "EXPIRED"].includes(item.status) &&
+                (item.status === "EXPIRED" ||
+                    (Number.isFinite(Date.parse(item.evaluatedAt || "")) &&
+                     Date.parse(item.evaluatedAt) <= Date.now()))
+            )
             .slice(-500);
 
         const retained = new Set([

@@ -908,12 +908,27 @@ async function syncWingoPredictionCloud(tf) {
 
 function getLockedWingoPrediction(tf, records, liveRecords) {
     let store = {};
+    let storageReadFailed = false;
     try {
-        store = JSON.parse(
-            localStorage.getItem(WINGO_LOCKED_PREDICTIONS_KEY) || "{}"
-        ) || {};
+        const storedRaw = localStorage.getItem(
+            WINGO_LOCKED_PREDICTIONS_KEY
+        );
+        store = storedRaw ? JSON.parse(storedRaw) : {};
+        if (!store || typeof store !== "object" || Array.isArray(store)) {
+            storageReadFailed = true;
+            store = {};
+        }
     } catch (error) {
-        console.warn("Prediction storage read:", error);
+        storageReadFailed = true;
+        console.warn("Prediction storage read; original data preserved:", error);
+    }
+
+    if (storageReadFailed) {
+        return {
+            prediction: null,
+            lastEvaluated: null,
+            history: []
+        };
     }
 
     // Recover safely from an invalid prediction storage root.

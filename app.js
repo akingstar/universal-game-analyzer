@@ -2107,7 +2107,9 @@ function renderStrategyHistory(records, baseBet) {
         ["Volatility Switch", a => volatilitySwitch(a)],
         ["Streak 4+ Reversal", a => streakStrict(a, 4)],
         ["Unanimous 5-Vote", a => unanimousVote(a)],
-        ["8/10 Extreme Filter", a => extremeFilter(a, 8)]
+        ["Trend 7/10 Filter", a => extremeFilter(a, 7)],
+        ["Trend 8/10 Filter", a => extremeFilter(a, 8)],
+        ["Trend 9/10 Filter", a => extremeFilter(a, 9)]
     ];
 
     function streakStrict(a, minStreak) {

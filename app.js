@@ -306,7 +306,154 @@ async function loadArchivedComparisonTimeframes() {
 
 
 
+
+function selectWingoPredictionModel(records) {
+    const methods = ["transition", "recency", "frequency"];
+
+    function scoresFor(history, method) {
+        const scores = Array(10).fill(0);
+        const latest = history[0].number;
+
+        if (method === "transition") {
+            for (let i = 1; i < history.length; i++) {
+                if (history[i].number === latest) {
+                    scores[history[i - 1].number]++;
+                }
+            }
+        }
+
+        if (method === "frequency" || scores.every(v => v === 0)) {
+            for (const item of history) scores[item.number]++;
+        }
+
+        if (method === "recency") {
+            scores.fill(0);
+            history.forEach((item, i) => {
+                scores[item.number] += 1 / (1 + i * 0.05);
+            });
+        }
+
+        const max = Math.max(...scores);
+        return scores.findIndex(value => value === max);
+    }
+
+    const results = methods.map(method => ({
+        method, tested: 0, sizeHits: 0, numberHits: 0
+    }));
+
+    // Walk forward chronologically: each target uses only earlier results.
+    for (let i = records.length - 1; i >= 0; i--) {
+        const history = records.slice(i + 1, i + 101);
+        if (history.length < 20) continue;
+
+        const target = records[i];
+        for (const result of results) {
+            const predicted = scoresFor(history, result.method);
+            result.tested++;
+            if ((predicted >= 5) === (target.number >= 5)) result.sizeHits++;
+            if (predicted === target.number) result.numberHits++;
+        }
+    }
+
+    results.sort((a, b) =>
+        (b.sizeHits / Math.max(1, b.tested)) -
+        (a.sizeHits / Math.max(1, a.tested)) ||
+        (b.numberHits / Math.max(1, b.tested)) -
+        (a.numberHits / Math.max(1, a.tested))
+    );
+
+    const best = results[0];
+    const number = scoresFor(records, best.method);
+    const sizeAccuracy = best.tested
+        ? best.sizeHits / best.tested * 100 : 0;
+    const numberAccuracy = best.tested
+        ? best.numberHits / best.tested * 100 : 0;
+
+    return {
+        number,
+        method: best.method,
+        tested: best.tested,
+        sizeAccuracy: Number(sizeAccuracy.toFixed(1)),
+        numberAccuracy: Number(numberAccuracy.toFixed(1)),
+        confidence: sizeAccuracy >= 60 ? "HIGH" :
+            sizeAccuracy >= 55 ? "MEDIUM" : "LOW"
+    };
+}
+
 const WINGO_LOCKED_PREDICTIONS_KEY = "wingo_locked_predictions_v1";
+
+function selectWingoPredictionModel(records) {
+    const methods = ["transition", "recency", "frequency"];
+
+    function predict(history, method) {
+        const scores = Array(10).fill(0);
+        const latest = history[0].number;
+
+        if (method === "transition") {
+            for (let i = 1; i < history.length; i++) {
+                if (history[i].number === latest) {
+                    scores[history[i - 1].number]++;
+                }
+            }
+        } else if (method === "recency") {
+            history.forEach((item, i) => {
+                scores[item.number] += 1 / (1 + i * 0.05);
+            });
+        } else {
+            history.forEach(item => scores[item.number]++);
+        }
+
+        if (scores.every(value => value === 0)) {
+            history.forEach(item => scores[item.number]++);
+        }
+
+        const highest = Math.max(...scores);
+        return scores.findIndex(value => value === highest);
+    }
+
+    const results = methods.map(method => ({
+        method, tested: 0, sizeHits: 0, numberHits: 0
+    }));
+
+    // Descending period order: only older records are used for each test.
+    for (let i = records.length - 1; i >= 0; i--) {
+        const history = records.slice(i + 1, i + 101);
+        if (history.length < 20) continue;
+
+        const actual = records[i];
+
+        for (const result of results) {
+            const predicted = predict(history, result.method);
+            result.tested++;
+            if ((predicted >= 5) === (actual.number >= 5)) result.sizeHits++;
+            if (predicted === actual.number) result.numberHits++;
+        }
+    }
+
+    results.sort((a, b) =>
+        (b.sizeHits / Math.max(1, b.tested)) -
+        (a.sizeHits / Math.max(1, a.tested)) ||
+        (b.numberHits / Math.max(1, b.tested)) -
+        (a.numberHits / Math.max(1, a.tested))
+    );
+
+    const best = results[0];
+    const number = predict(records, best.method);
+    const accuracy = best.tested
+        ? best.sizeHits / best.tested * 100 : 0;
+
+    return {
+        number,
+        method: best.method,
+        tested: best.tested,
+        sizeAccuracy: Number(accuracy.toFixed(1)),
+        numberAccuracy: Number(
+            (best.tested ? best.numberHits / best.tested * 100 : 0).toFixed(1)
+        ),
+        confidence: accuracy >= 60 ? "HIGH" :
+            accuracy >= 55 ? "MEDIUM" : "LOW"
+    };
+}
 
 function getLockedWingoPrediction(tf, records, liveRecords) {
     let store = {};
@@ -325,7 +472,6 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
     );
     let changed = false;
 
-    // Evaluate a locked prediction only when its exact period has a live result.
     for (const item of list) {
         if (item.status !== "PENDING") continue;
         const actual = actualByPeriod.get(String(item.period));
@@ -339,28 +485,30 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         changed = true;
     }
 
-    const valid = records.filter(record =>
-        record && /^\d+$/.test(String(record.period)) &&
-        Number.isInteger(record.number) &&
-        record.number >= 0 && record.number <= 9
-    ).sort((a, b) => {
-        const x = BigInt(a.period), y = BigInt(b.period);
-        return x > y ? -1 : x < y ? 1 : 0;
-    });
+    const valid = (Array.isArray(records) ? records : [])
+        .filter(record =>
+            record && /^\d+$/.test(String(record.period)) &&
+            Number.isInteger(record.number) &&
+            record.number >= 0 && record.number <= 9
+        )
+        .sort((a, b) => {
+            const x = BigInt(a.period), y = BigInt(b.period);
+            return x > y ? -1 : x < y ? 1 : 0;
+        });
 
-    const freshValid = freshLive.filter(record =>
-        record && /^\d+$/.test(String(record.period)) &&
-        Number.isInteger(record.number) &&
-        record.number >= 0 && record.number <= 9
-    ).sort((a, b) => {
-        const x = BigInt(a.period), y = BigInt(b.period);
-        return x > y ? -1 : x < y ? 1 : 0;
-    });
+    const freshValid = freshLive
+        .filter(record =>
+            record && /^\d+$/.test(String(record.period)) &&
+            Number.isInteger(record.number) &&
+            record.number >= 0 && record.number <= 9
+        )
+        .sort((a, b) => {
+            const x = BigInt(a.period), y = BigInt(b.period);
+            return x > y ? -1 : x < y ? 1 : 0;
+        });
 
     let prediction = null;
 
-    // Use merged actual history for the 50-result sample,
-    // but require fresh live data to establish the next target period.
     if (freshValid.length > 0 && valid.length >= 50) {
         const latestPeriod = String(freshValid[0].period);
         const nextPeriod = (BigInt(latestPeriod) + 1n)
@@ -370,46 +518,18 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
             String(item.period) === nextPeriod
         ) || null;
 
-        // Replace only an outdated pending prediction for this upcoming period.
-        // Evaluated MATCH/MISS records are never modified.
         if (prediction &&
             prediction.status === "PENDING" &&
-            (prediction.sampleSize !== Math.min(100, valid.length) ||
-             prediction.model !== "history-v2")) {
+            !String(prediction.model || "").startsWith("history-v3-")) {
             list.splice(list.indexOf(prediction), 1);
             prediction = null;
             changed = true;
         }
 
-        // Lock once per upcoming period using the latest 50 live results.
         if (!prediction) {
             const sample = valid.slice(0, Math.min(100, valid.length));
-
-            // Estimate the next number from observed transitions:
-            // when the latest number appeared previously, inspect
-            // the number that followed it in chronological order.
-            const latestNumber = sample[0].number;
-            const transitionCounts = Array(10).fill(0);
-
-            for (let i = 1; i < sample.length; i++) {
-                if (sample[i].number === latestNumber) {
-                    transitionCounts[sample[i - 1].number]++;
-                }
-            }
-
-            // If there is no matching transition, use overall frequency
-            // excluding the newest result, so it is not copied as a default.
-            let scores = transitionCounts;
-
-            if (scores.every(count => count === 0)) {
-                scores = Array(10).fill(0);
-                for (const record of sample.slice(1)) {
-                    scores[record.number]++;
-                }
-            }
-
-            const highest = Math.max(...scores);
-            const number = scores.findIndex(count => count === highest);
+            const modelResult = selectWingoPredictionModel(sample);
+            const number = modelResult.number;
 
             const colour = number === 0 ? "RED/VIOLET" :
                 number === 5 ? "GREEN/VIOLET" :
@@ -422,7 +542,11 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
                 colour,
                 status: "PENDING",
                 sampleSize: sample.length,
-                model: "history-v2",
+                model: "history-v3-" + modelResult.method,
+                historicalSizeAccuracy: modelResult.sizeAccuracy,
+                historicalNumberAccuracy: modelResult.numberAccuracy,
+                backtestCount: modelResult.tested,
+                confidence: modelResult.confidence,
                 createdAt: new Date().toISOString()
             };
 

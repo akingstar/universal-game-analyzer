@@ -496,6 +496,8 @@ function selectWingoPredictionModel(records) {
     // Reject incomplete or invalid historical validation evidence.
     const hasValidEvidence =
         Number.isFinite(validation.tested) &&
+        Number.isInteger(validation.tested) &&
+        validation.tested >= 0 &&
         Number.isFinite(validationScore) &&
         Number.isFinite(validation.sizeAccuracy) &&
         Number.isFinite(validation.top3Accuracy) &&

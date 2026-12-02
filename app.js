@@ -2315,7 +2315,11 @@ function renderStrategyHistory(records, baseBet) {
     const cards = [
         ...makeCards("BIG / SMALL", sizeSequence),
         ...makeCards("COLOUR", colourSequence)
-    ];
+    ].sort((a, b) =>
+        (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0) ||
+        (b.recentWins || 0) - (a.recentWins || 0) ||
+        (b.wins || 0) - (a.wins || 0)
+    );
 
     if (!cards.length) {
         host.innerHTML =
@@ -2475,8 +2479,8 @@ function renderStrategyHistory(records, baseBet) {
         return `
             <div class="rounded-lg border border-slate-700 bg-slate-900 p-3">
                 <div class="flex justify-between gap-2">
-                    <strong class="text-xs text-slate-200">${index + 1}. ${c.name || "Unnamed strategy"}</strong>
-                    <span class="text-[9px] text-slate-400">${c.label || "Historical analysis"}</span>
+                    <strong class="text-xs text-slate-200">#${index + 1} · ${c.name || "Unnamed strategy"}</strong>
+                    <span class="text-[10px] font-bold text-emerald-300">${(parseFloat(c.rate) || 0).toFixed(1)}% · ${c.label || "Analysis"}</span>
                 </div>
                 <p class="text-[10px] text-slate-500 mt-1">NEXT · ${period}</p>
                 <p class="font-black text-lg ${signalClass} mt-1">${c.next || "WAIT"}</p>

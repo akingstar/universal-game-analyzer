@@ -422,6 +422,7 @@ function selectWingoPredictionModel(records) {
         sizeAccuracy: result.sizeAccuracy,
         numberAccuracy: result.top1Accuracy,
         top3Accuracy: result.top3Accuracy,
+        modelStats: stats,
         confidence: result.sizeAccuracy >= 60 ? "HIGH" :
                     result.sizeAccuracy >= 55 ? "MEDIUM" : "LOW"
     };
@@ -492,7 +493,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
         if (prediction &&
             prediction.status === "PENDING" &&
-            !String(prediction.model || "").startsWith("history-v5-")) {
+            !String(prediction.model || "").startsWith("history-v6-")) {
             list.splice(list.indexOf(prediction), 1);
             prediction = null;
             changed = true;
@@ -516,11 +517,12 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
                 colour,
                 status: "PENDING",
                 sampleSize: sample.length,
-                model: "history-v5-" + modelResult.method,
+                model: "history-v6-" + modelResult.method,
                 historicalSizeAccuracy: modelResult.sizeAccuracy,
                 historicalNumberAccuracy: modelResult.numberAccuracy,
                 historicalTop3Accuracy: modelResult.top3Accuracy,
                 backtestCount: modelResult.tested,
+                modelStats: modelResult.modelStats,
                 confidence: modelResult.confidence,
                 createdAt: new Date().toISOString()
             };
@@ -891,6 +893,15 @@ function renderDashboard() {
               " · Top-3 score: " +
               Number(upcomingPrediction.historicalTop3Accuracy || 0).toFixed(1) + "%" +
               " · Historical score: " + (upcomingPrediction.confidence || "LOW") +
+              " · Model comparison: " +
+              Object.entries(upcomingPrediction.modelStats || {})
+                .map(([name, score]) =>
+                    name.toUpperCase() +
+                    " S" + Number(score.sizeAccuracy || 0).toFixed(0) + "%" +
+                    " T1 " + Number(score.top1Accuracy || 0).toFixed(0) + "%" +
+                    " T3 " + Number(score.top3Accuracy || 0).toFixed(0) + "%" +
+                    " (" + (score.tested || 0) + ")"
+                ).join(" | ") +
               " · " + upcomingPrediction.sampleSize +
               " actual results used. " +
               (evaluated

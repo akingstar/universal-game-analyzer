@@ -1748,7 +1748,7 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
                     " saved · " + liveRecords.length + " latest" +
                     (cloudSyncResult.ok
                         ? " · Cloud synced"
-                        : " · Cloud sync failed"),
+                        : " · CLOUD ERROR: " + String(cloudSyncResult.error || "Unknown error").slice(0, 180) + ""),
                 cloudSyncResult.ok
             );
             renderDashboard();

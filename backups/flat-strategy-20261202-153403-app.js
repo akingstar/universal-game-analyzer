@@ -1,0 +1,3123 @@
+let firebaseSyncTimer = null;
+
+const WINGO_LOCKED_PREDICTIONS_KEY = "wingo_locked_predictions_v1";
+
+function readInitialGlobalState() {
+    const storageKey = "universal_terminal_v90";
+    const backupKey = "universal_terminal_v90_recovery_backup";
+    let raw;
+
+    try {
+        raw = localStorage.getItem(storageKey);
+    } catch (error) {
+        console.warn("Saved state could not be read:", error);
+        return null;
+    }
+
+    if (!raw) return null;
+
+    try {
+        const parsed = JSON.parse(raw);
+
+        if (parsed && typeof parsed === "object" &&
+            !Array.isArray(parsed) &&
+            parsed.timeframes &&
+            typeof parsed.timeframes === "object" &&
+            !Array.isArray(parsed.timeframes)) {
+            return parsed;
+        }
+
+        throw new Error("Saved state has an invalid structure");
+    } catch (error) {
+        // Preserve the original corrupt value before using defaults.
+        try {
+            if (localStorage.getItem(backupKey) === null) {
+                localStorage.setItem(backupKey, raw);
+            }
+        } catch (backupError) {
+            console.warn("Saved state recovery backup failed:", backupError);
+        }
+
+        console.warn("Invalid saved state; starting with defaults:", error);
+        return null;
+    }
+}
+
+let globalState = readInitialGlobalState() || {
+    activeTimeframe: '30s',
+    baseBet: 10,
+    strategy: 'flat',
+    reverseMode: false,
+    timeframes: {
+        '30s': { total: 0, wins: 0, losses: 0, profit: 0, history: [], recoveryLevel: 0, aiWeights: { bigWeight: 50, smallWeight: 50 } },
+        '1m':  { total: 0, wins: 0, losses: 0, profit: 0, history: [], recoveryLevel: 0, aiWeights: { bigWeight: 50, smallWeight: 50 } },
+        '3m':  { total: 0, wins: 0, losses: 0, profit: 0, history: [], recoveryLevel: 0, aiWeights: { bigWeight: 50, smallWeight: 50 } },
+        '5m':  { total: 0, wins: 0, losses: 0, profit: 0, history: [], recoveryLevel: 0, aiWeights: { bigWeight: 50, smallWeight: 50 } }
+    }
+};
+
+
+// Risk policy: no Martingale or loss-recovery progression.
+globalState.strategy = 'flat';
+
+function switchTimeframe(tf) {
+    globalState.activeTimeframe = tf;
+    ['30s', '1m', '3m', '5m'].forEach(m => {
+        const btn = document.getElementById("tab" + m);
+        if (!btn) return;
+        if (m === tf) {
+            btn.className = "py-2 rounded-lg bg-emerald-500 text-slate-950 transition-all cursor-pointer font-bold shadow-md";
+        } else {
+            btn.className = "py-2 rounded-lg bg-slate-800 text-slate-400 hover:text-slate-200 transition-all cursor-pointer font-bold";
+        }
+    });
+    if (window.__wingoHistoryReady &&
+        latestWingoRecordsByTimeframe &&
+        latestWingoRecordsByTimeframe[tf]) {
+        latestWingoRecords = latestWingoRecordsByTimeframe[tf];
+        if (typeof renderWingoHistory === "function")
+            renderWingoHistory(latestWingoRecords);
+    }
+    saveState();
+    renderDashboard();
+    if (window.__wingoHistoryReady && ["30s", "1m"].includes(tf))
+        fetchWingoHistory(tf);
+}
+
+
+function saveState() {
+    try {
+        const serialized = JSON.stringify(globalState);
+        localStorage.setItem('universal_terminal_v90', serialized);
+    } catch (error) {
+        console.error(
+            "Local save failed; existing saved data was preserved.",
+            error
+        );
+        return false;
+    }
+
+    if (typeof queueFirebaseSync === "function") {
+        try {
+            queueFirebaseSync();
+        } catch (error) {
+            console.warn("Cloud sync queue failed; local save is safe.", error);
+        }
+    }
+
+    return true;
+}
+
+function resetSession() {
+    if (!confirm("Reset locally saved result history, predictions and statistics?"))
+        return;
+
+    const keys = [
+        "universal_terminal_v90",
+        WINGO_LOCKED_PREDICTIONS_KEY,
+        "wingo_performance_history_v1"
+    ];
+
+    const previous = {};
+
+    try {
+        for (const key of keys) {
+            previous[key] = localStorage.getItem(key);
+        }
+
+        for (const key of keys) {
+            localStorage.removeItem(key);
+        }
+    } catch (error) {
+        for (const key of keys) {
+            try {
+                if (previous[key] === null || previous[key] === undefined) {
+                    localStorage.removeItem(key);
+                } else {
+                    localStorage.setItem(key, previous[key]);
+                }
+            } catch (rollbackError) {
+                console.error("Reset rollback failed for:", key, rollbackError);
+            }
+        }
+
+        alert("Reset failed. Previous data restoration was attempted: " + error.message);
+        return;
+    }
+
+    location.reload();
+}
+
+function exportState() {
+    let objectUrl = null;
+
+    try {
+        const readBackupValue = (key, fallback) => {
+            try {
+                const value = JSON.parse(localStorage.getItem(key) || "null");
+                return value == null ? fallback : value;
+            } catch (error) {
+                console.warn("Backup value could not be read:", key, error);
+                return fallback;
+            }
+        };
+
+        const backup = {
+            ...globalState,
+            _predictionHistory: {
+                locked: readBackupValue(WINGO_LOCKED_PREDICTIONS_KEY, {}),
+                performance: readBackupValue("wingo_performance_history_v1", [])
+            }
+        };
+
+        const serialized = JSON.stringify(backup, null, 2);
+        if (typeof serialized !== "string")
+            throw new Error("Session data could not be serialized.");
+
+        const blob = new Blob(
+            [serialized],
+            { type: "application/json" }
+        );
+
+        objectUrl = URL.createObjectURL(blob);
+
+        const link = document.createElement("a");
+        link.href = objectUrl;
+        link.download = `wingo-session-${new Date().toISOString().slice(0, 10)}.json`;
+        link.style.display = "none";
+
+        document.body.appendChild(link);
+        link.click();
+        link.remove();
+
+        const urlToRevoke = objectUrl;
+        objectUrl = null;
+        setTimeout(() => URL.revokeObjectURL(urlToRevoke), 1000);
+    } catch (error) {
+        if (objectUrl) {
+            try {
+                URL.revokeObjectURL(objectUrl);
+            } catch (cleanupError) {
+                console.warn("Export URL cleanup failed:", cleanupError);
+            }
+        }
+
+        console.error("Session export failed:", error);
+        alert("Backup export failed: " + (error.message || "Unknown error"));
+    }
+}
+
+function importState(input) {
+    const file = input.files && input.files[0];
+    input.value = "";
+    if (!file) return;
+
+    file.text().then(text => {
+        const data = JSON.parse(text);
+        const tfs = ["30s", "1m", "3m", "5m"];
+
+        const valid = data &&
+            typeof data === "object" &&
+            !Array.isArray(data) &&
+            data.timeframes &&
+            typeof data.timeframes === "object" &&
+            !Array.isArray(data.timeframes) &&
+            tfs.every(tf =>
+                data.timeframes[tf] &&
+                typeof data.timeframes[tf] === "object" &&
+                !Array.isArray(data.timeframes[tf]) &&
+                Array.isArray(data.timeframes[tf].history)
+            );
+
+        if (!valid) throw new Error("Not a valid session backup.");
+
+        if (!tfs.includes(data.activeTimeframe))
+            data.activeTimeframe = "30s";
+        if (![10, 50, 100, 500].includes(data.baseBet))
+            data.baseBet = 10;
+        // Imported configurations cannot enable loss-doubling.
+        data.strategy = "flat";
+
+        data.reverseMode = Boolean(data.reverseMode);
+
+        if (!confirm("Restore this backup? Current local session will be replaced."))
+            return;
+
+        const predictionBackup = data._predictionHistory;
+        delete data._predictionHistory;
+
+        const storageKeys = [
+            "universal_terminal_v90",
+            WINGO_LOCKED_PREDICTIONS_KEY,
+            "wingo_performance_history_v1"
+        ];
+
+        const previous = {};
+
+        // Read every current value before changing any storage entry.
+        for (const key of storageKeys) {
+            previous[key] = localStorage.getItem(key);
+        }
+
+        try {
+            localStorage.setItem(
+                "universal_terminal_v90",
+                JSON.stringify(data)
+            );
+
+            if (predictionBackup &&
+                predictionBackup.locked &&
+                typeof predictionBackup.locked === "object" &&
+                !Array.isArray(predictionBackup.locked)) {
+                localStorage.setItem(
+                    WINGO_LOCKED_PREDICTIONS_KEY,
+                    JSON.stringify(predictionBackup.locked)
+                );
+            }
+
+            if (predictionBackup &&
+                Array.isArray(predictionBackup.performance)) {
+                localStorage.setItem(
+                    "wingo_performance_history_v1",
+                    JSON.stringify(predictionBackup.performance.slice(-2000))
+                );
+            }
+        } catch (error) {
+            // Roll back all values if any restore write fails.
+            for (const key of storageKeys) {
+                try {
+                    if (previous[key] === null) {
+                        localStorage.removeItem(key);
+                    } else {
+                        localStorage.setItem(key, previous[key]);
+                    }
+                } catch (rollbackError) {
+                    console.error("Restore rollback failed for:", key, rollbackError);
+                }
+            }
+
+            throw new Error(
+                "Restore could not be completed. Previous data was restored where storage allowed: " +
+                error.message
+            );
+        }
+
+        location.reload();
+    }).catch(err => alert("Restore failed: " + err.message));
+}
+
+// Live trend dashboard and chronological historical backtest.
+// Records are newest-first: each historical target is tested only against
+// older records at higher indexes, preventing future-data leakage.
+
+function classifyTrend(history) {
+    const valid = history.filter(r =>
+        r && ["BIG", "SMALL"].includes(r.size)
+    );
+    if (valid.length < 10) return { signal: "WAIT", big: 0, small: 0 };
+
+    const sample = valid.slice(0, 10);
+    const big = sample.filter(r => r.size === "BIG").length;
+    const small = sample.length - big;
+
+    if (big >= 7) return { signal: "BIG", big, small };
+    if (small >= 7) return { signal: "SMALL", big, small };
+    return { signal: "WAIT", big, small };
+}
+
+function calculateHistoricalBacktest(records) {
+    const valid = records.filter(r =>
+        r && ["BIG", "SMALL"].includes(r.size)
+    );
+
+    const strategies = {};
+
+    for (const threshold of [7, 8, 9]) {
+        let tested = 0;
+        let wins = 0;
+        let skipped = 0;
+
+        // Each historical target uses only its 10 older records.
+        for (let i = 0; i + 10 < valid.length; i++) {
+            const sample = valid.slice(i + 1, i + 11);
+            const big = sample.filter(r => r.size === "BIG").length;
+            const small = sample.length - big;
+
+            let signal = "WAIT";
+            if (big >= threshold) signal = "BIG";
+            else if (small >= threshold) signal = "SMALL";
+
+            if (signal === "WAIT") {
+                skipped++;
+                continue;
+            }
+
+            tested++;
+            if (signal === valid[i].size) wins++;
+        }
+
+        const rate = tested ? wins / tested * 100 : null;
+        let lowerBound = null;
+
+        if (tested > 0) {
+            const z = 1.96;
+            const phat = wins / tested;
+            const denominator = 1 + z * z / tested;
+            const centre = phat + z * z / (2 * tested);
+            const margin = z * Math.sqrt(
+                (phat * (1 - phat) + z * z / (4 * tested)) / tested
+            );
+            lowerBound = Math.max(
+                0, (centre - margin) / denominator * 100
+            );
+        }
+
+        strategies[threshold] = {
+            threshold, tested, wins, losses: tested - wins,
+            skipped, rate, lowerBound
+        };
+    }
+
+    return { ...strategies[7], strategies };
+}
+function updateSettings() {
+    const stakeInput = document.getElementById("baseBetSetting");
+    const strategyInput = document.getElementById("strategySetting");
+
+    const stake = Number(stakeInput && stakeInput.value);
+    const strategy = strategyInput && strategyInput.value;
+
+    if ([10, 50, 100, 500].includes(stake)) globalState.baseBet = stake;
+    // Ignore any UI request to enable Martingale.
+    globalState.strategy = "flat";
+
+    saveState();
+    renderDashboard();
+}
+
+function renderTimeframeComparison() {
+    const container = document.getElementById("timeframeComparison");
+    if (!container) return;
+
+    const timeframes = [
+        { id: "30s", name: "30 Seconds" },
+        { id: "1m", name: "1 Minute" },
+        { id: "3m", name: "3 Minutes" },
+        { id: "5m", name: "5 Minutes" }
+    ];
+
+    container.replaceChildren();
+
+    for (const tf of timeframes) {
+        const records = Array.isArray(latestWingoRecordsByTimeframe[tf.id])
+            ? latestWingoRecordsByTimeframe[tf.id]
+            : [];
+
+        const valid = records.filter(r =>
+            r &&
+            ["BIG", "SMALL"].includes(r.size) &&
+            Number.isInteger(r.number) &&
+            r.number >= 0 && r.number <= 9
+        );
+
+        const liveRecords = latestLiveWingoRecordsByTimeframe[tf.id] || [];
+        const isLive = liveRecords.length > 0;
+        const status = isLive
+            ? "LIVE DATA"
+            : valid.length > 0
+                ? "SAVED HISTORY"
+                : "DATA UNAVAILABLE";
+
+        const recent = valid.slice(0, 10);
+        const big = recent.filter(r => r.size === "BIG").length;
+        const small = recent.length - big;
+
+        const streakSize = valid.length ? valid[0].size : null;
+        let streak = 0;
+
+        if (streakSize) {
+            for (const record of valid) {
+                if (record.size !== streakSize) break;
+                streak++;
+            }
+        }
+
+        const counts = Array.from({ length: 10 }, (_, n) => ({
+            number: n,
+            count: recent.filter(r => r.number === n).length
+        }));
+
+        const maxCount = Math.max(0, ...counts.map(x => x.count));
+        const mostFrequent = maxCount
+            ? counts.filter(x => x.count === maxCount)
+                .map(x => x.number).join(", ")
+            : "—";
+
+        const backtest = calculateHistoricalBacktest(valid);
+        const backtestText = backtest.rate === null
+            ? "Insufficient signals"
+            : backtest.rate.toFixed(1) + "% (" +
+              backtest.wins + "/" + backtest.tested + ")";
+
+        const card = document.createElement("div");
+        card.className =
+            "bg-slate-950/80 border border-slate-800 rounded-xl p-3 min-w-0";
+
+        const statusColor = isLive
+            ? "text-emerald-400"
+            : valid.length
+                ? "text-amber-400"
+                : "text-rose-400";
+
+        const frequencyText = counts
+            .map(x => x.number + ":" + x.count)
+            .join(" · ");
+
+        card.innerHTML = `
+            <div class="flex items-center justify-between gap-2 mb-3">
+                <strong class="text-sm text-slate-100">WinGo ${tf.name}</strong>
+                <span class="text-[9px] font-bold ${statusColor}">${status}</span>
+            </div>
+            <div class="grid grid-cols-3 gap-2 text-center mb-3">
+                <div class="bg-slate-900 rounded-lg p-2">
+                    <span class="block text-[9px] text-slate-500">RECORDS</span>
+                    <strong class="text-sm text-slate-200">${valid.length}</strong>
+                </div>
+                <div class="bg-slate-900 rounded-lg p-2">
+                    <span class="block text-[9px] text-slate-500">BIG</span>
+                    <strong class="text-sm text-emerald-400">${big}</strong>
+                </div>
+                <div class="bg-slate-900 rounded-lg p-2">
+                    <span class="block text-[9px] text-slate-500">SMALL</span>
+                    <strong class="text-sm text-rose-400">${small}</strong>
+                </div>
+            </div>
+            <div class="space-y-2 text-[10px] text-slate-300">
+                <p><span class="text-slate-500">Latest streak:</span>
+                    ${streakSize ? streakSize + " · " + streak : "Unavailable"}
+                </p>
+                <p class="break-words"><span class="text-slate-500">Numbers (last 10):</span>
+                    ${valid.length ? frequencyText : "Unavailable"}
+                </p>
+                <p><span class="text-slate-500">Most frequent:</span>
+                    ${mostFrequent}${maxCount ? " · " + maxCount + " times" : ""}
+                </p>
+                <p><span class="text-slate-500">Historical backtest:</span>
+                    ${backtestText}
+                </p>
+            </div>
+            ${!valid.length
+                ? '<p class="text-[9px] text-rose-400 mt-3">No verified history available for this timeframe.</p>'
+                : '<p class="text-[9px] text-slate-500 mt-3">Historical description only · Not a prediction</p>'}
+        `;
+
+        container.appendChild(card);
+    }
+}
+
+
+async function loadArchivedComparisonTimeframes() {
+    for (const tf of ["3m", "5m"]) {
+        try {
+            const saved = await loadSavedWingoHistory(tf);
+            latestWingoRecordsByTimeframe[tf] = mergeWingoRecords(saved);
+        } catch (error) {
+            console.warn("Comparison history " + tf + ":", error);
+            latestWingoRecordsByTimeframe[tf] = [];
+        }
+    }
+
+
+}
+
+
+
+
+
+
+function selectWingoPredictionModel(records) {
+    const methods = ["ngram", "transition", "recency", "frequency"];
+
+    // Newest-first records ko chronological oldest-first banayein.
+    const history = records.slice().reverse()
+        .map(r => Number(r.number))
+        .filter(n => Number.isInteger(n) && n >= 0 && n <= 9);
+
+    function guess(h, method) {
+        if (!h.length) return [];
+
+        const scores = Array(10).fill(0);
+
+        if (method === "ngram") {
+            for (let k = Math.min(4, h.length - 1); k >= 1; k--) {
+                const tail = h.slice(-k);
+                const counts = Array(10).fill(0);
+
+                for (let i = 0; i < h.length - k; i++) {
+                    if (tail.every((v, j) => h[i + j] === v)) {
+                        counts[h[i + k]]++;
+                    }
+                }
+
+                const matches = counts.reduce((a, b) => a + b, 0);
+                if (matches >= 2) {
+                    return counts.map((score, digit) => ({ score, digit }))
+                        .filter(x => x.score > 0)
+                        .sort((a, b) => b.score - a.score || a.digit - b.digit)
+                        .slice(0, 3)
+                        .map(x => x.digit);
+                }
+            }
+            h.slice(-30).forEach(n => scores[n]++);
+        } else if (method === "transition") {
+            const last = h[h.length - 1];
+            for (let i = 0; i < h.length - 1; i++) {
+                if (h[i] === last) scores[h[i + 1]]++;
+            }
+            if (!scores.some(Boolean)) h.slice(-30).forEach(n => scores[n]++);
+        } else if (method === "recency") {
+            h.slice(-30).forEach((n, i, arr) => {
+                scores[n] += 1 / (1 + (arr.length - 1 - i) * 0.05);
+            });
+        } else {
+            h.slice(-30).forEach(n => scores[n]++);
+        }
+
+        return scores.map((score, digit) => ({ score, digit }))
+            .sort((a, b) => b.score - a.score || a.digit - b.digit)
+            .slice(0, 3)
+            .map(x => x.digit);
+    }
+
+    function evaluate(method, from, to) {
+        let top1 = 0, top3 = 0, sizeHits = 0, tested = 0;
+
+        for (let i = from; i < to; i++) {
+            const actual = history[i];
+            const guesses = guess(history.slice(0, i), method);
+            if (!guesses.length) continue;
+
+            tested++;
+            if (guesses[0] === actual) top1++;
+            if (guesses.includes(actual)) top3++;
+            if ((guesses[0] >= 5) === (actual >= 5)) sizeHits++;
+        }
+
+        return {
+            tested,
+            top1Accuracy: tested ? top1 / tested * 100 : 0,
+            top3Accuracy: tested ? top3 / tested * 100 : 0,
+            sizeAccuracy: tested ? sizeHits / tested * 100 : 0
+        };
+    }
+
+    // Older 80% for model selection; latest 20% held out.
+    const splitAt = Math.max(30, Math.floor(history.length * 0.8));
+    const trainingStats = {};
+    const validationStats = {};
+
+    for (const method of methods) {
+        trainingStats[method] = evaluate(method, 30, splitAt);
+        validationStats[method] = evaluate(method, splitAt, history.length);
+    }
+
+    // Weighted model selection: training data only.
+    // Held-out validation remains independent and is never used for selection.
+    function selectionScore(stats) {
+        return (
+            stats.sizeAccuracy * 0.50 +
+            stats.top3Accuracy * 0.30 +
+            stats.top1Accuracy * 0.20
+        );
+    }
+
+    const selected = methods
+        .filter(m => trainingStats[m].tested > 0)
+        .sort((a, b) =>
+            selectionScore(trainingStats[b]) -
+            selectionScore(trainingStats[a])
+        )[0] || "frequency";
+
+    const validation = validationStats[selected];
+    const nextGuesses = guess(history, selected);
+
+    // Confidence uses independent walk-forward validation results.
+    const validationScore =
+        validation.sizeAccuracy * 0.50 +
+        validation.top3Accuracy * 0.30 +
+        validation.top1Accuracy * 0.20;
+
+    // Historical backtests do not establish future probability.
+    const confidence = "UNVERIFIED";
+    const confidenceReason =
+        "Experimental historical score only; not a probability or guarantee. " +
+        validation.tested + " validation tests.";
+
+    // Reject incomplete or invalid historical validation evidence.
+    const hasValidEvidence =
+        Number.isFinite(validation.tested) &&
+        Number.isInteger(validation.tested) &&
+        validation.tested >= 0 &&
+        Number.isFinite(validationScore) &&
+        Number.isFinite(validation.sizeAccuracy) &&
+        Number.isFinite(validation.top3Accuracy) &&
+        Number.isFinite(validation.top1Accuracy) &&
+        validation.sizeAccuracy >= 0 && validation.sizeAccuracy <= 100 &&
+        validation.top3Accuracy >= 0 && validation.top3Accuracy <= 100 &&
+        validation.top1Accuracy >= 0 && validation.top1Accuracy <= 100 &&
+        validation.tested >= 0;
+
+    const signalAllowed =
+        hasValidEvidence &&
+        validation.tested >= 50 &&
+        validationScore >= 60;
+
+    const signalFilterReason = !hasValidEvidence
+        ? "WAIT: invalid or incomplete validation evidence"
+        : signalAllowed
+            ? "Experimental signal only; no proven predictive edge"
+            : validation.tested < 50
+                ? "WAIT: fewer than 50 independent validation tests"
+                : "WAIT: validation score below experimental threshold";
+
+    return {
+        number: nextGuesses.length ? nextGuesses[0] : 0,
+        top3: nextGuesses,
+        method: selected,
+        tested: validation.tested,
+        sizeAccuracy: validation.sizeAccuracy,
+        numberAccuracy: validation.top1Accuracy,
+        top3Accuracy: validation.top3Accuracy,
+        trainingSizeAccuracy: trainingStats[selected].sizeAccuracy,
+        trainingTestCount: trainingStats[selected].tested,
+        modelSelectionScore: selectionScore(trainingStats[selected]),
+        modelStats: validationStats,
+        confidence,
+        confidenceReason,
+        validationScore,
+        signalAllowed,
+        signalFilterReason
+    };
+}
+
+
+function recordWingoPerformance(tf, history) {
+    const key = "wingo_performance_history_v1";
+    const recoveryKey = key + "_recovery_backup";
+    let rows = [];
+    let originalRaw = null;
+
+    try {
+        originalRaw = localStorage.getItem(key);
+        rows = JSON.parse(originalRaw || "[]");
+
+        if (!Array.isArray(rows)) {
+            throw new Error("Performance history root is not an array");
+        }
+    } catch (error) {
+        // Never replace unreadable or malformed performance history.
+        try {
+            if (originalRaw !== null &&
+                localStorage.getItem(recoveryKey) === null) {
+                localStorage.setItem(recoveryKey, originalRaw);
+            }
+        } catch (backupError) {
+            console.warn("Performance recovery backup failed:", backupError);
+        }
+
+        console.warn(
+            "Performance history read failed; original data preserved:",
+            error
+        );
+        return;
+    }
+
+    const evaluated = (Array.isArray(history) ? history : [])
+        .filter(x => x && (x.status === "MATCH" || x.status === "MISS"));
+
+    let changed = false;
+
+    for (const x of evaluated) {
+        const actual = Number(x.actualNumber);
+        const predicted = Number(x.number);
+
+        if (!x.period ||
+            !Number.isInteger(actual) || actual < 0 || actual > 9 ||
+            !Number.isInteger(predicted) || predicted < 0 || predicted > 9) {
+            continue;
+        }
+
+        const top3Source = Array.isArray(x.top3Numbers)
+            ? x.top3Numbers : [];
+        const top3 = top3Source.map(Number)
+            .filter(n => Number.isInteger(n) && n >= 0 && n <= 9)
+            .slice(0, 3);
+
+        let normalizedPeriod;
+        try {
+            normalizedPeriod = BigInt(String(x.period)).toString();
+        } catch (_) {
+            continue;
+        }
+
+        const item = {
+            timeframe: tf,
+            period: normalizedPeriod,
+            number: predicted,
+            actualNumber: actual,
+            size: String(x.size || (predicted >= 5 ? "BIG" : "SMALL")).toUpperCase(),
+            model: String(x.model || "unknown").replace("history-v7-", ""),
+            top3Numbers: top3
+        };
+
+        const index = rows.findIndex(r => {
+            if (!r || r.timeframe !== tf ||
+                !/^\d+$/.test(String(r.period))) return false;
+
+            try {
+                return BigInt(String(r.period)).toString() === item.period;
+            } catch (_) {
+                return false;
+            }
+        });
+
+        if (index >= 0) {
+            const previous = rows[index];
+
+            // Settled performance records are immutable.
+            if (Number(previous.actualNumber) !== item.actualNumber ||
+                Number(previous.number) !== item.number) {
+                console.warn(
+                    "Conflicting performance result preserved; overwrite skipped:",
+                    tf,
+                    item.period
+                );
+            }
+            continue;
+        }
+
+        rows.push(item);
+        changed = true;
+    }
+
+    if (changed) {
+        rows = rows.slice(-2000);
+        const serialized = JSON.stringify(rows);
+
+        try {
+            localStorage.setItem(key, serialized);
+
+            if (localStorage.getItem(key) !== serialized) {
+                throw new Error("Performance history read-back verification failed");
+            }
+        } catch (error) {
+            // Restore the previous value if verification or saving fails.
+            try {
+                if (originalRaw === null) {
+                    localStorage.removeItem(key);
+                } else {
+                    localStorage.setItem(key, originalRaw);
+                }
+            } catch (restoreError) {
+                console.error(
+                    "Performance history restoration failed:",
+                    restoreError
+                );
+            }
+
+            console.warn(
+                "Wingo performance save failed; previous data restoration attempted:",
+                error
+            );
+        }
+    }
+}
+
+function renderWingoPerformanceDashboard() {
+    const source = document.getElementById("detectedPattern");
+    if (!source) return;
+
+    let panel = document.getElementById("wingoPerformanceDashboard");
+    if (!panel) {
+        panel = document.createElement("section");
+        panel.id = "wingoPerformanceDashboard";
+        panel.style.cssText =
+            "margin-top:12px;padding:12px;border:1px solid var(--border-color,#555);" +
+            "border-radius:10px;font-size:13px;line-height:1.7;overflow-wrap:anywhere;";
+        source.insertAdjacentElement("afterend", panel);
+    }
+
+    let rows = [];
+    try {
+        rows = JSON.parse(localStorage.getItem("wingo_performance_history_v1") || "[]");
+        if (!Array.isArray(rows)) rows = [];
+    } catch (error) {
+        panel.textContent =
+            "Performance history could not be read. " +
+            "Original saved data has been preserved. " +
+            "Check the recovery backup before attempting any reset.";
+        console.warn("Performance dashboard read failed:", error);
+        return;
+    }
+
+    function summarize(items) {
+        const total = items.length;
+        const sizePass = items.filter(x =>
+            (String(x.size).toUpperCase() === "BIG") === (Number(x.actualNumber) >= 5)
+        ).length;
+        const top1Pass = items.filter(x =>
+            Number(x.number) === Number(x.actualNumber)
+        ).length;
+        const top3Items = items.filter(x =>
+            Array.isArray(x.top3Numbers) && x.top3Numbers.length > 0
+        );
+        const top3Pass = top3Items.filter(x =>
+            x.top3Numbers.includes(Number(x.actualNumber))
+        ).length;
+
+        const rate = (n, d) => d ? (n / d * 100).toFixed(1) + "%" : "—";
+
+        return [
+            "Evaluated: " + total,
+            "BIG/SMALL PASS " + sizePass + " · FAIL " + (total - sizePass) +
+                " · " + rate(sizePass, total),
+            "Top-1 PASS " + top1Pass + " · FAIL " + (total - top1Pass) +
+                " · " + rate(top1Pass, total),
+            "Top-3 PASS " + top3Pass + " · FAIL " + (top3Items.length - top3Pass) +
+                " · " + rate(top3Pass, top3Items.length) +
+                " (" + top3Items.length + " checked)"
+        ];
+    }
+
+    const lines = ["LIVE PREDICTION PERFORMANCE"];
+
+    for (const tf of ["30s", "1m"]) {
+        const group = rows.filter(x => x && x.timeframe === tf);
+        lines.push("");
+        lines.push(tf.toUpperCase());
+        lines.push(...summarize(group));
+
+        const models = [...new Set(group.map(x => x.model || "unknown"))];
+        for (const model of models) {
+            lines.push("");
+            lines.push("MODEL · " + model.toUpperCase());
+            lines.push(...summarize(
+                group.filter(x => (x.model || "unknown") === model)
+            ));
+        }
+    }
+
+    lines.push("");
+    lines.push("Saved actual evaluations: " + rows.length + " · Maximum 2,000");
+    lines.push("Top-3 accuracy uses only records with saved Top-3 predictions.");
+    lines.push("Historical performance is not a guarantee of future results.");
+
+    panel.textContent = lines.join("\n");
+}
+
+
+// WINGO_PREDICTION_FIREBASE_SYNC_V1
+// Preserve local prediction history and merge it with Firebase per timeframe.
+async function syncWingoPredictionCloud(tf) {
+    if (!CLOUD_WRITES_ENABLED) return { ok: true, local: true, timeframe: tf };
+    if (!["30s", "1m"].includes(tf)) {
+        return { ok: false, error: "Invalid timeframe" };
+    }
+
+    const lockedKey = WINGO_LOCKED_PREDICTIONS_KEY;
+    const performanceKey = "wingo_performance_history_v1";
+    const root = FIREBASE_DATABASE_URL +
+        "/universal-game-analyzer/predictions/";
+
+    const readLocal = (key, fallback) => {
+        try {
+            const value = JSON.parse(localStorage.getItem(key) || "null");
+            return value == null ? fallback : value;
+        } catch (error) {
+            console.warn("Prediction local read failed:", key, error);
+            return fallback;
+        }
+    };
+
+    const normalizeRows = data => {
+        if (Array.isArray(data)) return data;
+        if (data && typeof data === "object")
+            return Object.values(data);
+        return [];
+    };
+
+    const readRemote = async path => {
+        const response = await fetch(root + path + ".json", {
+            cache: "no-store"
+        });
+        if (!response.ok)
+            throw new Error("Firebase read " + path +
+                " HTTP " + response.status);
+        return normalizeRows(await response.json());
+    };
+
+    const mergeRows = (remote, local, performance = false) => {
+        const map = new Map();
+
+        for (const item of [...remote, ...local]) {
+            if (!item || !/^\d+$/.test(String(item.period))) continue;
+
+            const key = String(item.period);
+            const old = map.get(key);
+
+            if (!old) {
+                map.set(key, item);
+                continue;
+            }
+
+            if (performance) {
+                map.set(key, { ...old, ...item });
+                continue;
+            }
+
+            const oldDone =
+                old.status === "MATCH" || old.status === "MISS";
+            const newDone =
+                item.status === "MATCH" || item.status === "MISS";
+
+            if (newDone && !oldDone) {
+                map.set(key, item);
+            } else if (newDone === oldDone) {
+                const oldTime = Date.parse(
+                    old.evaluatedAt || old.createdAt || ""
+                ) || 0;
+                const newTime = Date.parse(
+                    item.evaluatedAt || item.createdAt || ""
+                ) || 0;
+
+                if (newTime >= oldTime)
+                    map.set(key, { ...old, ...item });
+            }
+        }
+
+        const sorted = [...map.values()].sort((a, b) => {
+            const x = BigInt(a.period);
+            const y = BigInt(b.period);
+            return x < y ? -1 : x > y ? 1 : 0;
+        });
+
+        if (performance) return sorted.slice(-2000);
+
+        const pending = sorted.filter(
+            item => item.status === "PENDING"
+        );
+        const evaluated = sorted.filter(
+            item => ["MATCH", "MISS", "EXPIRED"].includes(item.status)
+        ).slice(-500);
+
+        return [...pending, ...evaluated].sort((a, b) => {
+            const x = BigInt(a.period);
+            const y = BigInt(b.period);
+            return x < y ? -1 : x > y ? 1 : 0;
+        });
+    };
+
+    const patchNewRows = async (path, rows) => {
+        const existing = await readRemote(path);
+        const existingByPeriod = new Map(
+            existing
+                .filter(x => x && /^\d+$/.test(String(x.period)))
+                .map(x => [String(x.period), x])
+        );
+
+        const patch = {};
+
+        for (const item of rows) {
+            const key = String(item.period);
+            const old = existingByPeriod.get(key);
+
+            if (!old || JSON.stringify(old) !== JSON.stringify(item))
+                patch[key] = item;
+        }
+
+        const keys = Object.keys(patch);
+        if (!keys.length) return 0;
+
+        const response = await fetch(root + path + ".json", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(patch)
+        });
+
+        if (!response.ok)
+            throw new Error("Firebase PATCH " + path +
+                " HTTP " + response.status);
+
+        // Verify that the server actually stored the changed records.
+        const verified = await readRemote(path);
+        const verifiedKeys = new Set(
+            verified.map(x => x && String(x.period))
+        );
+
+        const missing = keys.filter(key => !verifiedKeys.has(key));
+        if (missing.length)
+            throw new Error("Firebase verification failed: " +
+                path + " missing " + missing.length + " records");
+
+        return keys.length;
+    };
+
+    const pruneRemoteLocked = async (path, keepRows) => {
+        const response = await fetch(root + path + ".json", {
+            cache: "no-store"
+        });
+        if (!response.ok)
+            throw new Error("Firebase cleanup read HTTP " + response.status);
+
+        const remote = await response.json();
+        if (!remote || typeof remote !== "object" ||
+            Array.isArray(remote)) return 0;
+
+        const keep = new Set(
+            keepRows.map(item => String(item.period))
+        );
+        const deletions = {};
+
+        for (const [key, item] of Object.entries(remote)) {
+            if (!/^\d+$/.test(key)) continue;
+
+            const period = item && item.period != null
+                ? String(item.period) : key;
+
+            if (!/^\d+$/.test(period)) continue;
+
+            if (!keep.has(period)) deletions[key] = null;
+        }
+
+        const keys = Object.keys(deletions);
+        if (!keys.length) return 0;
+
+        const saved = await fetch(root + path + ".json", {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(deletions)
+        });
+
+        if (!saved.ok)
+            throw new Error("Firebase cleanup PATCH HTTP " + saved.status);
+
+        const verifyResponse = await fetch(root + path + ".json", {
+            cache: "no-store"
+        });
+        if (!verifyResponse.ok)
+            throw new Error("Firebase cleanup verification HTTP " +
+                verifyResponse.status);
+
+        const verified = await verifyResponse.json() || {};
+        const remaining = keys.filter(key =>
+            Object.prototype.hasOwnProperty.call(verified, key)
+        );
+
+        if (remaining.length)
+            throw new Error("Firebase cleanup verification failed: " +
+                remaining.length + " old records remain");
+
+        return keys.length;
+    };
+
+    try {
+        const localLockedStore = readLocal(lockedKey, {});
+        const localLocked = Array.isArray(localLockedStore[tf])
+            ? localLockedStore[tf] : [];
+
+        const allLocalPerformance = readLocal(performanceKey, []);
+        const localPerformance = Array.isArray(allLocalPerformance)
+            ? allLocalPerformance.filter(
+                x => x && x.timeframe === tf
+            )
+            : [];
+
+        const lockedPath = "locked/" + tf;
+        const performancePath = "performance/" + tf;
+
+        const [
+            legacyLocked,
+            indexedLocked,
+            legacyPerformance,
+            indexedPerformance
+        ] = await Promise.all([
+            readRemote(lockedPath),
+            readRemote(lockedPath + "/byPeriod"),
+            readRemote(performancePath),
+            readRemote(performancePath + "/byPeriod")
+        ]);
+
+        const locked = mergeRows(
+            [...legacyLocked, ...indexedLocked],
+            localLocked
+        );
+
+        // Recover evaluated performance from the authoritative locked ledger.
+        // This repairs missing local performance entries without changing results.
+        const lockedPerformance = locked
+            .filter(item =>
+                item &&
+                (item.status === "MATCH" || item.status === "MISS") &&
+                Number.isInteger(item.number) &&
+                item.number >= 0 && item.number <= 9 &&
+                Number.isInteger(item.actualNumber) &&
+                item.actualNumber >= 0 && item.actualNumber <= 9
+            )
+            .map(item => ({
+                timeframe: tf,
+                period: String(item.period),
+                number: item.number,
+                actualNumber: item.actualNumber,
+                size: String(
+                    item.size || (item.number >= 5 ? "BIG" : "SMALL")
+                ).toUpperCase(),
+                model: String(item.model || "unknown")
+                    .replace("history-v7-", ""),
+                top3Numbers: Array.isArray(item.top3Numbers)
+                    ? item.top3Numbers.map(Number)
+                        .filter(n => Number.isInteger(n) && n >= 0 && n <= 9)
+                        .slice(0, 3)
+                    : []
+            }));
+
+        // Merge recovered locked evaluations first; existing cloud/local
+        // performance entries take precedence and retain richer metadata.
+        const performance = mergeRows(
+            [
+                ...lockedPerformance,
+                ...legacyPerformance,
+                ...indexedPerformance
+            ],
+            localPerformance,
+            true
+        );
+
+        // Preserve merged data locally before attempting cloud writes.
+        localLockedStore[tf] = locked;
+        localStorage.setItem(lockedKey, JSON.stringify(localLockedStore));
+
+        const otherTimeframes = Array.isArray(allLocalPerformance)
+            ? allLocalPerformance.filter(
+                x => x && x.timeframe !== tf
+            )
+            : [];
+
+        localStorage.setItem(
+            performanceKey,
+            JSON.stringify(
+                [...otherTimeframes, ...performance].slice(-2000)
+            )
+        );
+
+        // Period-keyed PATCH avoids replacing the entire cloud history.
+        const [lockedWritten, performanceWritten] = await Promise.all([
+            patchNewRows(lockedPath + "/byPeriod", locked),
+            patchNewRows(performancePath + "/byPeriod", performance)
+        ]);
+
+        const lockedPruned = await pruneRemoteLocked(
+            lockedPath + "/byPeriod", locked
+        );
+
+        const result = {
+            ok: true,
+            timeframe: tf,
+            locked: locked.length,
+            performance: performance.length,
+            lockedWritten,
+            performanceWritten,
+            lockedPruned
+        };
+
+        window.__wingoPredictionCloudStatus =
+            window.__wingoPredictionCloudStatus || {};
+        window.__wingoPredictionCloudStatus[tf] = result;
+
+        console.info("Prediction cloud sync verified:", result);
+        return result;
+
+    } catch (error) {
+        const result = {
+            ok: false,
+            timeframe: tf,
+            error: String(error && error.message || error)
+        };
+
+        window.__wingoPredictionCloudStatus =
+            window.__wingoPredictionCloudStatus || {};
+        window.__wingoPredictionCloudStatus[tf] = result;
+
+        console.error("Prediction cloud sync failed:", result);
+        return result;
+    }
+}
+
+function getLockedWingoPrediction(tf, records, liveRecords) {
+    let store = {};
+    let storedRaw = null;
+    let storageReadFailed = false;
+
+    try {
+        storedRaw = localStorage.getItem(WINGO_LOCKED_PREDICTIONS_KEY);
+        store = storedRaw ? JSON.parse(storedRaw) : {};
+
+        if (!store || typeof store !== "object" || Array.isArray(store)) {
+            throw new Error("Prediction storage root is invalid");
+        }
+    } catch (error) {
+        storageReadFailed = true;
+
+        try {
+            const recoveryKey =
+                WINGO_LOCKED_PREDICTIONS_KEY + "_recovery_backup";
+
+            if (storedRaw !== null &&
+                localStorage.getItem(recoveryKey) === null) {
+                localStorage.setItem(recoveryKey, storedRaw);
+            }
+        } catch (backupError) {
+            console.warn("Prediction recovery backup failed:", backupError);
+        }
+
+        console.warn(
+            "Prediction storage read failed; original data preserved:",
+            error
+        );
+    }
+
+    if (storageReadFailed) {
+        return {
+            prediction: null,
+            lastEvaluated: null,
+            history: []
+        };
+    }
+
+    // Recover safely from an invalid prediction storage root.
+    if (!store || typeof store !== "object" || Array.isArray(store)) {
+        store = {};
+    }
+
+    const rawList = Array.isArray(store[tf]) ? store[tf] : [];
+
+    // Preserve the original store before removing malformed entries.
+    const allowedStatuses = new Set([
+        "PENDING", "MATCH", "MISS", "EXPIRED"
+    ]);
+
+    const list = rawList.filter(item =>
+        item &&
+        typeof item === "object" &&
+        /^\d+$/.test(String(item.period)) &&
+        Number.isInteger(item.number) &&
+        item.number >= 0 &&
+        item.number <= 9 &&
+        allowedStatuses.has(item.status)
+    );
+
+    let changed = list.length !== rawList.length;
+
+    if (changed) {
+        try {
+            const recoveryKey =
+                WINGO_LOCKED_PREDICTIONS_KEY + "_recovery_backup";
+
+            if (storedRaw !== null &&
+                localStorage.getItem(recoveryKey) === null) {
+                localStorage.setItem(recoveryKey, storedRaw);
+            }
+        } catch (backupError) {
+            console.warn("Malformed prediction backup failed:", backupError);
+        }
+    }
+
+    // Flag malformed evaluated records without deleting audit evidence.
+    for (const item of list) {
+        if (item.status !== "MATCH" && item.status !== "MISS") continue;
+
+        const expectedSize = item.actualNumber >= 5 ? "BIG" : "SMALL";
+        const actualSize = String(item.actualSize || "").trim().toUpperCase();
+        const actualColour = String(item.actualColour || "").trim().toUpperCase();
+        const validColours = item.actualNumber === 0 || item.actualNumber === 5
+            ? ["VIOLET", "RED/VIOLET", "GREEN/VIOLET"]
+            : [item.actualNumber % 2 === 0 ? "RED" : "GREEN"];
+
+        const expectedStatus = item.actualNumber === item.number ? "MATCH" : "MISS";
+        const validAudit = Number.isInteger(item.actualNumber) &&
+            item.actualNumber >= 0 && item.actualNumber <= 9 &&
+            Number.isInteger(item.number) && item.number >= 0 && item.number <= 9 &&
+            item.status === expectedStatus &&
+            actualSize === expectedSize &&
+            validColours.includes(actualColour) &&
+            typeof item.evaluatedAt === "string" &&
+            Number.isFinite(Date.parse(item.evaluatedAt));
+
+        if (!validAudit && item.auditWarning !== "INCOMPLETE_SETTLEMENT_METADATA") {
+            item.auditWarning = "INCOMPLETE_SETTLEMENT_METADATA";
+            changed = true;
+        }
+    }
+
+    // Deduplicate stored predictions by normalized period and status.
+    // Keep the newest occurrence and preserve all distinct audit statuses.
+    const seenPredictionKeys = new Set();
+    const deduplicated = [];
+    for (let i = list.length - 1; i >= 0; i--) {
+        const item = list[i];
+        let key;
+        try {
+            key = BigInt(item.period).toString() + "|" + item.status;
+        } catch (_) {
+            key = String(item.period) + "|" + item.status;
+        }
+
+        if (seenPredictionKeys.has(key)) {
+            changed = true;
+            continue;
+        }
+        seenPredictionKeys.add(key);
+        deduplicated.push(item);
+    }
+    deduplicated.reverse();
+    list.splice(0, list.length, ...deduplicated);
+
+    const freshLive = Array.isArray(liveRecords) ? liveRecords : [];
+    // Only valid live results may settle a pending prediction.
+    // Reject conflicting actual results for the same period.
+    const actualCandidates = new Map();
+
+    freshLive.forEach(record => {
+        if (!record ||
+            !/^\d+$/.test(String(record.period)) ||
+            !Number.isInteger(record.number) ||
+            record.number < 0 ||
+            record.number > 9) {
+            return;
+        }
+
+        // Normalize numeric period IDs so leading zeros cannot hide conflicts.
+        let key;
+        try {
+            key = BigInt(record.period).toString();
+        } catch (_) {
+            return;
+        }
+
+        if (!actualCandidates.has(key)) {
+            actualCandidates.set(key, new Map());
+        }
+        actualCandidates.get(key).set(record.number, record);
+    });
+
+    const actualByPeriod = new Map();
+    actualCandidates.forEach((recordsByNumber, period) => {
+        if (recordsByNumber.size === 1) {
+            // Preserve the complete source record, including size and color.
+            actualByPeriod.set(
+                period,
+                recordsByNumber.values().next().value
+            );
+        } else {
+            console.warn(
+                "Conflicting live results; prediction settlement skipped:",
+                period
+            );
+        }
+    });
+
+    for (const item of list) {
+        if (item.status !== "PENDING") continue;
+        if (!/^\d+$/.test(String(item.period))) continue;
+
+        // Direct lookup using the same canonical period key as the live map.
+        let actual = null;
+        try {
+            actual = actualByPeriod.get(BigInt(item.period).toString()) || null;
+        } catch (_) {
+            continue;
+        }
+
+        if (!actual) continue;
+
+        // Revalidate the selected source record immediately before settlement.
+        if (!/^\d+$/.test(String(actual.period)) ||
+            !Number.isInteger(actual.number) ||
+            actual.number < 0 || actual.number > 9) {
+            console.warn("Invalid settlement source record:", item.period);
+            continue;
+        }
+
+        let actualPeriodKey;
+        try {
+            actualPeriodKey = BigInt(actual.period).toString();
+        } catch (_) {
+            continue;
+        }
+        if (actualPeriodKey !== BigInt(item.period).toString()) continue;
+
+        // Validate source metadata before recording a settlement.
+        const expectedSize = actual.number >= 5 ? "BIG" : "SMALL";
+        const expectedColour = actual.number === 0 ? "RED/VIOLET" :
+            actual.number === 5 ? "GREEN/VIOLET" :
+            actual.number % 2 === 0 ? "RED" : "GREEN";
+
+        const actualSizeValue = actual.size === undefined ||
+            actual.size === null
+            ? ""
+            : String(actual.size).trim().toUpperCase();
+
+        if (actualSizeValue && actualSizeValue !== expectedSize) {
+            console.warn("Invalid actual size; settlement skipped:", item.period);
+            continue;
+        }
+        const actualColourValue = actual.color === undefined ||
+            actual.color === null
+            ? ""
+            : String(actual.color).trim().toUpperCase();
+
+        const allowedColours = actual.number === 0
+            ? ["RED", "VIOLET", "RED/VIOLET"]
+            : actual.number === 5
+                ? ["GREEN", "VIOLET", "GREEN/VIOLET"]
+                : [expectedColour];
+
+        if (actualColourValue &&
+            !allowedColours.includes(actualColourValue)) {
+            console.warn("Invalid actual color; settlement skipped:", item.period);
+            continue;
+        }
+
+        // Never overwrite an already recorded settlement.
+        if (item.status !== "PENDING") continue;
+        if (item.actualNumber !== undefined || item.evaluatedAt) {
+            console.warn("Existing settlement preserved:", item.period);
+            continue;
+        }
+
+        // Immutable audit evidence for the exact live settlement source.
+        item.settlementSource = "LIVE_WORKER";
+        item.settlementRecord = {
+            period: String(actual.period),
+            number: actual.number,
+            size: actualSizeValue || expectedSize,
+            colour: actualColourValue || expectedColour
+        };
+        item.settlementVerifiedAt = new Date().toISOString();
+
+        item.actualNumber = actual.number;
+        item.actualSize = actualSizeValue || expectedSize;
+        item.actualColour = actualColourValue || expectedColour;
+        item.status = actual.number === item.number ? "MATCH" : "MISS";
+        item.evaluatedAt = new Date().toISOString();
+        changed = true;
+    }
+
+    const valid = (Array.isArray(records) ? records : [])
+        .filter(record =>
+            record && /^\d+$/.test(String(record.period)) &&
+            Number.isInteger(record.number) &&
+            record.number >= 0 && record.number <= 9
+        )
+        .sort((a, b) => {
+            const x = BigInt(a.period), y = BigInt(b.period);
+            return x > y ? -1 : x < y ? 1 : 0;
+        });
+
+    const freshValid = freshLive
+        .filter(record =>
+            record && /^\d+$/.test(String(record.period)) &&
+            Number.isInteger(record.number) &&
+            record.number >= 0 && record.number <= 9
+        )
+        .sort((a, b) => {
+            const x = BigInt(a.period), y = BigInt(b.period);
+            return x > y ? -1 : x < y ? 1 : 0;
+        });
+
+    let prediction = null;
+
+    if (freshValid.length > 0 && valid.length >= 50) {
+        const latestPeriod = String(freshValid[0].period);
+        const nextPeriod = (BigInt(latestPeriod) + 1n)
+            .toString().padStart(latestPeriod.length, "0");
+
+        // Keep only one active prediction for each upcoming period.
+        // Match periods numerically to avoid formatting or leading-zero mismatches.
+        const activeForPeriod = list.filter(item => {
+            if (!item || item.status !== "PENDING" ||
+                !/^\d+$/.test(String(item.period))) {
+                return false;
+            }
+            try {
+                return BigInt(item.period) === BigInt(nextPeriod);
+            } catch (_) {
+                return false;
+            }
+        });
+
+        if (activeForPeriod.length > 1) {
+            // Keep the newest stored prediction and expire earlier collisions.
+            const keepPrediction = activeForPeriod.reduce((latest, item) => {
+                const itemIndex = list.indexOf(item);
+                const latestIndex = list.indexOf(latest);
+                return itemIndex > latestIndex ? item : latest;
+            });
+
+            activeForPeriod.forEach(item => {
+                if (item === keepPrediction) return;
+                item.status = "EXPIRED";
+                item.expiredAt = new Date().toISOString();
+                item.expiryReason = "Duplicate active prediction for same normalized period";
+                changed = true;
+            });
+
+            prediction = keepPrediction;
+        } else {
+            prediction = activeForPeriod[0] || null;
+        }
+
+        // Refresh only legacy pending predictions missing validation metadata.
+        const hasCurrentEvidence = prediction &&
+            typeof prediction.signalAllowed === "boolean" &&
+            Number.isFinite(prediction.validationScore) &&
+            typeof prediction.signalFilterReason === "string";
+
+        if (prediction &&
+            prediction.status === "PENDING" &&
+            (!String(prediction.model || "").startsWith("history-v7-") ||
+             !hasCurrentEvidence)) {
+            // Preserve the old prediction as an audit record.
+            prediction.status = "EXPIRED";
+            prediction.expiredAt = new Date().toISOString();
+            prediction.expiryReason =
+                "Replaced because current validation evidence was missing";
+            prediction = null;
+            changed = true;
+        }
+
+        if (!prediction) {
+            const sample = valid.slice(0, Math.min(100, valid.length));
+            const modelResult = selectWingoPredictionModel(sample);
+            const number = modelResult.number;
+
+            const colour = number === 0 ? "RED/VIOLET" :
+                number === 5 ? "GREEN/VIOLET" :
+                number % 2 === 0 ? "RED" : "GREEN";
+
+            const auditCreatedAt = new Date().toISOString();
+            const sourceMeta = wingoSourceMetaByTimeframe[tf] || null;
+
+            prediction = {
+                period: nextPeriod,
+                auditVersion: 1,
+                auditId: tf + ":" + nextPeriod + ":" + Date.now(),
+                targetPeriod: nextPeriod,
+                sourceType: "LIVE_WORKER_HISTORY",
+                sourceSnapshot: sample.slice(-20).map(record => ({
+                    period: String(record.period),
+                    number: Number(record.number)
+                })),
+                sourceMetaSnapshot: sourceMeta ? { ...sourceMeta } : null,
+                experimental: true,
+                confidenceType: "historical-validation-not-probability",
+                riskMode: "FLAT_ONLY",
+                moneyFlowAvailable: false,
+                number,
+                top3Numbers: Array.isArray(modelResult.top3)
+                    ? modelResult.top3.slice(0, 3) : [number],
+                size: number >= 5 ? "BIG" : "SMALL",
+                colour,
+                status: "PENDING",
+                sampleSize: sample.length,
+                model: "history-v7-" + modelResult.method,
+                signalAllowed: modelResult.signalAllowed,
+                signalFilterReason: modelResult.signalFilterReason,
+                historicalSizeAccuracy: modelResult.sizeAccuracy,
+                historicalNumberAccuracy: modelResult.numberAccuracy,
+                historicalTop3Accuracy: modelResult.top3Accuracy,
+                backtestCount: modelResult.tested,
+                modelStats: modelResult.modelStats,
+                trainingSizeAccuracy: modelResult.trainingSizeAccuracy,
+                trainingTestCount: modelResult.trainingTestCount,
+                confidence: modelResult.confidence,
+                confidenceReason: modelResult.confidenceReason,
+                validationScore: modelResult.validationScore,
+                createdAt: auditCreatedAt
+            };
+
+            list.push(prediction);
+            changed = true;
+        }
+    }
+
+    let storageSaved = true;
+
+    if (changed || !Array.isArray(store[tf])) {
+        // Retain every active prediction and the latest 500 evaluated records.
+        const pendingRecords = list.filter(item =>
+            item && item.status === "PENDING"
+        );
+        const evaluatedRecords = list
+            .filter(item =>
+                item &&
+                ["MATCH", "MISS", "EXPIRED"].includes(item.status) &&
+                (item.status === "EXPIRED" ||
+                    (Number.isFinite(Date.parse(item.evaluatedAt || "")) &&
+                     Date.parse(item.evaluatedAt) <= Date.now()))
+            )
+            .slice(-500);
+
+        const retained = new Set([
+            ...pendingRecords,
+            ...evaluatedRecords
+        ]);
+
+        store[tf] = list.filter(item => retained.has(item));
+        try {
+            const serializedStore = JSON.stringify(store);
+            localStorage.setItem(
+                WINGO_LOCKED_PREDICTIONS_KEY,
+                serializedStore
+            );
+
+            const savedStore = localStorage.getItem(
+                WINGO_LOCKED_PREDICTIONS_KEY
+            );
+
+            if (savedStore !== serializedStore) {
+                storageSaved = false;
+                console.warn("Prediction storage verification failed.");
+            }
+        } catch (error) {
+            storageSaved = false;
+            console.warn("Prediction storage save:", error);
+        }
+    }
+
+    // Select the most recently settled prediction by its evaluation time.
+    const lastEvaluated = list
+        .filter(item => item.status === "MATCH" || item.status === "MISS")
+        .reduce((latest, item) => {
+            if (!latest) return item;
+
+            const now = Date.now();
+            const parsedItemTime = Date.parse(item.evaluatedAt || "");
+            const parsedLatestTime = Date.parse(latest.evaluatedAt || "");
+
+            const itemTime = Number.isFinite(parsedItemTime) &&
+                parsedItemTime <= now ? parsedItemTime : -1;
+            const latestTime = Number.isFinite(parsedLatestTime) &&
+                parsedLatestTime <= now ? parsedLatestTime : -1;
+
+            return itemTime >= latestTime ? item : latest;
+        }, null);
+
+    return {
+        prediction,
+        lastEvaluated,
+        history: list.slice().reverse(),
+        storageSaved
+    };
+}
+
+
+function renderPredictionHistory(history, baseBet, strategy) {
+    const host = document.getElementById("predictionHistory");
+    if (!host) return;
+
+    const rows = (Array.isArray(history) ? history : []).slice(0, 30);
+    if (!rows.length) {
+        host.innerHTML = '<p class="text-xs text-slate-400">Abhi koi locked prediction record nahi hai.</p>';
+        return;
+    }
+
+    const body = rows.map(item => {
+        const status = item.status === "MATCH" ? "PASS" :
+            item.status === "MISS" ? "FAIL" : "PENDING";
+        const color = status === "PASS" ? "text-emerald-400" :
+            status === "FAIL" ? "text-rose-400" : "text-amber-300";
+        const actual = Number.isInteger(item.actualNumber)
+            ? String(item.actualNumber) : "—";
+        return `<tr class="border-t border-slate-800">
+            <td class="px-2 py-2 font-mono text-[9px]">${escapeHtml(item.period)}</td>
+            <td class="px-2 py-2">${escapeHtml(item.number)} · ${escapeHtml(item.size)}</td>
+            <td class="px-2 py-2">${actual}</td>
+            <td class="px-2 py-2 font-bold ${color}">${status}</td>
+        </tr>`;
+    }).join("");
+
+    const passed = rows.filter(x => x.status === "MATCH").length;
+    const failed = rows.filter(x => x.status === "MISS").length;
+    const pending = rows.filter(x => x.status === "PENDING").length;
+
+    host.innerHTML = `
+        <p class="text-[10px] text-slate-300 mb-2">
+            <span class="text-emerald-400 font-bold">PASS ${passed}</span>
+            · <span class="text-rose-400 font-bold">FAIL ${failed}</span>
+            · <span class="text-amber-300 font-bold">PENDING ${pending}</span>
+        </p>
+        <table class="w-full text-left text-[10px]">
+            <thead class="text-slate-500"><tr>
+                <th class="px-2 py-2">Period</th><th class="px-2 py-2">Prediction</th>
+                <th class="px-2 py-2">Actual</th><th class="px-2 py-2">Result</th>
+            </tr></thead><tbody>${body}</tbody>
+        </table>
+        <p class="text-[9px] text-amber-300 mt-2">Experimental analysis only. No actual bets, money-flow data, or guaranteed outcomes are represented.</p>`;
+}
+
+
+
+function escapeHtml(value) {
+    return String(value).replace(/[&<>"']/g, char => ({
+        "&": "&amp;",
+        "<": "&lt;",
+        ">": "&gt;",
+        '"': "&quot;",
+        "'": "&#39;"
+    })[char]);
+}
+
+let martingaleSimulationCache = null;
+
+function renderMartingaleStrategyCard() {
+    if (!martingaleSimulationCache) {
+        const simulations = 10000;
+        const rounds = 500;
+        const startingBalance = 1000;
+        const baseBet = 10;
+
+        let totalBalance = 0;
+        let profitable = 0;
+        let below100 = 0;
+
+        for (let simulation = 0; simulation < simulations; simulation++) {
+            let balance = startingBalance;
+            let bet = baseBet;
+
+            for (let round = 0; round < rounds; round++) {
+                if (bet > balance) break;
+
+                balance -= bet;
+                const result = Math.floor(Math.random() * 10);
+
+                if ([1, 3, 7, 9].includes(result)) {
+                    balance += bet * 2;
+                    bet = baseBet;
+                } else if (result === 5) {
+                    balance += bet * 1.5;
+                    bet = baseBet;
+                } else {
+                    bet *= 2;
+                }
+            }
+
+            totalBalance += balance;
+            if (balance > startingBalance) profitable++;
+            if (balance < 100) below100++;
+        }
+
+        martingaleSimulationCache = {
+            average: totalBalance / simulations,
+            profitRate: profitable / simulations * 100,
+            below100Rate: below100 / simulations * 100
+        };
+    }
+
+    const result = martingaleSimulationCache;
+    const money = value => "₹" + value.toFixed(1);
+    const percent = value => value.toFixed(1) + "%";
+
+    return `
+        <div class="col-span-1 sm:col-span-2 rounded-lg border border-amber-800 bg-slate-950 p-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+                <strong class="text-sm text-amber-300">25TH STRATEGY · MARTINGALE</strong>
+                <span class="text-[10px] text-slate-400">BANKROLL SIMULATOR</span>
+            </div>
+            <p class="text-[10px] text-slate-400 mt-1">
+                10,000 simulations · 500 rounds · Starting ₹1,000 · Base bet ₹10
+            </p>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
+                <div class="rounded-lg bg-slate-900 p-3">
+                    <div class="text-[10px] text-slate-400">AVERAGE FINAL BALANCE</div>
+                    <strong class="text-lg text-white">${money(result.average)}</strong>
+                </div>
+                <div class="rounded-lg bg-slate-900 p-3">
+                    <div class="text-[10px] text-slate-400">BALANCE ABOVE ₹1,000</div>
+                    <strong class="text-lg text-white">${percent(result.profitRate)}</strong>
+                </div>
+                <div class="rounded-lg bg-slate-900 p-3">
+                    <div class="text-[10px] text-slate-400">BALANCE BELOW ₹100</div>
+                    <strong class="text-lg text-white">${percent(result.below100Rate)}</strong>
+                </div>
+            </div>
+            <p class="text-[9px] text-slate-500 mt-3">
+                Wins reset bet to ₹10; losses double the next bet. Simulation stops when
+                the next bet exceeds available balance. Random simulation, not a future prediction.
+            </p>
+        </div>`;
+}
+
+function renderStrategyHistory(records, baseBet) {
+    const host = document.getElementById("strategyHistory");
+    if (!host) return;
+
+    const valid = (Array.isArray(records) ? records : [])
+        .filter(r =>
+            r && /^\d+$/.test(String(r.period)) &&
+            Number.isInteger(Number(r.number)) &&
+            Number(r.number) >= 0 && Number(r.number) <= 9
+        )
+        .slice()
+        .sort((a, b) => {
+            const x = BigInt(a.period), y = BigInt(b.period);
+            return x > y ? -1 : x < y ? 1 : 0;
+        })
+        .reverse();
+
+    const colourOf = r => {
+        const raw = String(r.color || r.colour || "").toUpperCase();
+        if (["RED", "GREEN", "VIOLET"].includes(raw)) return raw;
+        const n = Number(r.number);
+        if (n === 0 || n === 5) return "VIOLET";
+        return n % 2 === 0 ? "RED" : "GREEN";
+    };
+
+    const configs = [
+        ["Frequency 10", a => majority(a.slice(-10))],
+        ["Frequency 20", a => majority(a.slice(-20))],
+        ["Frequency 50", a => majority(a.slice(-50))],
+        ["Weighted Recency", a => weighted(a.slice(-15))],
+        ["Streak Following", a => streak(a, false)],
+        ["Streak Reversal", a => streak(a, true)],
+        ["Transition Matrix", a => transition(a)],
+        ["N-Gram Pattern", a => ngram(a)],
+        ["Momentum", a => momentum(a)],
+        ["Mean Reversion", a => opposite(majority(a.slice(-10)))],
+        ["Bayesian Estimate", a => bayesian(a.slice(-20))],
+        ["Alternating Pattern", a => alternating(a)]
+    ];
+
+    function majority(a) {
+        if (!a.length) return null;
+        const counts = {};
+        a.forEach(x => counts[x] = (counts[x] || 0) + 1);
+        return Object.keys(counts).sort((x, y) =>
+            counts[y] - counts[x] || String(x).localeCompare(String(y))
+        )[0];
+    }
+
+    function opposite(x) {
+        if (x === "BIG") return "SMALL";
+        if (x === "SMALL") return "BIG";
+        if (x === "RED") return "GREEN";
+        if (x === "GREEN") return "RED";
+        return x;
+    }
+
+    function weighted(a) {
+        let scores = {};
+        a.forEach((x, i) => {
+            scores[x] = (scores[x] || 0) + i + 1;
+        });
+        return Object.keys(scores).sort((x, y) =>
+            scores[y] - scores[x] || String(x).localeCompare(String(y))
+        )[0] || null;
+    }
+
+    function streak(a, reverse) {
+        if (!a.length) return null;
+        const last = a[a.length - 1];
+        let count = 0;
+        for (let i = a.length - 1; i >= 0 && a[i] === last; i--) count++;
+        return reverse && count >= 2 ? opposite(last) : last;
+    }
+
+    function transition(a) {
+        if (a.length < 2) return majority(a);
+        const last = a[a.length - 1];
+        const following = [];
+        for (let i = 0; i < a.length - 1; i++) {
+            if (a[i] === last) following.push(a[i + 1]);
+        }
+        return majority(following) || majority(a.slice(-10));
+    }
+
+    function ngram(a) {
+        if (a.length < 3) return majority(a);
+        const pattern = a.slice(-2).join("|");
+        const following = [];
+        for (let i = 0; i < a.length - 2; i++) {
+            if (a[i] + "|" + a[i + 1] === pattern)
+                following.push(a[i + 2]);
+        }
+        return following.length >= 2
+            ? majority(following) : majority(a.slice(-10));
+    }
+
+    function momentum(a) {
+        if (a.length < 10) return majority(a);
+        const recent = a.slice(-5);
+        const previous = a.slice(-10, -5);
+        const r = recent.filter(x => x === a[a.length - 1]).length;
+        const p = previous.filter(x => x === a[a.length - 1]).length;
+        return r >= p ? majority(recent) : majority(previous);
+    }
+
+    function bayesian(a) {
+        if (!a.length) return null;
+        const counts = {};
+        a.forEach(x => counts[x] = (counts[x] || 0) + 1);
+        const categories = [...new Set(a)];
+        categories.sort((x, y) =>
+            ((counts[y] || 0) + 1) - ((counts[x] || 0) + 1)
+        );
+        return categories[0] || null;
+    }
+
+    function alternating(a) {
+        if (a.length >= 4) {
+            const last = a.slice(-4);
+            if (last[0] === last[2] && last[1] === last[3] &&
+                last[0] !== last[1]) return opposite(last[3]);
+        }
+        return majority(a.slice(-10));
+    }
+
+    function makeCards(label, sequence) {
+        if (sequence.length < 21) return [];
+
+        return configs.map(([name, predictor]) => {
+            let tested = 0;
+            let wins = 0;
+            const recent = [];
+
+            for (let i = 20; i < sequence.length; i++) {
+                const past = sequence.slice(0, i);
+                const signal = predictor(past);
+                const actual = sequence[i];
+                if (signal == null) continue;
+
+                tested++;
+                const pass = signal === actual;
+                if (pass) wins++;
+
+                if (i >= sequence.length - 10) {
+                    recent.push({
+                        period: String(valid[i].period),
+                        signal,
+                        actual,
+                        pass
+                    });
+                }
+            }
+
+            const rawNext = predictor(sequence);
+            const recentWins = recent.filter(r => r.pass).length;
+            const reverseNeeded = recent.length === 10 && recentWins < 5;
+            const reversedNext = reverseNeeded ? opposite(rawNext) : rawNext;
+            const reversed = reverseNeeded && reversedNext !== rawNext;
+            const next = reversedNext;
+            const rate = tested ? wins / tested * 100 : null;
+            const recentRate = recent.length
+                ? recentWins / recent.length * 100 : null;
+
+            return {
+                label,
+                name,
+                next,
+                rawNext,
+                reverseNeeded,
+                reversed,
+                recentWins,
+                recentRate,
+                tested,
+                wins,
+                losses: tested - wins,
+                rate,
+                recent
+            };
+        });
+    }
+
+    const sizeSequence = valid.map(r =>
+        Number(r.number) >= 5 ? "BIG" : "SMALL"
+    );
+
+    const colourSequence = valid.map(colourOf);
+
+    const cards = [
+        ...makeCards("BIG / SMALL", sizeSequence),
+        ...makeCards("COLOUR", colourSequence)
+    ];
+
+    if (!cards.length) {
+        host.innerHTML =
+            '<p class="text-xs text-slate-400">Strategies ke liye kam se kam 21 valid historical results chahiye.</p>';
+        return;
+    }
+
+    const latestPeriod = valid.length ? String(valid[valid.length - 1].period) : "";
+    const period = latestPeriod
+        ? (BigInt(latestPeriod) + 1n)
+            .toString().padStart(latestPeriod.length, "0")
+        : "Waiting";
+
+
+    // Restore the original 7/10, 8/10 and 9/10 BIG/SMALL analysis.
+    // Walk-forward: each historical signal uses only its preceding 10 results.
+    const thresholdRows = {};
+
+    for (const threshold of [7, 8, 9]) {
+        const rows = [];
+
+        for (let i = 10; i < valid.length; i++) {
+            const sample = valid.slice(i - 10, i);
+            const big = sample.filter(r => Number(r.number) >= 5).length;
+            const small = 10 - big;
+            const signal = big >= threshold ? "BIG" :
+                small >= threshold ? "SMALL" : "WAIT";
+
+            if (signal === "WAIT") continue;
+
+            const actual = Number(valid[i].number) >= 5 ? "BIG" : "SMALL";
+            rows.push({
+                period: String(valid[i].period),
+                signal,
+                actual,
+                pass: signal === actual
+            });
+        }
+
+        thresholdRows[threshold] = rows;
+    }
+
+    const latestTen = valid.slice(-10);
+    const nextBig = latestTen.filter(r => Number(r.number) >= 5).length;
+    const nextSmall = latestTen.length - nextBig;
+
+    const fallbackSignal = nextBig === nextSmall
+        ? (latestTen.length && Number(latestTen[latestTen.length - 1].number) >= 5 ? "BIG" : "SMALL")
+        : nextBig > nextSmall ? "BIG" : "SMALL";
+
+    const nextPeriod = valid.length
+        ? (BigInt(valid[valid.length - 1].period) + 1n)
+            .toString().padStart(String(valid[valid.length - 1].period).length, "0")
+        : "Awaiting live period";
+
+    const nextThresholdSignals = [7, 8, 9].map(threshold => {
+        let signal = fallbackSignal;
+        if (latestTen.length === 10) {
+            if (nextBig >= threshold) signal = "BIG";
+            else if (nextSmall >= threshold) signal = "SMALL";
+        }
+        return { threshold, signal };
+    });
+
+    const thresholdPanel = `
+        <div class="rounded-xl border border-cyan-800 bg-slate-900 p-3 mb-3">
+            <strong class="text-sm text-cyan-300">NEXT ROUND · 7/10, 8/10 & 9/10 STRATEGIES</strong>
+            <p class="text-[10px] text-slate-400 mt-1">
+                Period ${nextPeriod} · Latest ${latestTen.length}/10 results
+                · BIG ${nextBig} / SMALL ${nextSmall}
+            </p>
+            <div class="grid grid-cols-3 gap-2 mt-3">
+                ${nextThresholdSignals.map(item => `
+                    <div class="rounded-lg bg-slate-950 border border-slate-800 p-2 text-center">
+                        <p class="text-[10px] text-slate-400">TREND ${item.threshold}/10</p>
+                        <p class="font-black text-sm ${
+                            item.signal === "BIG" ? "text-emerald-400" : "text-rose-400"
+                        }">${item.signal}</p>
+                    </div>
+                `).join("")}
+            </div>
+            <p class="text-[9px] text-slate-500 mt-2">
+                Historical pattern analysis only; no future outcome is guaranteed.
+            </p>
+        </div>
+        <div class="mb-3">
+            <strong class="text-sm text-slate-200">SEPARATE 7/10, 8/10 & 9/10 HISTORICAL ANALYSIS</strong>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 mt-2">
+                ${[7, 8, 9].map(threshold => {
+                    const rows = thresholdRows[threshold] || [];
+                    const wins = rows.filter(r => r.pass).length;
+                    const losses = rows.length - wins;
+                    const rate = rows.length ? (wins / rows.length * 100).toFixed(1) : "—";
+                    const recent = rows.slice(-20).reverse().map(r => `
+                        <tr class="border-t border-slate-800">
+                            <td class="px-2 py-1.5 font-mono">${r.period}</td>
+                            <td class="px-2 py-1.5">${r.signal}</td>
+                            <td class="px-2 py-1.5">${r.actual}</td>
+                            <td class="px-2 py-1.5 font-bold ${r.pass ? "text-emerald-400" : "text-rose-400"}">${r.pass ? "PASS" : "FAIL"}</td>
+                        </tr>
+                    `).join("");
+
+                    return `
+                        <div class="rounded-lg border border-slate-700 bg-slate-950 p-3">
+                            <div class="flex justify-between gap-2">
+                                <strong class="text-xs text-slate-200">Trend ${threshold}/10</strong>
+                                <strong class="text-xs text-cyan-300">${rate}% hit rate</strong>
+                            </div>
+                            <p class="text-[10px] text-slate-400 mt-1">
+                                PASS ${wins} · FAIL ${losses} · Signals ${rows.length}
+                                · WAIT ${Math.max(0, valid.length - 10 - rows.length)}
+                            </p>
+                            <div class="overflow-x-auto mt-2">
+                                <table class="w-full text-left text-[9px]">
+                                    <thead class="text-slate-500"><tr>
+                                        <th class="px-2 py-1">Period</th>
+                                        <th class="px-2 py-1">Signal</th>
+                                        <th class="px-2 py-1">Actual</th>
+                                        <th class="px-2 py-1">Outcome</th>
+                                    </tr></thead>
+                                    <tbody>${recent || '<tr><td colspan="4" class="p-2 text-slate-500">No signals yet</td></tr>'}</tbody>
+                                </table>
+                            </div>
+                        </div>`;
+                }).join("")}
+            </div>
+        </div>`;
+
+    const html = cards.map((c, index) => {
+        const signalClass = c.next === "BIG" || c.next === "GREEN"
+            ? "text-emerald-400"
+            : c.next === "SMALL" || c.next === "RED"
+                ? "text-rose-400" : "text-violet-400";
+
+        const recent = c.recent.slice(-10).reverse().map(r => `
+            <tr class="border-t border-slate-800">
+                <td class="px-2 py-1 font-mono">${r.period}</td>
+                <td class="px-2 py-1">${r.signal}</td>
+                <td class="px-2 py-1">${r.actual}</td>
+                <td class="px-2 py-1 font-bold ${r.pass ? "text-emerald-400" : "text-rose-400"}">${r.pass ? "PASS" : "FAIL"}</td>
+            </tr>
+        `).join("");
+
+        return `
+            <div class="rounded-lg border border-slate-700 bg-slate-900 p-3">
+                <div class="flex justify-between gap-2">
+                    <strong class="text-xs text-slate-200">${index + 1}. ${c.name}</strong>
+                    <span class="text-[9px] text-slate-400">${c.label}</span>
+                </div>
+                <p class="text-[10px] text-slate-500 mt-1">NEXT · ${period}</p>
+                <p class="font-black text-lg ${signalClass} mt-1">${c.next || "WAIT"}</p>
+                <p class="text-[9px] text-slate-400 mt-1">
+                    RAW: ${c.rawNext || "WAIT"} · LAST 10: ${c.recentWins}/10 PASS
+                    · ${c.reversed ? "REVERSED" : c.reverseNeeded ? "NO VALID OPPOSITE" : "ORIGINAL"}
+                </p>
+                <div class="grid grid-cols-3 gap-1 mt-2 text-center">
+                    <div><p class="text-[9px] text-slate-500">HIT RATE</p>
+                        <strong class="text-xs">${c.rate === null ? "—" : c.rate.toFixed(1) + "%"}</strong></div>
+                    <div><p class="text-[9px] text-slate-500">PASS</p>
+                        <strong class="text-xs text-emerald-400">${c.wins}</strong></div>
+                    <div><p class="text-[9px] text-slate-500">FAIL</p>
+                        <strong class="text-xs text-rose-400">${c.losses}</strong></div>
+                </div>
+                <details class="mt-2">
+                    <summary class="cursor-pointer text-[10px] text-cyan-300">
+                        Latest 10 history · ${c.recentWins}/10 PASS
+                        · ${c.reversed ? "Next signal reversed" : "Original signal"}
+                    </summary>
+                    <div class="overflow-x-auto mt-2">
+                        <table class="w-full text-left text-[9px]">
+                            <thead class="text-slate-500"><tr>
+                                <th class="px-2 py-1">Period</th>
+                                <th class="px-2 py-1">Signal</th>
+                                <th class="px-2 py-1">Actual</th>
+                                <th class="px-2 py-1">Result</th>
+                            </tr></thead>
+                            <tbody>${recent || '<tr><td colspan="4">No history</td></tr>'}</tbody>
+                        </table>
+                    </div>
+                </details>
+                <p class="text-[9px] text-slate-500 mt-2">
+                    Overall tested: ${c.tested} · Overall PASS: ${c.wins} · FAIL: ${c.losses}
+                </p>
+            </div>`;
+    }).join("");
+
+    host.innerHTML = thresholdPanel + `
+        <div class="rounded-lg border border-cyan-900 bg-slate-950 p-3 mb-3">
+            <strong class="text-sm text-cyan-300">24 INDEPENDENT STRATEGY ANALYSES</strong>
+            <p class="text-[10px] text-slate-400 mt-1">
+                Period ${period} · Historical records ${valid.length} ·
+                12 BIG/SMALL + 12 COLOUR
+            </p>
+            <p class="text-[9px] text-slate-500 mt-2">
+                Har strategy ka walk-forward historical test alag hai.
+                Hit rate past results hai, future guarantee nahi.
+                Colour mapping: 0/5 Violet, even numbers Red, odd numbers Green.
+            </p>
+        </div>
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">${html}${renderMartingaleStrategyCard()}</div>`;
+}
+
+function renderDashboard() {
+    const tf = globalState.activeTimeframe || "30s";
+    const live = latestLiveWingoRecordsByTimeframe[tf] || [];
+    const validLive = live.filter(r =>
+        r && ["BIG", "SMALL"].includes(r.size) &&
+        Number.isInteger(r.number) && r.number >= 0 && r.number <= 9
+    );
+
+    const trend = classifyTrend(validLive);
+    const big = validLive.slice(0, 10).filter(r => r.size === "BIG").length;
+    const small = validLive.slice(0, 10).length - big;
+    const numberCounts = {};
+
+    validLive.slice(0, 10).forEach(r => {
+        numberCounts[r.number] = (numberCounts[r.number] || 0) + 1;
+    });
+
+    const frequency = Object.entries(numberCounts)
+        .sort((a, b) => b[1] - a[1])
+        .map(([n, count]) => n + " (" + count + ")")
+        .join(", ");
+
+    const recentTen = validLive.slice(0, 10);
+    const streakSize = validLive.length ? validLive[0].size : null;
+    let streakCount = 0;
+
+    if (streakSize) {
+        for (const record of validLive) {
+            if (record.size !== streakSize) break;
+            streakCount++;
+        }
+    }
+
+    const allNumberCounts = Array.from({ length: 10 }, (_, n) => {
+        const count = recentTen.filter(r => r.number === n).length;
+        return { number: n, count };
+    });
+
+    const highestFrequency = Math.max(
+        0, ...allNumberCounts.map(item => item.count)
+    );
+    const mostFrequentNumbers = highestFrequency > 0
+        ? allNumberCounts
+            .filter(item => item.count === highestFrequency)
+            .map(item => item.number)
+            .join(", ")
+        : "None";
+
+    const streakEl = document.getElementById("streakStats");
+    const numberFrequencyEl = document.getElementById("numberFrequency");
+    const numberFrequencyTopEl = document.getElementById("numberFrequencyTop");
+
+    if (streakEl) {
+        streakEl.textContent = streakSize
+            ? streakSize + " · " + streakCount + " consecutive"
+            : "No live results";
+        streakEl.className = streakSize === "BIG"
+            ? "text-sm font-bold text-emerald-400"
+            : "text-sm font-bold text-rose-400";
+    }
+
+    if (numberFrequencyEl) {
+        numberFrequencyEl.textContent = allNumberCounts
+            .map(item => item.number + ": " + item.count)
+            .join("  ·  ");
+    }
+
+    if (numberFrequencyTopEl) {
+        numberFrequencyTopEl.textContent = highestFrequency
+            ? "Most frequent: " + mostFrequentNumbers +
+              " · " + highestFrequency + " times"
+            : "No number frequency data available";
+    }
+
+    // One immutable experimental prediction for the next period.
+    const predictionHistory = latestWingoRecordsByTimeframe[tf] || [];
+    const predictionState = getLockedWingoPrediction(
+        tf, predictionHistory, validLive
+    );
+    const upcomingPrediction = predictionState.prediction;
+    recordWingoPerformance(tf, predictionState.history);
+    renderWingoPerformanceDashboard();
+    const predictedNumber = upcomingPrediction &&
+        upcomingPrediction.signalAllowed === true
+        ? upcomingPrediction.number : null;
+    const predictedColour = upcomingPrediction &&
+        upcomingPrediction.signalAllowed === true
+        ? upcomingPrediction.colour : null;
+
+    const signal = document.getElementById("signalBox");
+    const number = document.getElementById("numberSignal");
+    const color = document.getElementById("colorSignal");
+    const pattern = document.getElementById("detectedPattern");
+
+    // Display the locked signal for the upcoming period.
+    if (signal) {
+        signal.textContent = !upcomingPrediction
+            ? "WAIT"
+            : upcomingPrediction.signalAllowed !== true
+                ? "WAIT · VALIDATION REQUIRED"
+                : upcomingPrediction.size + " · NEXT ROUND";
+        signal.className = "text-2xl font-black " +
+            (!upcomingPrediction ? "text-amber-400" :
+             upcomingPrediction.size === "BIG"
+                ? "text-emerald-400" : "text-rose-400");
+    }
+
+    if (number) {
+        number.textContent = predictedNumber === null
+            ? "Unavailable" : String(predictedNumber);
+        number.className = "text-3xl font-black text-cyan-400";
+    }
+
+    if (color) {
+        color.textContent = predictedColour || "Unavailable";
+        color.className = "text-xs font-black " +
+            (!predictedColour ? "text-slate-400" :
+             predictedColour.includes("GREEN") ? "text-emerald-400" :
+             predictedColour.includes("RED") &&
+             !predictedColour.includes("VIOLET") ? "text-rose-400" :
+             "text-purple-400");
+    }
+
+    if (pattern) {
+        const evaluated = predictionState.lastEvaluated;
+        const top3 = upcomingPrediction &&
+            Array.isArray(upcomingPrediction.top3Numbers)
+            ? upcomingPrediction.top3Numbers.join(" · ")
+            : (upcomingPrediction ? String(upcomingPrediction.number) : "");
+
+        pattern.textContent = !upcomingPrediction
+            ? "Upcoming prediction ke liye 50 valid timeframe-specific actual results aur live period chahiye. Abhi " +
+              validLive.length + " latest live results available hain."
+            : upcomingPrediction.signalAllowed !== true
+                ? "Upcoming period: " + upcomingPrediction.period +
+                  " · WAIT: " + (upcomingPrediction.signalFilterReason ||
+                      "Insufficient historical evidence") +
+                  " · Validation score: " +
+                  Number(upcomingPrediction.validationScore || 0).toFixed(1) + "%"
+                : "Upcoming period: " + upcomingPrediction.period +
+              " · Top-1: " + upcomingPrediction.number +
+              " · Top-3: " + top3 +
+              " · BIG/SMALL: " + upcomingPrediction.size +
+              " · Model: " + String(upcomingPrediction.model || "").replace("history-v7-", "") +
+              " · Historical tests: " + (upcomingPrediction.backtestCount || 0) +
+              " · Size score: " +
+              Number(upcomingPrediction.historicalSizeAccuracy || 0).toFixed(1) + "%" +
+              " · Top-1 score: " +
+              Number(upcomingPrediction.historicalNumberAccuracy || 0).toFixed(1) + "%" +
+              " · Top-3 score: " +
+              Number(upcomingPrediction.historicalTop3Accuracy || 0).toFixed(1) + "%" +
+              " · Historical score: " + (upcomingPrediction.confidence || "LOW") +
+              " · Reason: " + (upcomingPrediction.confidenceReason || "Not available") +
+              " · Validation score: " +
+              Number(upcomingPrediction.validationScore || 0).toFixed(1) + "%" +
+              " · Training selection score: " +
+              Number(upcomingPrediction.trainingSizeAccuracy || 0).toFixed(1) + "%" +
+              " (" + (upcomingPrediction.trainingTestCount || 0) + " tests)" +
+              " · Holdout model comparison: " +
+              Object.entries(upcomingPrediction.modelStats || {})
+                .map(([name, score]) =>
+                    name.toUpperCase() +
+                    " S" + Number(score.sizeAccuracy || 0).toFixed(0) + "%" +
+                    " T1 " + Number(score.top1Accuracy || 0).toFixed(0) + "%" +
+                    " T3 " + Number(score.top3Accuracy || 0).toFixed(0) + "%" +
+                    " (" + (score.tested || 0) + ")"
+                ).join(" | ") +
+              " · " + upcomingPrediction.sampleSize +
+              " actual results used. " +
+              (evaluated
+                ? "Previous period " + evaluated.period + ": " +
+                  evaluated.status + " (predicted " + evaluated.number +
+                  ", actual " + evaluated.actualNumber + "). "
+                : "") +
+              "Experimental historical estimate; guaranteed result nahi.";
+    }
+
+    const backtestEl = document.getElementById("backtestStats");
+
+    try {
+        const storedRecords = latestWingoRecordsByTimeframe[tf];
+        const allRecords = Array.isArray(storedRecords)
+            ? storedRecords
+            : validLive;
+
+        const allRecordsForStrategy = allRecords;
+        const backtest = calculateHistoricalBacktest(allRecords);
+
+        if (backtestEl) {
+            backtestEl.textContent = backtest.rate === null
+                ? "Historical backtest: " + allRecords.length +
+                  " records loaded; insufficient qualifying signals."
+                : "Historical backtest: " + backtest.rate.toFixed(1) +
+                  "% wins (" + backtest.wins + "/" + backtest.tested +
+                  " signals) · WAIT skipped: " + backtest.skipped +
+                  " · Records: " + allRecords.length +
+                  ". Historical test only; future results are unknown.";
+        }
+        const detailEl = document.getElementById("backtestDetail");
+        if (detailEl) {
+            const losses = backtest.tested - backtest.wins;
+            detailEl.textContent = backtest.rate === null
+                ? "Wins/losses breakdown unavailable until qualifying signals exist."
+                : "Wins: " + backtest.wins +
+                  " · Losses: " + losses +
+                  " · Tested signals: " + backtest.tested +
+                  " · WAIT skipped: " + backtest.skipped;
+        }
+
+        const strategyEl = document.getElementById("strategyLab");
+        if (strategyEl) {
+            const options = Object.values(backtest.strategies);
+            const eligible = options.filter(x => x.tested >= 30);
+            const best = eligible.length
+                ? eligible.reduce((a, b) =>
+                    a.lowerBound > b.lowerBound ? a : b)
+                : null;
+
+            const lines = options.map(x =>
+                x.threshold + "/10: " +
+                (x.rate === null ? "Insufficient data" :
+                    x.rate.toFixed(1) + "% (" + x.wins + "/" +
+                    x.tested + "), WAIT " + x.skipped)
+            );
+
+            strategyEl.textContent =
+                "WALK-FORWARD STRATEGY TEST · " + lines.join(" · ") +
+                (best
+                    ? " · Strongest tested threshold: " + best.threshold +
+                      "/10 (95% lower confidence bound " +
+                      best.lowerBound.toFixed(1) + "%)"
+                    : " · No threshold has 30 tested signals yet.") +
+                " Historical results only; no future win rate is guaranteed.";
+        }
+    } catch (error) {
+        console.error("Historical backtest failed:", error);
+        if (backtestEl) {
+            backtestEl.textContent =
+                "Backtest error: " + (error.message || "Unknown error");
+        }
+    }
+
+    const session = globalState.timeframes[tf] || {};
+    const totalBets = Number(session.total) || 0;
+    const wins = Number(session.wins) || 0;
+    const actualRate = totalBets > 0
+        ? (wins / totalBets * 100).toFixed(1) + "%"
+        : "No tracked bets";
+
+    const level = Math.max(0, Math.min(10, Number(session.recoveryLevel) || 0));
+    const baseBet = [10, 50, 100, 500].includes(Number(globalState.baseBet))
+        ? Number(globalState.baseBet) : 10;
+    const strategy = ["flat", "martingale"].includes(globalState.strategy)
+        ? globalState.strategy : "martingale";
+    const configuredStake = strategy === "martingale"
+        ? baseBet * Math.pow(2, level) : baseBet;
+
+    const gameNames = {
+        "30s": "WinGo 30 Seconds",
+        "1m": "WinGo 1 Minute",
+        "3m": "WinGo 3 Minutes",
+        "5m": "WinGo 5 Minutes"
+    };
+
+    const setText = (id, value) => {
+        const el = document.getElementById(id);
+        if (el) el.textContent = value;
+    };
+
+    setText("currentGame", gameNames[tf] || "WinGo " + tf);
+    setText("currentStrategy", strategy === "flat" ? "Flat" : "Martingale");
+    setText("configuredStake", String(configuredStake));
+    setText("actualWinRate", actualRate);
+    setText("moneyFlowStatus", "Amount analysis uses configured stake simulations only; real bet amounts and payout are not supplied by the live API.");
+
+    const stakeInput = document.getElementById("baseBetSetting");
+    const strategyInput = document.getElementById("strategySetting");
+    if (stakeInput) stakeInput.value = String(baseBet);
+    if (strategyInput) strategyInput.value = strategy;
+
+    setText("statTotal", String(validLive.slice(0, 10).length));
+    setText("statBig", String(big));
+    setText("statSmall", String(small));
+
+    renderPredictionHistory(predictionState.history, baseBet, strategy);
+    renderStrategyHistory(latestWingoRecordsByTimeframe[tf] || validLive, baseBet);
+}
+
+
+// WINGO_FIREBASE_INTEGRATION_V1
+// WINGO_FIREBASE_INTEGRATION_V1
+// No Firebase Authentication or login is used.
+const WINGO_HISTORY_URL =
+    "https://quant-wingo-proxy.akingstar205.workers.dev";
+
+const FIREBASE_DATABASE_URL =
+    "https://fuck-u-1fd9c-default-rtdb.firebaseio.com";
+
+const CLOUD_WRITES_ENABLED = false;
+const FIREBASE_STATE_URL =
+    FIREBASE_DATABASE_URL + "/universal-game-analyzer/state.json";
+
+let latestWingoRecords = [];
+let latestWingoRecordsByTimeframe = {
+    "30s": [], "1m": [], "3m": [], "5m": []
+};
+let latestLiveWingoRecordsByTimeframe = {
+    "30s": [], "1m": []
+};
+let wingoSourceMetaByTimeframe = {
+    "30s": null, "1m": null
+};
+let wingoHistoryLoaded = false;
+let wingoFetchInProgress = false;
+
+function firebaseWingoHistoryUrl(tf) {
+    return FIREBASE_DATABASE_URL +
+        "/universal-game-analyzer/history/wingo_" + tf + ".json";
+}
+
+function mergeWingoRecords(...groups) {
+    const unique = new Map();
+
+    for (const group of groups) {
+        const groupRecords = new Map();
+        const conflicts = new Set();
+
+        for (const rawRecord of Array.isArray(group) ? group : []) {
+            const record = normalizeWingoRecord(rawRecord);
+            if (!record) continue;
+
+            const period = record.period;
+
+            if (conflicts.has(period)) continue;
+
+            const existing = groupRecords.get(period);
+
+            if (existing && existing.number !== record.number) {
+                groupRecords.delete(period);
+                conflicts.add(period);
+                console.warn(
+                    "Conflicting Wingo records skipped for period:",
+                    period
+                );
+                continue;
+            }
+
+            groupRecords.set(period, record);
+        }
+
+        // Later groups have priority: live records override saved records.
+        for (const [period, record] of groupRecords) {
+            const previous = unique.get(period);
+
+            if (previous && previous.number !== record.number) {
+                console.warn(
+                    "Wingo saved/live result mismatch; latest source used:",
+                    period
+                );
+            }
+
+            unique.set(period, record);
+        }
+    }
+
+    return [...unique.values()]
+        .sort((a, b) => {
+            const x = BigInt(a.period);
+            const y = BigInt(b.period);
+            return x > y ? -1 : x < y ? 1 : 0;
+        })
+        .slice(0, 1000);
+}
+
+async function loadSavedWingoHistory(tf) {
+    const response = await fetch(firebaseWingoHistoryUrl(tf), {
+        cache: "no-store"
+    });
+    if (!response.ok)
+        throw new Error("Firebase history HTTP " + response.status);
+    const saved = await response.json();
+    if (!saved || typeof saved !== "object") return [];
+    return Object.values(saved).map(normalizeWingoRecord).filter(Boolean);
+}
+
+async function saveWingoHistory(tf, records) {
+    if (!CLOUD_WRITES_ENABLED) return;
+    if (!["30s", "1m"].includes(tf))
+        throw new Error("Invalid Wingo history timeframe");
+
+    if (!Array.isArray(records) || !records.length) return;
+
+    const payload = Object.create(null);
+    const conflicts = new Set();
+
+    for (const record of records) {
+        if (!record || typeof record !== "object") continue;
+
+        const period = String(record.period ?? "");
+        const rawNumber = String(record.number ?? "").trim();
+
+        if (!/^\d+$/.test(period) ||
+            !/^[0-9]$/.test(rawNumber)) {
+            continue;
+        }
+
+        const number = Number(rawNumber);
+
+        if (conflicts.has(period)) continue;
+
+        if (Object.prototype.hasOwnProperty.call(payload, period)) {
+            if (payload[period].number !== String(number)) {
+                delete payload[period];
+                conflicts.add(period);
+            }
+            continue;
+        }
+
+        payload[period] = {
+            issueNumber: period,
+            number: String(number)
+        };
+    }
+
+    if (conflicts.size) {
+        console.warn(
+            "Firebase history: conflicting duplicate periods skipped:",
+            [...conflicts]
+        );
+    }
+
+    if (!Object.keys(payload).length) {
+        console.warn("Firebase history save skipped: no unambiguous valid records");
+        return;
+    }
+
+    const response = await fetch(firebaseWingoHistoryUrl(tf), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+    });
+
+    if (!response.ok)
+        throw new Error("Firebase history save HTTP " + response.status);
+}
+
+function setIntegrationStatus(id, message, good) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    el.textContent = message;
+    el.className = "text-[10px] " +
+        (good ? "text-emerald-400" : "text-amber-400");
+}
+
+function queueFirebaseSync() {
+    clearTimeout(firebaseSyncTimer);
+    firebaseSyncTimer = setTimeout(syncFirebaseState, 1200);
+}
+
+async function syncFirebaseState() {
+    if (!CLOUD_WRITES_ENABLED) return;
+    try {
+        const response = await fetch(FIREBASE_STATE_URL, {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(globalState)
+        });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        setIntegrationStatus("firebaseStatus", "Cloud synced", true);
+    } catch (error) {
+        setIntegrationStatus("firebaseStatus", "Cloud unavailable", false);
+        console.warn("Firebase sync:", error);
+    }
+}
+
+async function loadFirebaseState() {
+    if (!CLOUD_WRITES_ENABLED) { setIntegrationStatus("firebaseStatus", "Local mode", true); return; }
+    try {
+        const response = await fetch(FIREBASE_STATE_URL, {
+            cache: "no-store"
+        });
+        if (!response.ok) throw new Error("HTTP " + response.status);
+
+        const remote = await response.json();
+        if (!remote || !remote.timeframes) {
+            setIntegrationStatus("firebaseStatus", "Cloud ready", true);
+            queueFirebaseSync();
+            return;
+        }
+
+        const hasLocalRounds = Object.values(globalState.timeframes)
+            .some(item => item && item.total > 0);
+
+        if (!hasLocalRounds) {
+            globalState = remote;
+            localStorage.setItem(
+                "universal_terminal_v90", JSON.stringify(globalState)
+            );
+            renderDashboard();
+        }
+
+        setIntegrationStatus("firebaseStatus", "Cloud connected", true);
+        if (hasLocalRounds) queueFirebaseSync();
+    } catch (error) {
+        setIntegrationStatus("firebaseStatus", "Cloud unavailable", false);
+        console.warn("Firebase load:", error);
+    }
+}
+
+function extractWingoRows(payload) {
+    const candidates = [
+        payload,
+        payload && payload.data,
+        payload && payload.data && payload.data.list,
+        payload && payload.data && payload.data.records,
+        payload && payload.list,
+        payload && payload.records,
+        payload && payload.result
+    ];
+
+    for (const candidate of candidates) {
+        if (Array.isArray(candidate)) return candidate;
+    }
+    return [];
+}
+
+function normalizeWingoRecord(row) {
+    if (!row || typeof row !== "object") return null;
+
+    const period = String(
+        row.issueNumber ?? row.issue ?? row.period ??
+        row.issue_no ?? row.periodNumber ?? ""
+    );
+
+    const rawNumber =
+        row.number ?? row.openNumber ?? row.result ??
+        row.lotteryNumber ?? row.open_num;
+
+    const numberText = String(rawNumber ?? "").split(",")[0].trim();
+    const number = /^[0-9]$/.test(numberText)
+        ? Number(numberText) : NaN;
+
+    if (!/^\d+$/.test(period) ||
+        !Number.isInteger(number) || number < 0 || number > 9)
+        return null;
+
+    const normalizedPeriod = BigInt(period).toString();
+
+    return {
+        period: normalizedPeriod,
+        number,
+        size: number >= 5 ? "BIG" : "SMALL",
+        color: number === 0 ? "RED/VIOLET" : number === 5
+            ? "GREEN/VIOLET"
+            : number % 2 === 0 ? "RED" : "GREEN"
+    };
+}
+
+const wingoFetchLocks = { "30s": false, "1m": false };
+
+
+async function settleWithin(promise, ms, fallback) {
+    let timer;
+    try {
+        return await Promise.race([
+            promise,
+            new Promise(resolve => {
+                timer = setTimeout(() => resolve(fallback), ms);
+            })
+        ]);
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+async function fetchWithTimeout(url, options = {}, ms = 15000) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), ms);
+    try {
+        return await fetch(url, {
+            ...options,
+            signal: controller.signal
+        });
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+
+
+async function fetchWingoHistory(tf = globalState.activeTimeframe) {
+    if (!["30s", "1m"].includes(tf)) return;
+    if (wingoFetchLocks[tf]) return;
+
+    wingoFetchLocks[tf] = true;
+    const isActive = () => globalState.activeTimeframe === tf;
+
+    if (isActive())
+        setIntegrationStatus("apiStatus", "Connecting to " + tf + " live feed...", false);
+
+    try {
+        // Fetch live Worker data FIRST. Firebase must never block live results.
+        const response = await fetchWithTimeout(
+            WINGO_HISTORY_URL + "?game=" + encodeURIComponent(tf) +
+            "&ts=" + Date.now(),
+            { cache: "no-store" },
+            15000
+        );
+
+        if (!response.ok)
+            throw new Error("Worker HTTP " + response.status);
+
+        const payload = await response.json();
+
+        const sourceMeta = payload && payload.meta &&
+            typeof payload.meta === "object" ? payload.meta : null;
+
+        wingoSourceMetaByTimeframe[tf] = sourceMeta ? {
+            receivedAt: new Date().toISOString(),
+            returnedRecords: Number(sourceMeta.returnedRecords) || 0,
+            totalRecords: Number(sourceMeta.upstreamTotalCount) || 0,
+            currentPage: Number(sourceMeta.upstreamPage) || 0,
+            totalPages: Number(sourceMeta.upstreamTotalPages) || 0,
+            historyComplete: sourceMeta.historyComplete === true,
+            historyScope: String(sourceMeta.historyScope || "unknown")
+        } : null;
+
+        const rows = extractWingoRows(payload);
+        // Reject invalid and conflicting duplicate periods before prediction settlement.
+        // mergeWingoRecords keeps one copy of identical results and rejects
+        // a period entirely when the same source supplies conflicting numbers.
+        const liveRecords = mergeWingoRecords(rows);
+
+        if (!liveRecords.length)
+            throw new Error("No valid " + tf + " live records");
+
+        // Display live results immediately, before Firebase is contacted.
+        latestLiveWingoRecordsByTimeframe[tf] = liveRecords;
+        latestWingoRecordsByTimeframe[tf] = liveRecords;
+        if (isActive()) {
+            latestWingoRecords = liveRecords;
+            renderWingoHistory(liveRecords);
+        }
+
+        // Firebase is optional history storage; limit its waiting time.
+        const saved = await settleWithin(
+            loadSavedWingoHistory(tf).catch(error => {
+                console.warn("Saved " + tf + " history:", error);
+                return [];
+            }),
+            5000,
+            []
+        );
+
+        const merged = mergeWingoRecords(saved, liveRecords);
+        latestWingoRecordsByTimeframe[tf] = merged;
+
+        // Background-independent prediction settlement and performance tracking.
+        // Uses fresh live records only for exact-period PASS/FAIL evaluation.
+        const automaticPredictionState =
+            getLockedWingoPrediction(tf, merged, liveRecords);
+
+        if (automaticPredictionState.storageSaved) {
+            recordWingoPerformance(tf, automaticPredictionState.history);
+        } else {
+            console.warn(
+                "Performance recording skipped because prediction storage was not verified:",
+                tf
+            );
+        }
+
+        // Merge legacy local predictions with Firebase and persist both histories.
+        const cloudSyncResult = await syncWingoPredictionCloud(tf);
+
+        renderWingoPerformanceDashboard();
+
+        const sourceInfo = wingoSourceMetaByTimeframe[tf];
+        const sourceSummary = sourceInfo
+            ? " · Source " + sourceInfo.returnedRecords +
+                (sourceInfo.totalRecords > 0
+                    ? "/" + sourceInfo.totalRecords : "") +
+                (sourceInfo.currentPage > 0
+                    ? " · Page " + sourceInfo.currentPage +
+                        (sourceInfo.totalPages > 0
+                            ? "/" + sourceInfo.totalPages : "")
+                    : "") +
+                (sourceInfo.historyComplete
+                    ? " · Complete"
+                    : " · Latest page only")
+            : "";
+
+        // Automatic PASS/FAIL uses only fresh live results and exact period matches.
+
+        if (isActive()) {
+            latestWingoRecords = merged;
+            renderWingoHistory(merged);
+
+            setIntegrationStatus(
+                "apiStatus",
+                "LIVE " + tf + " · " + merged.length +
+                    " saved · " + liveRecords.length + " latest" +
+                    sourceSummary +
+                    (cloudSyncResult.ok
+                        ? (cloudSyncResult.local ? " · Local only" : " · Cloud synced")
+                        : " · CLOUD ERROR: " + String(cloudSyncResult.error || "Unknown error").slice(0, 180) + ""),
+                cloudSyncResult.ok
+            );
+            renderDashboard();
+        }
+
+        // Saving to Firebase is also time-limited and cannot block refreshes.
+        await settleWithin(
+            saveWingoHistory(tf, liveRecords).catch(error => {
+                console.warn("Firebase " + tf + " history save:", error);
+                return null;
+            }),
+            5000,
+            null
+        );
+
+    } catch (error) {
+        console.warn(tf + " live history:", error);
+
+        // If Worker fails, cached history is display-only, not prediction data.
+        if (["30s", "1m"].includes(tf)) {
+            latestLiveWingoRecordsByTimeframe[tf] = [];
+            wingoSourceMetaByTimeframe[tf] = null;
+        }
+
+        // If Worker fails, try showing locally saved Firebase history.
+        const saved = await settleWithin(
+            loadSavedWingoHistory(tf).catch(() => []),
+            5000,
+            []
+        );
+
+        const cached = mergeWingoRecords(
+            saved,
+            latestWingoRecordsByTimeframe[tf] || []
+        );
+
+        latestWingoRecordsByTimeframe[tf] = cached;
+
+        if (isActive()) {
+            latestWingoRecords = cached;
+            if (cached.length) renderWingoHistory(cached);
+
+            setIntegrationStatus(
+                "apiStatus",
+                cached.length
+                    ? "Cached " + tf + " history · " + cached.length + " records"
+                    : tf + " live feed unavailable · retrying",
+                false
+            );
+            // Recalculate the visible prediction after cached history refresh.
+            renderDashboard();
+        }
+    } finally {
+        wingoFetchLocks[tf] = false;
+    }
+}
+
+function renderWingoHistory(records) {
+    const box = document.getElementById("wingoHistory");
+    if (!box) return;
+
+    box.replaceChildren();
+
+    records.slice(0, 50).forEach(record => {
+        const row = document.createElement("div");
+        row.className =
+            "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 sm:gap-3 bg-slate-950/80 rounded-xl px-2.5 sm:px-3 py-3 border border-slate-800";
+
+        const issue = document.createElement("span");
+        issue.className = "min-w-0 truncate font-mono text-[10px] sm:text-xs text-slate-400";
+        issue.textContent = record.period;
+        issue.title = record.period;
+
+        const result = document.createElement("span");
+        result.className = "whitespace-nowrap font-bold text-xs sm:text-sm text-slate-100";
+        result.textContent = record.number + " · " + record.size;
+
+        const color = document.createElement("span");
+        color.className = "whitespace-nowrap text-[10px] sm:text-xs font-bold " +
+            (record.color.includes("GREEN") ? "text-emerald-400" :
+             record.color.includes("RED") && !record.color.includes("VIOLET") ? "text-rose-400" :
+             "text-purple-400");
+        color.textContent = record.color;
+
+        row.setAttribute("aria-label",
+            "Issue " + record.period + ", number " + record.number +
+            ", " + record.size + ", color " + record.color);
+        row.append(issue, result, color);
+        box.appendChild(row);
+    });
+}
+
+switchTimeframe(globalState.activeTimeframe);
+loadFirebaseState();
+window.__wingoHistoryReady = true;
+loadArchivedComparisonTimeframes();
+renderTimeframeComparison();
+fetchWingoHistory("30s");
+fetchWingoHistory("1m");
+
+// Independent 30-second and 1-minute live result timers.
+const wingoTimerSlot = document.getElementById("wingoTimerSlot");
+let last30Slot = Math.floor(Date.now() / 30000);
+let last60Slot = Math.floor(Date.now() / 60000);
+
+function updateWingoTimers() {
+    const now = Date.now();
+    const slot30 = Math.floor(now / 30000);
+    const slot60 = Math.floor(now / 60000);
+    const tf = globalState.activeTimeframe || "30s";
+
+    const interval = tf === "1m" ? 60000 : 30000;
+    const remaining = Math.ceil((interval - (now % interval)) / 1000);
+    const label = tf === "1m" ? "1 MIN" : "30 SEC";
+
+    if (wingoTimerSlot) {
+        wingoTimerSlot.innerHTML =
+            '<div style="background:#0f172a;color:#e2e8f0;border:1px solid #0891b2;' +
+            'border-radius:12px;padding:10px 14px;font-size:13px;line-height:1.8;' +
+            'text-align:center;box-shadow:0 4px 16px #0005">' +
+            '<div style="font-weight:800;color:#22d3ee">LIVE ' + label + ' TIMER</div>' +
+            '<div>Next live check: <b style="color:#34d399">' + remaining + 's</b></div>' +
+            '<div style="font-size:10px;color:#fbbf24">Actual bet amount: API data unavailable</div>' +
+            '</div>';
+    }
+
+    if (slot30 > last30Slot) {
+        last30Slot = slot30;
+        fetchWingoHistory("30s");
+    }
+
+    if (slot60 > last60Slot) {
+        last60Slot = slot60;
+        fetchWingoHistory("1m");
+    }
+}
+
+updateWingoTimers();
+setInterval(updateWingoTimers, 250);
+
+// Catch up both live feeds when the app becomes visible or reconnects.
+let wingoResumeRefreshAt = 0;
+
+function refreshWingoFeedsOnResume() {
+    const now = Date.now();
+    if (now - wingoResumeRefreshAt < 2000) return;
+    wingoResumeRefreshAt = now;
+
+    fetchWingoHistory("30s");
+    fetchWingoHistory("1m");
+}
+
+document.addEventListener("visibilitychange", () => {
+    if (!document.hidden) refreshWingoFeedsOnResume();
+});
+
+window.addEventListener("pageshow", refreshWingoFeedsOnResume);
+window.addEventListener("online", refreshWingoFeedsOnResume);
+
+
+// Safety override: disable Martingale simulation and loss-recovery progression.
+function renderMartingaleStrategyCard() {
+    martingaleSimulationCache = null;
+    return;
+}

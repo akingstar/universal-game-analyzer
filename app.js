@@ -538,10 +538,40 @@ async function loadArchivedComparisonTimeframes() {
 function selectWingoPredictionModel(records) {
     const methods = ["ngram", "transition", "recency", "frequency"];
 
-    // Newest-first records ko chronological oldest-first banayein.
-    const history = records.slice().reverse()
-        .map(r => Number(r.number))
-        .filter(n => Number.isInteger(n) && n >= 0 && n <= 9);
+    // Canonical period order: oldest first, independent of input ordering.
+    // Conflicting duplicate periods are excluded from model training.
+    const recordsByPeriod = new Map();
+    const conflictingPeriods = new Set();
+
+    for (const record of Array.isArray(records) ? records : []) {
+        if (!record || !/^\d+$/.test(String(record.period ?? ""))) continue;
+
+        const numberText = String(record.number ?? "").trim();
+        if (!/^[0-9]$/.test(numberText)) continue;
+
+        const period = BigInt(record.period).toString();
+        const number = Number(numberText);
+
+        if (conflictingPeriods.has(period)) continue;
+
+        const existing = recordsByPeriod.get(period);
+        if (existing !== undefined && existing !== number) {
+            recordsByPeriod.delete(period);
+            conflictingPeriods.add(period);
+            console.warn("Backtest conflicting period excluded:", period);
+            continue;
+        }
+
+        recordsByPeriod.set(period, number);
+    }
+
+    const history = [...recordsByPeriod.entries()]
+        .sort((a, b) => {
+            const x = BigInt(a[0]);
+            const y = BigInt(b[0]);
+            return x < y ? -1 : x > y ? 1 : 0;
+        })
+        .map(([, number]) => number);
 
     function guess(h, method) {
         if (!h.length) return [];
@@ -677,7 +707,7 @@ function selectWingoPredictionModel(records) {
         : signalAllowed
             ? "Experimental signal only; no proven predictive edge"
             : validation.tested < 50
-                ? "WAIT: fewer than 50 independent validation tests"
+                ? "WAIT: fewer than 50 walk-forward validation tests"
                 : "WAIT: validation score below experimental threshold";
 
     return {
@@ -1542,27 +1572,54 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         changed = true;
     }
 
-    const valid = (Array.isArray(records) ? records : [])
-        .filter(record =>
-            record && /^\d+$/.test(String(record.period)) &&
-            Number.isInteger(record.number) &&
-            record.number >= 0 && record.number <= 9
-        )
-        .sort((a, b) => {
-            const x = BigInt(a.period), y = BigInt(b.period);
-            return x > y ? -1 : x < y ? 1 : 0;
-        });
+    // Canonicalize history and live records by numeric period.
+    // Identical duplicates collapse; conflicting results are excluded.
+    function getTrustedPeriodRecords(source, label) {
+        const byPeriod = new Map();
+        const conflicts = new Set();
 
-    const freshValid = freshLive
-        .filter(record =>
-            record && /^\d+$/.test(String(record.period)) &&
-            Number.isInteger(record.number) &&
-            record.number >= 0 && record.number <= 9
-        )
-        .sort((a, b) => {
-            const x = BigInt(a.period), y = BigInt(b.period);
-            return x > y ? -1 : x < y ? 1 : 0;
-        });
+        for (const record of Array.isArray(source) ? source : []) {
+            if (!record ||
+                !/^\d+$/.test(String(record.period ?? "")) ||
+                !Number.isInteger(record.number) ||
+                record.number < 0 || record.number > 9) {
+                continue;
+            }
+
+            let period;
+            try {
+                period = BigInt(record.period).toString();
+            } catch (_) {
+                continue;
+            }
+
+            if (conflicts.has(period)) continue;
+
+            const existing = byPeriod.get(period);
+            if (existing && existing.number !== record.number) {
+                byPeriod.delete(period);
+                conflicts.add(period);
+                console.warn(
+                    label + " conflicting period excluded:",
+                    period
+                );
+                continue;
+            }
+
+            if (!existing) byPeriod.set(period, record);
+        }
+
+        return [...byPeriod.entries()]
+            .sort((a, b) => {
+                const x = BigInt(a[0]);
+                const y = BigInt(b[0]);
+                return x > y ? -1 : x < y ? 1 : 0;
+            })
+            .map(([, record]) => record);
+    }
+
+    const valid = getTrustedPeriodRecords(records, "Historical history");
+    const freshValid = getTrustedPeriodRecords(freshLive, "Live history");
 
     let prediction = null;
 
@@ -2284,11 +2341,63 @@ function renderStrategyHistory(records, baseBet) {
 
 function renderDashboard() {
     const tf = globalState.activeTimeframe || "30s";
-    const live = latestLiveWingoRecordsByTimeframe[tf] || [];
-    const validLive = live.filter(r =>
-        r && ["BIG", "SMALL"].includes(r.size) &&
-        Number.isInteger(r.number) && r.number >= 0 && r.number <= 9
-    );
+
+    // Normalize Worker records: API sends issueNumber and number as strings.
+    const liveSource = Array.isArray(latestLiveWingoRecordsByTimeframe[tf])
+        ? latestLiveWingoRecordsByTimeframe[tf]
+        : [];
+
+    const liveByPeriod = new Map();
+
+    for (const record of liveSource) {
+        if (!record || typeof record !== "object") continue;
+
+        const period = String(
+            record.period !== undefined && record.period !== null
+                ? record.period
+                : record.issueNumber !== undefined && record.issueNumber !== null
+                    ? record.issueNumber
+                    : ""
+        ).trim();
+
+        const rawNumber = String(
+            record.number !== undefined && record.number !== null
+                ? record.number
+                : ""
+        ).trim();
+
+        if (!/^\d+$/.test(period) || !/^[0-9]$/.test(rawNumber)) {
+            continue;
+        }
+
+        const number = Number(rawNumber);
+
+        const rawColor = String(record.color || record.colour || "")
+            .trim()
+            .toUpperCase()
+            .replace(/\s*,\s*/g, "/");
+
+        const normalized = {
+            ...record,
+            period,
+            number,
+            color: rawColor || record.color,
+            size: number >= 5 ? "BIG" : "SMALL"
+        };
+
+        const key = BigInt(period).toString();
+        if (!liveByPeriod.has(key)) liveByPeriod.set(key, normalized);
+    }
+
+    const validLive = Array.from(liveByPeriod.values())
+        .sort((a, b) => {
+            const x = BigInt(a.period);
+            const y = BigInt(b.period);
+            return x > y ? -1 : x < y ? 1 : 0;
+        });
+
+    // Downstream settlement and prediction use the same normalized records.
+    latestLiveWingoRecordsByTimeframe[tf] = validLive;
 
     const trend = classifyTrend(validLive);
     const big = validLive.slice(0, 10).filter(r => r.size === "BIG").length;
@@ -2607,26 +2716,26 @@ function firebaseWingoHistoryUrl(tf) {
 
 function mergeWingoRecords(...groups) {
     const unique = new Map();
+    const conflicts = new Set();
 
     for (const group of groups) {
         const groupRecords = new Map();
-        const conflicts = new Set();
+        const groupConflicts = new Set();
 
         for (const rawRecord of Array.isArray(group) ? group : []) {
             const record = normalizeWingoRecord(rawRecord);
             if (!record) continue;
 
             const period = record.period;
-
-            if (conflicts.has(period)) continue;
+            if (groupConflicts.has(period)) continue;
 
             const existing = groupRecords.get(period);
 
             if (existing && existing.number !== record.number) {
                 groupRecords.delete(period);
-                conflicts.add(period);
+                groupConflicts.add(period);
                 console.warn(
-                    "Conflicting Wingo records skipped for period:",
+                    "Conflicting Wingo records within source skipped:",
                     period
                 );
                 continue;
@@ -2635,18 +2744,31 @@ function mergeWingoRecords(...groups) {
             groupRecords.set(period, record);
         }
 
-        // Later groups have priority: live records override saved records.
+        for (const period of groupConflicts) {
+            unique.delete(period);
+            conflicts.add(period);
+        }
+
         for (const [period, record] of groupRecords) {
+            if (conflicts.has(period)) continue;
+
             const previous = unique.get(period);
 
             if (previous && previous.number !== record.number) {
+                unique.delete(period);
+                conflicts.add(period);
                 console.warn(
-                    "Wingo saved/live result mismatch; latest source used:",
-                    period
+                    "Conflicting saved/live Wingo result excluded:",
+                    period,
+                    "saved:", previous.number,
+                    "incoming:", record.number
                 );
+                continue;
             }
 
-            unique.set(period, record);
+            // Identical records are safely deduplicated.
+            // The first source is retained; no conflicting result is overwritten.
+            if (!previous) unique.set(period, record);
         }
     }
 
@@ -2658,7 +2780,6 @@ function mergeWingoRecords(...groups) {
         })
         .slice(0, 1000);
 }
-
 async function loadSavedWingoHistory(tf) {
     const response = await fetch(firebaseWingoHistoryUrl(tf), {
         cache: "no-store"
@@ -2996,10 +3117,19 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         const merged = mergeWingoRecords(saved, liveRecords);
         latestWingoRecordsByTimeframe[tf] = merged;
 
-        // Background-independent prediction settlement and performance tracking.
-        // Uses fresh live records only for exact-period PASS/FAIL evaluation.
+        // Only conflict-free live results may settle predictions.
+        const mergedByPeriod = new Map(
+            merged.map(record => [record.period, record.number])
+        );
+        const trustedLiveRecords = liveRecords.filter(record =>
+            mergedByPeriod.has(record.period) &&
+            mergedByPeriod.get(record.period) === record.number
+        );
+
+        latestLiveWingoRecordsByTimeframe[tf] = trustedLiveRecords;
+
         const automaticPredictionState =
-            getLockedWingoPrediction(tf, merged, liveRecords);
+            getLockedWingoPrediction(tf, merged, trustedLiveRecords);
 
         if (automaticPredictionState.storageSaved) {
             recordWingoPerformance(tf, automaticPredictionState.history);
@@ -3051,7 +3181,7 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
 
         // Saving to Firebase is also time-limited and cannot block refreshes.
         await settleWithin(
-            saveWingoHistory(tf, liveRecords).catch(error => {
+            saveWingoHistory(tf, trustedLiveRecords).catch(error => {
                 console.warn("Firebase " + tf + " history save:", error);
                 return null;
             }),

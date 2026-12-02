@@ -2061,8 +2061,101 @@ function renderStrategyHistory(records, baseBet) {
         ["Momentum", a => momentum(a)],
         ["Mean Reversion", a => opposite(majority(a.slice(-10)))],
         ["Bayesian Estimate", a => bayesian(a.slice(-15), a)],
-        ["Alternating Pattern", a => alternating(a)]
+        ["Alternating Pattern", a => alternating(a)],
+        ["3-Gram Pattern", a => ngramK(a, 3)],
+        ["4-Gram Pattern", a => ngramK(a, 4)],
+        ["2-Step Lag", a => lag2(a)],
+        ["Triple Streak Break", a => streakN(a, 3)],
+        ["Mean Reversion 20", a => opposite(majority(a.slice(-20)))],
+        ["EMA Decay 30", a => emaDecay(a.slice(-30))],
+        ["Mirror Symmetry", a => mirror(a)],
+        ["5-Model Consensus", a => consensus(a)],
+        ["Contrarian Vote", a => contrarian(a)],
+        ["Volatility Switch", a => volatilitySwitch(a)]
     ];
+
+    function ngramK(a, k) {
+        if (a.length < k + 2) return ngram(a);
+        const pat = a.slice(-k).join("|");
+        const following = [];
+        for (let i = 0; i < a.length - k; i++) {
+            if (a.slice(i, i + k).join("|") === pat) following.push(a[i + k]);
+        }
+        return following.length >= (k >= 4 ? 1 : 2) ? majority(following) : ngram(a);
+    }
+
+    function lag2(a) {
+        if (a.length < 3) return majority(a);
+        const target = a[a.length - 2];
+        const following = [];
+        for (let i = 0; i < a.length - 2; i++) {
+            if (a[i] === target) following.push(a[i + 2]);
+        }
+        return majority(following) || majority(a.slice(-10));
+    }
+
+    function streakN(a, limit) {
+        if (!a.length) return null;
+        const last = a[a.length - 1];
+        let count = 0;
+        for (let i = a.length - 1; i >= 0 && a[i] === last; i--) count++;
+        return count >= limit ? opposite(last) : last;
+    }
+
+    function emaDecay(a) {
+        const scores = {};
+        a.forEach((x, i) => {
+            scores[x] = (scores[x] || 0) + Math.pow(0.85, a.length - 1 - i);
+        });
+        return Object.keys(scores).sort((x, y) =>
+            scores[y] - scores[x] || String(x).localeCompare(String(y))
+        )[0] || null;
+    }
+
+    function mirror(a) {
+        if (a.length >= 3 && a[a.length - 2] === a[a.length - 3] && a[a.length - 1] !== a[a.length - 2]) {
+            return a[a.length - 1];
+        }
+        if (a.length >= 3 && a[a.length - 1] === a[a.length - 2] && a[a.length - 3] !== a[a.length - 1]) {
+            return a[a.length - 3];
+        }
+        return transition(a);
+    }
+
+    function consensus(a) {
+        const votes = [
+            majority(a.slice(-10)),
+            weighted(a.slice(-15)),
+            transition(a),
+            ngram(a),
+            momentum(a)
+        ].filter(Boolean);
+        return majority(votes);
+    }
+
+    function contrarian(a) {
+        const votes = [
+            majority(a.slice(-10)),
+            weighted(a.slice(-15)),
+            transition(a),
+            ngram(a),
+            momentum(a)
+        ].filter(Boolean);
+        const top = majority(votes);
+        const topCount = votes.filter(v => v === top).length;
+        return topCount >= 4 ? opposite(top) : top;
+    }
+
+    function volatilitySwitch(a) {
+        const w = a.slice(-10);
+        if (w.length < 4) return majority(a);
+        let flips = 0;
+        for (let i = 1; i < w.length; i++) {
+            if (w[i] !== w[i - 1]) flips++;
+        }
+        const last = w[w.length - 1];
+        return flips / (w.length - 1) >= 0.6 ? opposite(last) : last;
+    }
 
     function majority(a) {
         if (!a.length) return null;
@@ -2424,10 +2517,10 @@ function renderStrategyHistory(records, baseBet) {
 
     host.innerHTML = thresholdPanel + `
         <div class="rounded-lg border border-cyan-900 bg-slate-950 p-3 mb-3">
-            <strong class="text-sm text-cyan-300">24 INDEPENDENT STRATEGY ANALYSES</strong>
+            <strong class="text-sm text-cyan-300">${cards.length} INDEPENDENT STRATEGY ANALYSES</strong>
             <p class="text-[10px] text-slate-400 mt-1">
                 Period ${period} · Historical records ${valid.length} ·
-                12 BIG/SMALL + 12 COLOUR
+                ${configs.length} BIG/SMALL + ${configs.length} COLOUR
             </p>
             <p class="text-[9px] text-slate-500 mt-2">
                 Har strategy ka walk-forward historical test alag hai.

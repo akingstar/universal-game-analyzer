@@ -164,6 +164,58 @@ function renderDashboard() {
         .map(([n, count]) => n + " (" + count + ")")
         .join(", ");
 
+    const recentTen = validLive.slice(0, 10);
+    const streakSize = validLive.length ? validLive[0].size : null;
+    let streakCount = 0;
+
+    if (streakSize) {
+        for (const record of validLive) {
+            if (record.size !== streakSize) break;
+            streakCount++;
+        }
+    }
+
+    const allNumberCounts = Array.from({ length: 10 }, (_, n) => {
+        const count = recentTen.filter(r => r.number === n).length;
+        return { number: n, count };
+    });
+
+    const highestFrequency = Math.max(
+        0, ...allNumberCounts.map(item => item.count)
+    );
+    const mostFrequentNumbers = highestFrequency > 0
+        ? allNumberCounts
+            .filter(item => item.count === highestFrequency)
+            .map(item => item.number)
+            .join(", ")
+        : "None";
+
+    const streakEl = document.getElementById("streakStats");
+    const numberFrequencyEl = document.getElementById("numberFrequency");
+    const numberFrequencyTopEl = document.getElementById("numberFrequencyTop");
+
+    if (streakEl) {
+        streakEl.textContent = streakSize
+            ? streakSize + " · " + streakCount + " consecutive"
+            : "No live results";
+        streakEl.className = streakSize === "BIG"
+            ? "text-sm font-bold text-emerald-400"
+            : "text-sm font-bold text-rose-400";
+    }
+
+    if (numberFrequencyEl) {
+        numberFrequencyEl.textContent = allNumberCounts
+            .map(item => item.number + ": " + item.count)
+            .join("  ·  ");
+    }
+
+    if (numberFrequencyTopEl) {
+        numberFrequencyTopEl.textContent = highestFrequency
+            ? "Most frequent: " + mostFrequentNumbers +
+              " · " + highestFrequency + " times"
+            : "No number frequency data available";
+    }
+
     const signal = document.getElementById("signalBox");
     const number = document.getElementById("numberSignal");
     const color = document.getElementById("colorSignal");
@@ -208,6 +260,16 @@ function renderDashboard() {
                   " signals) · WAIT skipped: " + backtest.skipped +
                   " · Records: " + allRecords.length +
                   ". Historical test only; future results are unknown.";
+        }
+        const detailEl = document.getElementById("backtestDetail");
+        if (detailEl) {
+            const losses = backtest.tested - backtest.wins;
+            detailEl.textContent = backtest.rate === null
+                ? "Wins/losses breakdown unavailable until qualifying signals exist."
+                : "Wins: " + backtest.wins +
+                  " · Losses: " + losses +
+                  " · Tested signals: " + backtest.tested +
+                  " · WAIT skipped: " + backtest.skipped;
         }
     } catch (error) {
         console.error("Historical backtest failed:", error);

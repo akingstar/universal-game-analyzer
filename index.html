@@ -109,6 +109,18 @@
             </div>
             <p id="detectedPattern" class="text-xs text-slate-400 mt-3">Loading live trend analysis...</p>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 text-left">
+                <div class="bg-slate-950/70 rounded-xl p-3 border border-slate-800">
+                    <span class="text-[9px] uppercase tracking-wide text-slate-500 block mb-2">Current result streak</span>
+                    <p id="streakStats" class="text-sm font-bold text-slate-200">Calculating...</p>
+                    <p class="text-[9px] text-slate-500 mt-1">Consecutive results in latest live history</p>
+                </div>
+                <div class="bg-slate-950/70 rounded-xl p-3 border border-slate-800">
+                    <span class="text-[9px] uppercase tracking-wide text-slate-500 block mb-2">Number frequency · Last 10</span>
+                    <p id="numberFrequency" class="text-xs leading-6 text-slate-300">Calculating...</p>
+                    <p id="numberFrequencyTop" class="text-[9px] text-slate-500 mt-1">Historical frequency only</p>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 text-left">
                 <div class="bg-slate-950/70 rounded-xl p-3">
                     <span class="text-[9px] uppercase text-slate-500 block">Current game</span>
                     <strong id="currentGame" class="text-xs text-slate-200">WinGo 30 Seconds</strong>
@@ -151,6 +163,9 @@
             </div>
             <p id="backtestStats" aria-live="polite" class="text-xs leading-relaxed text-slate-300 mt-3 p-3 rounded-xl bg-slate-900/70 border border-slate-800 text-left">
                 Historical backtest calculating...
+            </p>
+            <p id="backtestDetail" class="text-[10px] leading-relaxed text-slate-400 mt-2 p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-left">
+                Historical wins/losses calculating...
             </p>
             <p id="moneyFlowStatus" class="text-[10px] leading-relaxed text-amber-300 mt-2 p-3 rounded-xl bg-amber-500/5 border border-amber-500/10 text-left">
                 Money flow unavailable from current API.

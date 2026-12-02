@@ -1948,9 +1948,9 @@ function renderPredictionHistory(history, baseBet, strategy) {
 
     host.innerHTML = `
         <p class="text-[10px] text-slate-300 mb-2">
-            <span class="text-emerald-400 font-bold">B/S ${bsPass}/${bsTotal}</span>
-            · <span class="text-cyan-300 font-bold">Col ${colPass}/${colTotal}</span>
-            · <span class="text-violet-300 font-bold"># ${numPass}/${numTotal}</span>
+            <span class="text-emerald-400 font-bold">B/S ${bsPass}/${bsTotal} (${bsTotal ? (bsPass / bsTotal * 100).toFixed(1) : "0.0"}%)</span>
+            · <span class="text-cyan-300 font-bold">Col ${colPass}/${colTotal} (${colTotal ? (colPass / colTotal * 100).toFixed(1) : "0.0"}%)</span>
+            · <span class="text-violet-300 font-bold"># ${numPass}/${numTotal} (${numTotal ? (numPass / numTotal * 100).toFixed(1) : "0.0"}%)</span>
             · <span class="text-amber-300 font-bold">PENDING ${pending}</span>${expired ? ` · <span class="text-slate-400 font-bold">EXPIRED ${expired}</span>` : ""}
         </p>
         <div class="overflow-x-auto">
@@ -2104,8 +2104,40 @@ function renderStrategyHistory(records, baseBet) {
         ["Mirror Symmetry", a => mirror(a)],
         ["5-Model Consensus", a => consensus(a)],
         ["Contrarian Vote", a => contrarian(a)],
-        ["Volatility Switch", a => volatilitySwitch(a)]
+        ["Volatility Switch", a => volatilitySwitch(a)],
+        ["Streak 4+ Reversal", a => streakStrict(a, 4)],
+        ["Unanimous 5-Vote", a => unanimousVote(a)],
+        ["8/10 Extreme Filter", a => extremeFilter(a, 8)]
     ];
+
+    function streakStrict(a, minStreak) {
+        if (!a.length) return null;
+        const last = a[a.length - 1];
+        let count = 0;
+        for (let i = a.length - 1; i >= 0 && a[i] === last; i--) count++;
+        return count >= minStreak ? opposite(last) : null;
+    }
+
+    function unanimousVote(a) {
+        const votes = [
+            majority(a.slice(-10)),
+            weighted(a.slice(-15)),
+            transition(a),
+            ngram(a),
+            momentum(a)
+        ].filter(Boolean);
+        if (votes.length < 5) return null;
+        return votes.every(v => v === votes[0]) ? votes[0] : null;
+    }
+
+    function extremeFilter(a, minCount) {
+        const w = a.slice(-10);
+        if (w.length < 10) return null;
+        const counts = {};
+        w.forEach(x => counts[x] = (counts[x] || 0) + 1);
+        const top = Object.keys(counts).sort((x, y) => counts[y] - counts[x])[0];
+        return counts[top] >= minCount ? top : null;
+    }
 
     function ngramK(a, k) {
         if (a.length < k + 2) return ngram(a);
@@ -2513,7 +2545,7 @@ function renderStrategyHistory(records, baseBet) {
             <div class="rounded-lg border border-slate-700 bg-slate-900 p-3">
                 <div class="flex justify-between gap-2">
                     <strong class="text-xs text-slate-200">#${index + 1} · ${c.name || "Unnamed strategy"}</strong>
-                    <span class="text-[10px] font-bold text-emerald-300">${(parseFloat(c.rate) || 0).toFixed(1)}% · ${c.label || "Analysis"}</span>
+                    <span class="text-[10px] font-bold text-emerald-300 whitespace-nowrap shrink-0">${(parseFloat(c.rate) || 0).toFixed(1)}% · ${c.label || "Analysis"}</span>
                 </div>
                 <p class="text-[10px] text-slate-500 mt-1">NEXT · ${period}</p>
                 <p class="font-black text-lg ${signalClass} mt-1">${c.next || "WAIT"}</p>
@@ -2682,9 +2714,9 @@ function renderDashboard() {
     }
 
     if (numberFrequencyEl) {
-        numberFrequencyEl.textContent = allNumberCounts
-            .map(item => item.number + ": " + item.count)
-            .join("  ·  ");
+        numberFrequencyEl.innerHTML = allNumberCounts
+            .map(item => `<span class="inline-block whitespace-nowrap">${item.number}: ${item.count}</span>`)
+            .join(' <span class="text-slate-600">·</span> ');
     }
 
     if (numberFrequencyTopEl) {
@@ -2753,45 +2785,19 @@ function renderDashboard() {
             ? upcomingPrediction.top3Numbers.join(" · ")
             : (upcomingPrediction ? String(upcomingPrediction.number) : "");
 
+        pattern.style.whiteSpace = "pre-wrap";
         pattern.textContent = !upcomingPrediction
             ? "At least 250 valid historical results and a live period are required. Currently " +
               validLive.length + " valid results are available."
-            : "Upcoming period: " + upcomingPrediction.period +
-              " · Top-1: " + upcomingPrediction.number +
-              " · Top-3: " + top3 +
-              " · BIG/SMALL: " + upcomingPrediction.size +
-              " · Model: " + String(upcomingPrediction.model || "").replace(/history-v[78]-/g, "") +
-              " · Historical tests: " + (upcomingPrediction.backtestCount || 0) +
-              " · Size score: " +
-              Number(upcomingPrediction.historicalSizeAccuracy || 0).toFixed(1) + "%" +
-              " · Top-1 score: " +
-              Number(upcomingPrediction.historicalNumberAccuracy || 0).toFixed(1) + "%" +
-              " · Top-3 score: " +
-              Number(upcomingPrediction.historicalTop3Accuracy || 0).toFixed(1) + "%" +
-              " · Historical score: " + (upcomingPrediction.confidence || "LOW") +
-              " · Reason: " + (upcomingPrediction.confidenceReason || "Not available") +
-              " · Validation score: " +
-              Number(upcomingPrediction.validationScore || 0).toFixed(1) + "%" +
-              " · Training selection score: " +
-              Number(upcomingPrediction.trainingSizeAccuracy || 0).toFixed(1) + "%" +
-              " (" + (upcomingPrediction.trainingTestCount || 0) + " tests)" +
-              " · Holdout model comparison: " +
-              Object.entries(upcomingPrediction.modelStats || {})
-                .map(([name, score]) =>
-                    name.toUpperCase() +
-                    " S" + Number(score.sizeAccuracy || 0).toFixed(0) + "%" +
-                    " T1 " + Number(score.top1Accuracy || 0).toFixed(0) + "%" +
-                    " T3 " + Number(score.top3Accuracy || 0).toFixed(0) + "%" +
-                    " (" + (score.tested || 0) + ")"
-                ).join(" | ") +
-              " · " + upcomingPrediction.sampleSize +
-              " actual results used. " +
-              (evaluated
-                ? "Previous period " + evaluated.period + ": " +
-                  evaluated.status + " (predicted " + evaluated.number +
-                  ", actual " + evaluated.actualNumber + "). "
-                : "") +
-              "Experimental historical estimate; guaranteed result nahi.";
+            : "Period: " + upcomingPrediction.period +
+              "  ·  Model: " + String(upcomingPrediction.model || "").replace(/history-v[78]-/g, "").toUpperCase() +
+              "  ·  Top-3: " + top3 +
+              "\nBacktest (" + (upcomingPrediction.backtestCount || 0) + " rounds) — " +
+              "B/S: " + Number(upcomingPrediction.historicalSizeAccuracy || 0).toFixed(1) + "%" +
+              "  ·  Top-1: " + Number(upcomingPrediction.historicalNumberAccuracy || 0).toFixed(1) + "%" +
+              "  ·  Top-3: " + Number(upcomingPrediction.historicalTop3Accuracy || 0).toFixed(1) + "%" +
+              "\nConfidence: " + (upcomingPrediction.confidence || "LOW") +
+              " (" + String(upcomingPrediction.confidenceReason || "Historical validation").replace(/guaranteed result nahi\.?/gi, "no guaranteed outcome") + ")";
     }
 
     const backtestEl = document.getElementById("backtestStats");

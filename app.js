@@ -307,151 +307,123 @@ async function loadArchivedComparisonTimeframes() {
 
 
 
+
 function selectWingoPredictionModel(records) {
-    const methods = ["transition", "recency", "frequency"];
+    const methods = ["ngram", "transition", "recency", "frequency"];
 
-    function scoresFor(history, method) {
+    // App history newest-first hai; testing ke liye oldest-first.
+    const history = records
+        .slice()
+        .reverse()
+        .map(r => Number(r.number))
+        .filter(n => Number.isInteger(n) && n >= 0 && n <= 9);
+
+    function guess(h, method) {
+        if (!h.length) return [];
+
         const scores = Array(10).fill(0);
-        const latest = history[0].number;
 
-        if (method === "transition") {
-            for (let i = 1; i < history.length; i++) {
-                if (history[i].number === latest) {
-                    scores[history[i - 1].number]++;
+        if (method === "ngram") {
+            for (let k = Math.min(4, h.length - 1); k >= 1; k--) {
+                const tail = h.slice(-k);
+                const counts = Array(10).fill(0);
+
+                for (let i = 0; i < h.length - k; i++) {
+                    if (tail.every((v, j) => h[i + j] === v)) {
+                        const next = h[i + k];
+                        if (Number.isInteger(next) && next >= 0 && next <= 9) {
+                            counts[next]++;
+                        }
+                    }
+                }
+
+                const matches = counts.reduce((a, b) => a + b, 0);
+                if (matches >= 2) {
+                    return counts
+                        .map((score, digit) => ({ digit, score }))
+                        .filter(x => x.score > 0)
+                        .sort((a, b) => b.score - a.score || a.digit - b.digit)
+                        .slice(0, 3)
+                        .map(x => x.digit);
                 }
             }
-        }
 
-        if (method === "frequency" || scores.every(v => v === 0)) {
-            for (const item of history) scores[item.number]++;
-        }
-
-        if (method === "recency") {
-            scores.fill(0);
-            history.forEach((item, i) => {
-                scores[item.number] += 1 / (1 + i * 0.05);
-            });
-        }
-
-        const max = Math.max(...scores);
-        return scores.findIndex(value => value === max);
-    }
-
-    const results = methods.map(method => ({
-        method, tested: 0, sizeHits: 0, numberHits: 0
-    }));
-
-    // Walk forward chronologically: each target uses only earlier results.
-    for (let i = records.length - 1; i >= 0; i--) {
-        const history = records.slice(i + 1, i + 101);
-        if (history.length < 20) continue;
-
-        const target = records[i];
-        for (const result of results) {
-            const predicted = scoresFor(history, result.method);
-            result.tested++;
-            if ((predicted >= 5) === (target.number >= 5)) result.sizeHits++;
-            if (predicted === target.number) result.numberHits++;
-        }
-    }
-
-    results.sort((a, b) =>
-        (b.sizeHits / Math.max(1, b.tested)) -
-        (a.sizeHits / Math.max(1, a.tested)) ||
-        (b.numberHits / Math.max(1, b.tested)) -
-        (a.numberHits / Math.max(1, a.tested))
-    );
-
-    const best = results[0];
-    const number = scoresFor(records, best.method);
-    const sizeAccuracy = best.tested
-        ? best.sizeHits / best.tested * 100 : 0;
-    const numberAccuracy = best.tested
-        ? best.numberHits / best.tested * 100 : 0;
-
-    return {
-        number,
-        method: best.method,
-        tested: best.tested,
-        sizeAccuracy: Number(sizeAccuracy.toFixed(1)),
-        numberAccuracy: Number(numberAccuracy.toFixed(1)),
-        confidence: sizeAccuracy >= 60 ? "HIGH" :
-            sizeAccuracy >= 55 ? "MEDIUM" : "LOW"
-    };
-}
-
-const WINGO_LOCKED_PREDICTIONS_KEY = "wingo_locked_predictions_v1";
-
-function selectWingoPredictionModel(records) {
-    const methods = ["transition", "recency", "frequency"];
-
-    function predict(history, method) {
-        const scores = Array(10).fill(0);
-        const latest = history[0].number;
-
-        if (method === "transition") {
-            for (let i = 1; i < history.length; i++) {
-                if (history[i].number === latest) {
-                    scores[history[i - 1].number]++;
-                }
+            // N-gram pattern na mile to last 30 results ka fallback.
+            h.slice(-30).forEach(n => scores[n]++);
+        } else if (method === "transition") {
+            const last = h[h.length - 1];
+            for (let i = 0; i < h.length - 1; i++) {
+                if (h[i] === last) scores[h[i + 1]]++;
+            }
+            if (!scores.some(Boolean)) {
+                h.slice(-30).forEach(n => scores[n]++);
             }
         } else if (method === "recency") {
-            history.forEach((item, i) => {
-                scores[item.number] += 1 / (1 + i * 0.05);
+            h.slice(-30).forEach((n, i, arr) => {
+                scores[n] += 1 / (1 + (arr.length - 1 - i) * 0.05);
             });
         } else {
-            history.forEach(item => scores[item.number]++);
+            h.slice(-30).forEach(n => scores[n]++);
         }
 
-        if (scores.every(value => value === 0)) {
-            history.forEach(item => scores[item.number]++);
-        }
-
-        const highest = Math.max(...scores);
-        return scores.findIndex(value => value === highest);
+        return scores
+            .map((score, digit) => ({ digit, score }))
+            .sort((a, b) => b.score - a.score || a.digit - b.digit)
+            .slice(0, 3)
+            .map(x => x.digit);
     }
 
-    const results = methods.map(method => ({
-        method, tested: 0, sizeHits: 0, numberHits: 0
-    }));
+    const stats = {};
 
-    // Descending period order: only older records are used for each test.
-    for (let i = records.length - 1; i >= 0; i--) {
-        const history = records.slice(i + 1, i + 101);
-        if (history.length < 20) continue;
+    for (const method of methods) {
+        let top1 = 0;
+        let top3 = 0;
+        let sizeHits = 0;
+        let tested = 0;
 
-        const actual = records[i];
+        // Same chronological walk-forward test for every model.
+        for (let i = 30; i < history.length; i++) {
+            const prior = history.slice(0, i);
+            const actual = history[i];
+            const guesses = guess(prior, method);
 
-        for (const result of results) {
-            const predicted = predict(history, result.method);
-            result.tested++;
-            if ((predicted >= 5) === (actual.number >= 5)) result.sizeHits++;
-            if (predicted === actual.number) result.numberHits++;
+            if (!guesses.length) continue;
+
+            tested++;
+            if (guesses[0] === actual) top1++;
+            if (guesses.includes(actual)) top3++;
+            if ((guesses[0] >= 5) === (actual >= 5)) sizeHits++;
         }
+
+        stats[method] = {
+            tested,
+            top1Accuracy: tested ? top1 / tested * 100 : 0,
+            top3Accuracy: tested ? top3 / tested * 100 : 0,
+            sizeAccuracy: tested ? sizeHits / tested * 100 : 0
+        };
     }
 
-    results.sort((a, b) =>
-        (b.sizeHits / Math.max(1, b.tested)) -
-        (a.sizeHits / Math.max(1, a.tested)) ||
-        (b.numberHits / Math.max(1, b.tested)) -
-        (a.numberHits / Math.max(1, a.tested))
-    );
+    const selected = methods
+        .filter(m => stats[m].tested > 0)
+        .sort((a, b) =>
+            stats[b].sizeAccuracy - stats[a].sizeAccuracy ||
+            stats[b].top3Accuracy - stats[a].top3Accuracy ||
+            stats[b].top1Accuracy - stats[a].top1Accuracy
+        )[0] || "frequency";
 
-    const best = results[0];
-    const number = predict(records, best.method);
-    const accuracy = best.tested
-        ? best.sizeHits / best.tested * 100 : 0;
+    const result = stats[selected];
+    const nextGuesses = guess(history, selected);
 
     return {
-        number,
-        method: best.method,
-        tested: best.tested,
-        sizeAccuracy: Number(accuracy.toFixed(1)),
-        numberAccuracy: Number(
-            (best.tested ? best.numberHits / best.tested * 100 : 0).toFixed(1)
-        ),
-        confidence: accuracy >= 60 ? "HIGH" :
-            accuracy >= 55 ? "MEDIUM" : "LOW"
+        number: nextGuesses.length ? nextGuesses[0] : 0,
+        top3: nextGuesses,
+        method: selected,
+        tested: result.tested,
+        sizeAccuracy: result.sizeAccuracy,
+        numberAccuracy: result.top1Accuracy,
+        top3Accuracy: result.top3Accuracy,
+        confidence: result.sizeAccuracy >= 60 ? "HIGH" :
+                    result.sizeAccuracy >= 55 ? "MEDIUM" : "LOW"
     };
 }
 
@@ -520,7 +492,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
         if (prediction &&
             prediction.status === "PENDING" &&
-            !String(prediction.model || "").startsWith("history-v3-")) {
+            !String(prediction.model || "").startsWith("history-v4-")) {
             list.splice(list.indexOf(prediction), 1);
             prediction = null;
             changed = true;
@@ -542,9 +514,10 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
                 colour,
                 status: "PENDING",
                 sampleSize: sample.length,
-                model: "history-v3-" + modelResult.method,
+                model: "history-v4-" + modelResult.method,
                 historicalSizeAccuracy: modelResult.sizeAccuracy,
                 historicalNumberAccuracy: modelResult.numberAccuracy,
+            historicalTop3Accuracy: modelResult.top3Accuracy,
                 backtestCount: modelResult.tested,
                 confidence: modelResult.confidence,
                 createdAt: new Date().toISOString()

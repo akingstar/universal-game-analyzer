@@ -1920,19 +1920,22 @@ function renderPredictionHistory(history, baseBet, strategy) {
         const y = String(b || "").toUpperCase().split("/").filter(Boolean);
         return x.some(c => y.includes(c));
     };
+    const sizeSpan = sz => `<span class="${sz === "BIG" ? "text-emerald-300" : "text-rose-300"} font-bold">${escapeHtml(sz)}</span>`;
+    const colSpan = cl => `<span class="${cl.includes("GREEN") ? "text-emerald-400" : cl.includes("VIOLET") ? "text-purple-400" : "text-rose-400"} font-semibold">${escapeHtml(cl)}</span>`;
 
-    let bsPass = 0, bsTotal = 0, colPass = 0, colTotal = 0, numPass = 0, numTotal = 0;
+    let bsPass = 0, bsTotal = 0, colPass = 0, colTotal = 0, numPass = 0, numTotal = 0, t3Pass = 0, t3Total = 0;
 
     const body = rows.map(item => {
         const pNum = Number(item.number);
         const pSize = String(item.size || sizeFromNum(pNum)).toUpperCase();
         const pCol = String(item.colour || item.color || colFromNum(pNum)).toUpperCase();
+        const top3 = Array.isArray(item.top3Numbers) ? item.top3Numbers.map(Number) : [pNum];
         const hasActual = Number.isInteger(item.actualNumber);
 
-        let actualHtml = "—";
+        let actualHtml = '<span class="text-slate-500">—</span>';
         let resultHtml = item.status === "EXPIRED"
-            ? '<span class="text-slate-400 font-bold">EXPIRED</span>'
-            : '<span class="text-amber-300 font-bold">PENDING</span>';
+            ? '<span class="inline-block px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-bold">EXPIRED</span>'
+            : '<span class="inline-block px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">PENDING</span>';
 
         if (hasActual) {
             const aNum = Number(item.actualNumber);
@@ -1940,23 +1943,29 @@ function renderPredictionHistory(history, baseBet, strategy) {
             const aCol = String(item.actualColour || item.actualColor || colFromNum(aNum)).toUpperCase();
 
             const okNum = aNum === pNum;
+            const okT3 = top3.includes(aNum);
             const okSize = aSize === pSize;
             const okCol = colMatch(pCol, aCol);
 
             numTotal++; if (okNum) numPass++;
+            t3Total++; if (okT3) t3Pass++;
             bsTotal++; if (okSize) bsPass++;
             colTotal++; if (okCol) colPass++;
 
-            const badge = (label, ok) =>
-                `<span class="${ok ? "text-emerald-400" : "text-rose-400"} font-bold">${label}:${ok ? "PASS" : "FAIL"}</span>`;
+            const pill = (label, ok) =>
+                `<span class="inline-block px-1 py-0.5 rounded text-[8px] font-bold ${
+                    ok
+                        ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
+                        : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
+                }">${label}:${ok ? "PASS" : "FAIL"}</span>`;
 
-            actualHtml = `${escapeHtml(aNum)} · ${escapeHtml(aSize)} · ${escapeHtml(aCol)}`;
-            resultHtml = `${badge("B/S", okSize)} · ${badge("Col", okCol)} · ${badge("#", okNum)}`;
+            actualHtml = `<b class="text-white">${escapeHtml(aNum)}</b> · ${sizeSpan(aSize)} · ${colSpan(aCol)}`;
+            resultHtml = `<div class="flex flex-wrap gap-1">${pill("B/S", okSize)}${pill("Col", okCol)}${pill("T3", okT3)}${pill("#", okNum)}</div>`;
         }
 
-        return `<tr class="border-t border-slate-800">
-            <td class="px-1.5 py-2 font-mono text-[9px]" title="${escapeHtml(item.period)}">${escapeHtml(String(item.period).slice(-6))}</td>
-            <td class="px-1.5 py-2 text-[9px]">${escapeHtml(pNum)} · ${escapeHtml(pSize)} · ${escapeHtml(pCol)}</td>
+        return `<tr class="border-t border-slate-800/80 hover:bg-slate-900/50">
+            <td class="px-1.5 py-2 font-mono text-[9px] text-slate-300" title="${escapeHtml(item.period)}">${escapeHtml(String(item.period).slice(-6))}</td>
+            <td class="px-1.5 py-2 text-[9px]"><b class="text-cyan-300">${escapeHtml(pNum)}</b> · ${sizeSpan(pSize)} · ${colSpan(pCol)}</td>
             <td class="px-1.5 py-2 text-[9px]">${actualHtml}</td>
             <td class="px-1.5 py-2 text-[9px]">${resultHtml}</td>
         </tr>`;
@@ -1964,17 +1973,19 @@ function renderPredictionHistory(history, baseBet, strategy) {
 
     const pending = rows.filter(x => x.status === "PENDING").length;
     const expired = rows.filter(x => x.status === "EXPIRED").length;
+    const pct = (w, t) => t ? (w / t * 100).toFixed(1) + "%" : "0.0%";
 
     host.innerHTML = `
-        <p class="text-[10px] text-slate-300 mb-2">
-            <span class="text-emerald-400 font-bold">B/S ${bsPass}/${bsTotal} (${bsTotal ? (bsPass / bsTotal * 100).toFixed(1) : "0.0"}%)</span>
-            · <span class="text-cyan-300 font-bold">Col ${colPass}/${colTotal} (${colTotal ? (colPass / colTotal * 100).toFixed(1) : "0.0"}%)</span>
-            · <span class="text-violet-300 font-bold"># ${numPass}/${numTotal} (${numTotal ? (numPass / numTotal * 100).toFixed(1) : "0.0"}%)</span>
-            · <span class="text-amber-300 font-bold">PENDING ${pending}</span>${expired ? ` · <span class="text-slate-400 font-bold">EXPIRED ${expired}</span>` : ""}
-        </p>
+        <div class="flex flex-wrap gap-1.5 text-[10px] mb-2.5">
+            <span class="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">B/S ${bsPass}/${bsTotal} (${pct(bsPass, bsTotal)})</span>
+            <span class="px-2 py-0.5 rounded-lg bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-bold">Col ${colPass}/${colTotal} (${pct(colPass, colTotal)})</span>
+            <span class="px-2 py-0.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold">Top-3 ${t3Pass}/${t3Total} (${pct(t3Pass, t3Total)})</span>
+            <span class="px-2 py-0.5 rounded-lg bg-violet-500/15 text-violet-300 border border-violet-500/30 font-bold"># ${numPass}/${numTotal} (${pct(numPass, numTotal)})</span>
+            <span class="px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">PENDING ${pending}</span>${expired ? `<span class="px-2 py-0.5 rounded-lg bg-slate-800 text-slate-400 font-bold">EXPIRED ${expired}</span>` : ""}
+        </div>
         <div class="overflow-x-auto">
             <table class="w-full text-left text-[10px]">
-                <thead class="text-slate-500"><tr>
+                <thead class="text-slate-400 border-b border-slate-800"><tr>
                     <th class="px-1.5 py-2">Period</th><th class="px-1.5 py-2">Prediction</th>
                     <th class="px-1.5 py-2">Actual</th><th class="px-1.5 py-2">Result</th>
                 </tr></thead><tbody>${body}</tbody>

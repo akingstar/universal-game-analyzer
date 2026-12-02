@@ -345,7 +345,7 @@ function getLockedWingoPrediction(tf, records) {
 
     let prediction = null;
 
-    if (valid.length >= 10) {
+    if (valid.length >= 50) {
         const latestPeriod = String(valid[0].period);
         const nextPeriod = (BigInt(latestPeriod) + 1n)
             .toString().padStart(latestPeriod.length, "0");
@@ -356,7 +356,7 @@ function getLockedWingoPrediction(tf, records) {
 
         // Lock once per upcoming period. Never rewrite an existing prediction.
         if (!prediction) {
-            const sample = valid.slice(0, 10);
+            const sample = valid.slice(0, 50);
             const counts = Array(10).fill(0);
             for (const record of sample) counts[record.number]++;
 
@@ -375,6 +375,7 @@ function getLockedWingoPrediction(tf, records) {
                 size: number >= 5 ? "BIG" : "SMALL",
                 colour,
                 status: "PENDING",
+                sampleSize: 50,
                 createdAt: new Date().toISOString()
             };
 
@@ -519,10 +520,10 @@ function renderDashboard() {
     if (pattern) {
         const evaluated = predictionState.lastEvaluated;
         pattern.textContent = !upcomingPrediction
-            ? "Upcoming prediction ke liye 10 valid live results chahiye. Abhi " +
+            ? "Upcoming prediction ke liye 50 valid live results chahiye. Abhi " +
               validLive.length + " available hain."
             : "Upcoming period: " + upcomingPrediction.period +
-              " · Prediction locked before result. " +
+              " · 50 latest live results model · Prediction locked before result. " +
               (evaluated
                 ? "Previous period " + evaluated.period + ": " +
                   evaluated.status + " (predicted " + evaluated.number +

@@ -475,7 +475,7 @@ function renderTimeframeComparison() {
 
         card.innerHTML = `
             <div class="flex items-center justify-between gap-2 mb-3">
-                <strong class="text-sm text-slate-100">WinGo ${tf.name}</strong>
+                <strong class="text-sm text-slate-100">WinGo ${tf.name || tf.id || "Unknown timeframe"}</strong>
                 <span class="text-[9px] font-bold ${statusColor}">${status}</span>
             </div>
             <div class="grid grid-cols-3 gap-2 text-center mb-3">
@@ -1250,6 +1250,7 @@ async function syncWingoPredictionCloud(tf) {
 
         const result = {
             ok: true,
+            local: false,
             timeframe: tf,
             locked: locked.length,
             performance: performance.length,
@@ -2225,8 +2226,8 @@ function renderStrategyHistory(records, baseBet) {
         return `
             <div class="rounded-lg border border-slate-700 bg-slate-900 p-3">
                 <div class="flex justify-between gap-2">
-                    <strong class="text-xs text-slate-200">${index + 1}. ${c.name}</strong>
-                    <span class="text-[9px] text-slate-400">${c.label}</span>
+                    <strong class="text-xs text-slate-200">${index + 1}. ${c.name || "Unnamed strategy"}</strong>
+                    <span class="text-[9px] text-slate-400">${c.label || "Historical analysis"}</span>
                 </div>
                 <p class="text-[10px] text-slate-500 mt-1">NEXT · ${period}</p>
                 <p class="font-black text-lg ${signalClass} mt-1">${c.next || "WAIT"}</p>

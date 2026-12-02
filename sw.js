@@ -1,4 +1,4 @@
-const CACHE = "quantterminal-v13";
+const CACHE = "quantterminal-v14";
 const CORE = ["/universal-game-analyzer/", "/universal-game-analyzer/index.html"];
 
 self.addEventListener("install", event => {

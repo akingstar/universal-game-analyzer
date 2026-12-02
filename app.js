@@ -308,13 +308,12 @@ async function loadArchivedComparisonTimeframes() {
 
 
 
+
 function selectWingoPredictionModel(records) {
     const methods = ["ngram", "transition", "recency", "frequency"];
 
-    // App history newest-first hai; testing ke liye oldest-first.
-    const history = records
-        .slice()
-        .reverse()
+    // Newest-first records ko chronological oldest-first banayein.
+    const history = records.slice().reverse()
         .map(r => Number(r.number))
         .filter(n => Number.isInteger(n) && n >= 0 && n <= 9);
 
@@ -330,34 +329,26 @@ function selectWingoPredictionModel(records) {
 
                 for (let i = 0; i < h.length - k; i++) {
                     if (tail.every((v, j) => h[i + j] === v)) {
-                        const next = h[i + k];
-                        if (Number.isInteger(next) && next >= 0 && next <= 9) {
-                            counts[next]++;
-                        }
+                        counts[h[i + k]]++;
                     }
                 }
 
                 const matches = counts.reduce((a, b) => a + b, 0);
                 if (matches >= 2) {
-                    return counts
-                        .map((score, digit) => ({ digit, score }))
+                    return counts.map((score, digit) => ({ score, digit }))
                         .filter(x => x.score > 0)
                         .sort((a, b) => b.score - a.score || a.digit - b.digit)
                         .slice(0, 3)
                         .map(x => x.digit);
                 }
             }
-
-            // N-gram pattern na mile to last 30 results ka fallback.
             h.slice(-30).forEach(n => scores[n]++);
         } else if (method === "transition") {
             const last = h[h.length - 1];
             for (let i = 0; i < h.length - 1; i++) {
                 if (h[i] === last) scores[h[i + 1]]++;
             }
-            if (!scores.some(Boolean)) {
-                h.slice(-30).forEach(n => scores[n]++);
-            }
+            if (!scores.some(Boolean)) h.slice(-30).forEach(n => scores[n]++);
         } else if (method === "recency") {
             h.slice(-30).forEach((n, i, arr) => {
                 scores[n] += 1 / (1 + (arr.length - 1 - i) * 0.05);
@@ -366,27 +357,18 @@ function selectWingoPredictionModel(records) {
             h.slice(-30).forEach(n => scores[n]++);
         }
 
-        return scores
-            .map((score, digit) => ({ digit, score }))
+        return scores.map((score, digit) => ({ score, digit }))
             .sort((a, b) => b.score - a.score || a.digit - b.digit)
             .slice(0, 3)
             .map(x => x.digit);
     }
 
-    const stats = {};
+    function evaluate(method, from, to) {
+        let top1 = 0, top3 = 0, sizeHits = 0, tested = 0;
 
-    for (const method of methods) {
-        let top1 = 0;
-        let top3 = 0;
-        let sizeHits = 0;
-        let tested = 0;
-
-        // Same chronological walk-forward test for every model.
-        for (let i = 30; i < history.length; i++) {
-            const prior = history.slice(0, i);
+        for (let i = from; i < to; i++) {
             const actual = history[i];
-            const guesses = guess(prior, method);
-
+            const guesses = guess(history.slice(0, i), method);
             if (!guesses.length) continue;
 
             tested++;
@@ -395,7 +377,7 @@ function selectWingoPredictionModel(records) {
             if ((guesses[0] >= 5) === (actual >= 5)) sizeHits++;
         }
 
-        stats[method] = {
+        return {
             tested,
             top1Accuracy: tested ? top1 / tested * 100 : 0,
             top3Accuracy: tested ? top3 / tested * 100 : 0,
@@ -403,28 +385,42 @@ function selectWingoPredictionModel(records) {
         };
     }
 
+    // Older 80% for model selection; latest 20% held out.
+    const splitAt = Math.max(30, Math.floor(history.length * 0.8));
+    const trainingStats = {};
+    const validationStats = {};
+
+    for (const method of methods) {
+        trainingStats[method] = evaluate(method, 30, splitAt);
+        validationStats[method] = evaluate(method, splitAt, history.length);
+    }
+
     const selected = methods
-        .filter(m => stats[m].tested > 0)
+        .filter(m => trainingStats[m].tested > 0)
         .sort((a, b) =>
-            stats[b].sizeAccuracy - stats[a].sizeAccuracy ||
-            stats[b].top3Accuracy - stats[a].top3Accuracy ||
-            stats[b].top1Accuracy - stats[a].top1Accuracy
+            trainingStats[b].sizeAccuracy - trainingStats[a].sizeAccuracy ||
+            trainingStats[b].top3Accuracy - trainingStats[a].top3Accuracy ||
+            trainingStats[b].top1Accuracy - trainingStats[a].top1Accuracy
         )[0] || "frequency";
 
-    const result = stats[selected];
+    const validation = validationStats[selected];
     const nextGuesses = guess(history, selected);
 
     return {
         number: nextGuesses.length ? nextGuesses[0] : 0,
         top3: nextGuesses,
         method: selected,
-        tested: result.tested,
-        sizeAccuracy: result.sizeAccuracy,
-        numberAccuracy: result.top1Accuracy,
-        top3Accuracy: result.top3Accuracy,
-        modelStats: stats,
-        confidence: result.sizeAccuracy >= 60 ? "HIGH" :
-                    result.sizeAccuracy >= 55 ? "MEDIUM" : "LOW"
+        tested: validation.tested,
+        sizeAccuracy: validation.sizeAccuracy,
+        numberAccuracy: validation.top1Accuracy,
+        top3Accuracy: validation.top3Accuracy,
+        trainingSizeAccuracy: trainingStats[selected].sizeAccuracy,
+        trainingTestCount: trainingStats[selected].tested,
+        modelStats: validationStats,
+        confidence: validation.tested >= 10 && validation.sizeAccuracy >= 60
+            ? "HIGH"
+            : validation.tested >= 10 && validation.sizeAccuracy >= 55
+                ? "MEDIUM" : "LOW"
     };
 }
 
@@ -493,7 +489,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
         if (prediction &&
             prediction.status === "PENDING" &&
-            !String(prediction.model || "").startsWith("history-v6-")) {
+            !String(prediction.model || "").startsWith("history-v7-")) {
             list.splice(list.indexOf(prediction), 1);
             prediction = null;
             changed = true;
@@ -517,12 +513,14 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
                 colour,
                 status: "PENDING",
                 sampleSize: sample.length,
-                model: "history-v6-" + modelResult.method,
+                model: "history-v7-" + modelResult.method,
                 historicalSizeAccuracy: modelResult.sizeAccuracy,
                 historicalNumberAccuracy: modelResult.numberAccuracy,
                 historicalTop3Accuracy: modelResult.top3Accuracy,
                 backtestCount: modelResult.tested,
                 modelStats: modelResult.modelStats,
+                trainingSizeAccuracy: modelResult.trainingSizeAccuracy,
+                trainingTestCount: modelResult.trainingTestCount,
                 confidence: modelResult.confidence,
                 createdAt: new Date().toISOString()
             };
@@ -893,7 +891,10 @@ function renderDashboard() {
               " · Top-3 score: " +
               Number(upcomingPrediction.historicalTop3Accuracy || 0).toFixed(1) + "%" +
               " · Historical score: " + (upcomingPrediction.confidence || "LOW") +
-              " · Model comparison: " +
+              " · Training selection score: " +
+              Number(upcomingPrediction.trainingSizeAccuracy || 0).toFixed(1) + "%" +
+              " (" + (upcomingPrediction.trainingTestCount || 0) + " tests)" +
+              " · Holdout model comparison: " +
               Object.entries(upcomingPrediction.modelStats || {})
                 .map(([name, score]) =>
                     name.toUpperCase() +

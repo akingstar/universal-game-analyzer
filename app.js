@@ -72,6 +72,15 @@ function switchTimeframe(tf) {
         }
     });
     if (typeof updateWingoTimers === 'function') updateWingoTimers();
+    if (typeof latestWingoRecordsByTimeframe !== 'undefined' && Array.isArray(latestWingoRecordsByTimeframe[tf]) && latestWingoRecordsByTimeframe[tf].length) {
+        if (typeof renderWingoHistory === 'function') renderWingoHistory(latestWingoRecordsByTimeframe[tf]);
+    }
+    if (typeof setIntegrationStatus === 'function') {
+        const cs = window.__wingoPredictionCloudStatus && window.__wingoPredictionCloudStatus[tf];
+        if (cs && cs.ok) setIntegrationStatus("firebaseStatus", "Cloud synced (" + tf.toUpperCase() + ")", true);
+        else setIntegrationStatus("firebaseStatus", "Syncing (" + tf.toUpperCase() + ")...", false);
+    }
+    if (typeof renderDashboard === 'function') renderDashboard();
     if (window.__wingoHistoryReady &&
         latestWingoRecordsByTimeframe &&
         latestWingoRecordsByTimeframe[tf]) {
@@ -2010,7 +2019,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
         <div class="flex flex-wrap gap-1.5 text-[10px] mb-2.5">
             <span class="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">B/S ${bsPass}/${bsTotal} (${pct(bsPass, bsTotal)})</span>
             <span class="px-2 py-0.5 rounded-lg bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-bold">Col ${colPass}/${colTotal} (${pct(colPass, colTotal)})</span>
-            <span class="px-2 py-0.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold">Top-3 ${t3Pass}/${t3Total} (${pct(t3Pass, t3Total)})</span>
+            <span class="px-2 py-0.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold">Top-3: ${t3Pass}/${t3Total} (${pct(t3Pass, t3Total)})</span>
             <span class="px-2 py-0.5 rounded-lg bg-violet-500/15 text-violet-300 border border-violet-500/30 font-bold"># ${numPass}/${numTotal} (${pct(numPass, numTotal)})</span>
             <span class="px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">PENDING ${pending}</span>${expired ? `<span class="px-2 py-0.5 rounded-lg bg-slate-800 text-slate-400 font-bold">EXPIRED ${expired}</span>` : ""}
         </div>

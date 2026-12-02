@@ -566,6 +566,139 @@ function renderWingoPerformanceDashboard() {
     panel.textContent = lines.join("\n");
 }
 
+
+// WINGO_PREDICTION_FIREBASE_SYNC_V1
+// Preserve local prediction history and merge it with Firebase per timeframe.
+async function syncWingoPredictionCloud(tf) {
+    if (!["30s", "1m"].includes(tf)) return;
+
+    const lockedKey = WINGO_LOCKED_PREDICTIONS_KEY;
+    const performanceKey = "wingo_performance_history_v1";
+    const root = FIREBASE_DATABASE_URL +
+        "/universal-game-analyzer/predictions/";
+
+    const readLocal = (key, fallback) => {
+        try {
+            const value = JSON.parse(localStorage.getItem(key) || "null");
+            return value == null ? fallback : value;
+        } catch (_) {
+            return fallback;
+        }
+    };
+
+    const readRemote = async path => {
+        try {
+            const response = await fetch(root + path + ".json", {
+                cache: "no-store"
+            });
+            if (!response.ok) throw new Error("HTTP " + response.status);
+            const data = await response.json();
+            if (Array.isArray(data)) return data;
+            if (data && typeof data === "object") return Object.values(data);
+            return [];
+        } catch (error) {
+            console.warn("Prediction cloud read:", path, error);
+            return [];
+        }
+    };
+
+    const writeRemote = async (path, rows) => {
+        const response = await fetch(root + path + ".json", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(rows)
+        });
+        if (!response.ok)
+            throw new Error(path + " save HTTP " + response.status);
+    };
+
+    const mergeRows = (remote, local, performance = false) => {
+        const map = new Map();
+
+        for (const item of [...remote, ...local]) {
+            if (!item || !/^\d+$/.test(String(item.period))) continue;
+
+            const key = String(item.period);
+            const old = map.get(key);
+
+            if (!old) {
+                map.set(key, item);
+                continue;
+            }
+
+            if (performance) {
+                map.set(key, { ...old, ...item });
+                continue;
+            }
+
+            const oldDone = old.status === "MATCH" || old.status === "MISS";
+            const newDone = item.status === "MATCH" || item.status === "MISS";
+
+            if (newDone && !oldDone) {
+                map.set(key, item);
+            } else if (newDone === oldDone) {
+                const oldTime = Date.parse(old.evaluatedAt || old.createdAt || "") || 0;
+                const newTime = Date.parse(item.evaluatedAt || item.createdAt || "") || 0;
+                if (newTime >= oldTime)
+                    map.set(key, { ...old, ...item });
+            }
+        }
+
+        return [...map.values()]
+            .sort((a, b) => {
+                const x = BigInt(a.period);
+                const y = BigInt(b.period);
+                return x < y ? -1 : x > y ? 1 : 0;
+            })
+            .slice(performance ? -2000 : -500);
+    };
+
+    try {
+        const localLockedStore = readLocal(lockedKey, {});
+        const localLocked = Array.isArray(localLockedStore[tf])
+            ? localLockedStore[tf] : [];
+
+        const localPerformance = readLocal(performanceKey, [])
+            .filter(x => x && x.timeframe === tf);
+
+        const [remoteLocked, remotePerformance] = await Promise.all([
+            readRemote("locked/" + tf),
+            readRemote("performance/" + tf)
+        ]);
+
+        const locked = mergeRows(remoteLocked, localLocked);
+        const performance = mergeRows(
+            remotePerformance, localPerformance, true
+        );
+
+        localLockedStore[tf] = locked;
+        localStorage.setItem(lockedKey, JSON.stringify(localLockedStore));
+
+        const allPerformance = readLocal(performanceKey, [])
+            .filter(x => x && x.timeframe !== tf)
+            .concat(performance)
+            .slice(-2000);
+
+        localStorage.setItem(
+            performanceKey,
+            JSON.stringify(allPerformance)
+        );
+
+        await Promise.all([
+            writeRemote("locked/" + tf, locked),
+            writeRemote("performance/" + tf, performance)
+        ]);
+
+        console.info(
+            "Prediction history cloud synced:",
+            tf, locked.length, performance.length
+        );
+    } catch (error) {
+        // Local history remains available if Firebase is temporarily offline.
+        console.warn("Prediction history cloud sync failed:", tf, error);
+    }
+}
+
 function getLockedWingoPrediction(tf, records, liveRecords) {
     let store = {};
     try {
@@ -1446,6 +1579,10 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             getLockedWingoPrediction(tf, merged, liveRecords);
 
         recordWingoPerformance(tf, automaticPredictionState.history);
+
+        // Merge legacy local predictions with Firebase and persist both histories.
+        await syncWingoPredictionCloud(tf);
+
         renderWingoPerformanceDashboard();
 
         // Automatic PASS/FAIL uses only fresh live results and exact period matches.

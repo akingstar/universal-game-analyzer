@@ -963,8 +963,10 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         const nextPeriod = (BigInt(latestPeriod) + 1n)
             .toString().padStart(latestPeriod.length, "0");
 
+        // Reuse only an active pending prediction, never an expired audit entry.
         prediction = list.find(item =>
-            String(item.period) === nextPeriod
+            String(item.period) === nextPeriod &&
+            item.status === "PENDING"
         ) || null;
 
         // Refresh only legacy pending predictions missing validation metadata.

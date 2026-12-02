@@ -1399,10 +1399,16 @@ async function syncWingoPredictionCloud(tf) {
             window.__wingoPredictionCloudStatus || {};
         window.__wingoPredictionCloudStatus[tf] = result;
 
+        if (typeof setIntegrationStatus === "function" && globalState.activeTimeframe === tf) {
+            setIntegrationStatus("firebaseStatus", "Cloud synced (" + tf.toUpperCase() + ")", true);
+        }
         console.info("Prediction cloud sync verified:", result);
         return result;
 
     } catch (error) {
+        if (typeof setIntegrationStatus === "function" && globalState.activeTimeframe === tf) {
+            setIntegrationStatus("firebaseStatus", "Cloud unavailable", false);
+        }
         const result = {
             ok: false,
             timeframe: tf,
@@ -3252,9 +3258,9 @@ async function syncFirebaseState() {
 async function loadFirebaseState() {
     if (!FIREBASE_STATE_SYNC_ENABLED) { setIntegrationStatus("firebaseStatus", "Cloud history sync enabled", true); return; }
     try {
-        const response = await fetch(FIREBASE_STATE_URL, {
+        const response = await fetchWithTimeout(FIREBASE_STATE_URL, {
             cache: "no-store"
-        });
+        }, 8000);
         if (!response.ok) throw new Error("HTTP " + response.status);
 
         const remote = await response.json();

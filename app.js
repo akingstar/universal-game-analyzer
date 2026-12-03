@@ -2171,6 +2171,23 @@ function renderMartingaleStrategyCard() {
 }
 
 window.__strategyHtmlCache = window.__strategyHtmlCache || {};
+window.__strategyMetaCache = window.__strategyMetaCache || {};
+
+function applyStrategyMeta(meta) {
+    if (!meta) return;
+    const sigEl = document.getElementById("signalBox");
+    if (sigEl && meta.topBS) {
+        sigEl.textContent = `${meta.topBS.next} · TOP (${(parseFloat(meta.topBS.rate) || 0).toFixed(1)}%)`;
+        sigEl.className = "text-2xl font-black " + (meta.topBS.next === "BIG" ? "text-emerald-400" : "text-rose-400");
+    }
+    const patEl = document.getElementById("detectedPattern");
+    if (patEl && meta.extra && !patEl.textContent.includes("Auto Top B/S:")) {
+        patEl.textContent = meta.extra + "\n" + patEl.textContent;
+    }
+    window.__wingoSignalStrength = meta.strength;
+    window.__wingoActionHint = meta.actionHint;
+    if (typeof updateWingoTimers === "function") updateWingoTimers();
+}
 
 function renderStrategyHistory(records, baseBet) {
     const host = document.getElementById("strategyHistory");
@@ -2178,11 +2195,11 @@ function renderStrategyHistory(records, baseBet) {
     const tfKey = globalState?.activeTimeframe || "30s";
     const firstP = Array.isArray(records) && records[0] ? String(records[0].period) : "";
     const cacheKey = tfKey + ":" + (Array.isArray(records) ? records.length : 0) + ":" + firstP;
-    if (window.__strategyHtmlCache[cacheKey] && host.innerHTML !== window.__strategyHtmlCache[cacheKey]) {
-        host.innerHTML = window.__strategyHtmlCache[cacheKey];
-        return;
-    }
-    if (window.__strategyHtmlCache[cacheKey] && host.innerHTML === window.__strategyHtmlCache[cacheKey]) {
+    if (window.__strategyHtmlCache[cacheKey]) {
+        if (host.innerHTML !== window.__strategyHtmlCache[cacheKey]) {
+            host.innerHTML = window.__strategyHtmlCache[cacheKey];
+        }
+        applyStrategyMeta(window.__strategyMetaCache[cacheKey]);
         return;
     }
 
@@ -3359,6 +3376,16 @@ function renderStrategyHistory(records, baseBet) {
             ? "⚡ NORMAL SETUP"
             : "⏸️ SKIP ADVISED (Noisy / Mixed)";
     window.__strategyHtmlCache[cacheKey] = host.innerHTML;
+    window.__strategyMetaCache[cacheKey] = {
+        topBS,
+        extra: [
+            topBS ? `🏆 Auto Top B/S: ${topBS.next} (${topBS.name} · ${(parseFloat(topBS.rate) || 0).toFixed(1)}%)` : "",
+            topCol ? `Top Col: ${topCol.next} (${topCol.name} · ${(parseFloat(topCol.rate) || 0).toFixed(1)}%)` : "",
+            topNum ? `Top #: ${topNum.next} (${topNum.name} · ${(parseFloat(topNum.rate) || 0).toFixed(1)}%)` : ""
+        ].filter(Boolean).join("  ·  "),
+        strength: window.__wingoSignalStrength,
+        actionHint: window.__wingoActionHint
+    };
     if (typeof updateWingoTimers === "function") updateWingoTimers();
 }
 

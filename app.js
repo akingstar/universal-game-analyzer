@@ -3056,7 +3056,17 @@ function renderStrategyHistory(records, baseBet) {
     if (typeof updateWingoTimers === "function") updateWingoTimers();
 }
 
+let __rdPending = false;
 function renderDashboard() {
+    if (__rdPending) return;
+    __rdPending = true;
+    setTimeout(() => {
+        __rdPending = false;
+        try { renderDashboardNow(); } catch (e) { console.error("renderDashboard failed:", e); }
+    }, 50);
+}
+
+function renderDashboardNow() {
     const tf = globalState.activeTimeframe || "30s";
 
     // Normalize Worker records: API sends issueNumber and number as strings.

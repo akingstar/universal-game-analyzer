@@ -3799,7 +3799,12 @@ function renderStrategyHistory(records, baseBet) {
                 return hits.length ? "🔥 " + hits.join(" · ") : "";
             })()
         ].filter(Boolean).join("  ·  ");
+        const aiRes = runOnDeviceWingoAI(valid);
+        const aiLine = aiRes
+            ? `🤖 On-Device AI (${aiRes.trainedRounds}r trained): ${aiRes.bsLabel} (${aiRes.bsConf}%) · ${aiRes.colLabel} (${aiRes.colConf}%) · #${aiRes.digit}`
+            : "";
         if (!patEl.textContent.includes("Auto Top B/S:")) {
+            if (aiLine) patEl.textContent = aiLine + "\n" + patEl.textContent;
             patEl.textContent = extra + "\n" + patEl.textContent;
         }
     }
@@ -4997,3 +5002,83 @@ setInterval(() => {
         location.reload();
     }
 }, 15000);
+
+
+// Free 100% On-Device Online Logistic Neural AI (no API key required)
+function runOnDeviceWingoAI(records) {
+    const valid = (Array.isArray(records) ? records : [])
+        .filter(r => r && /^\d+$/.test(String(r.period)) && Number.isInteger(Number(r.number)))
+        .slice()
+        .sort((a, b) => {
+            const x = BigInt(a.period), y = BigInt(b.period);
+            return x < y ? -1 : x > y ? 1 : 0;
+        });
+    if (valid.length < 40) return null;
+
+    const nums = valid.map(r => Number(r.number));
+    const bs = nums.map(n => (n >= 5 ? 1 : 0)); // 1=BIG, 0=SMALL
+    const col = nums.map(n => (n % 2 === 1 ? 1 : 0)); // 1=GREEN, 0=RED
+
+    function trainBinary(seq) {
+        const w = Array(8).fill(0);
+        let bias = 0;
+        const lr = 0.06;
+        const sigmoid = z => 1 / (1 + Math.exp(-Math.max(-10, Math.min(10, z))));
+        const featAt = idx => {
+            let streak = 0;
+            const last = seq[idx - 1];
+            for (let k = idx - 1; k >= 0 && seq[k] === last; k--) streak++;
+            const s10 = seq.slice(Math.max(0, idx - 10), idx);
+            const s20 = seq.slice(Math.max(0, idx - 20), idx);
+            const r10 = s10.reduce((a, b) => a + b, 0) / s10.length;
+            const r20 = s20.reduce((a, b) => a + b, 0) / s20.length;
+            return [
+                seq[idx - 1] ? 1 : -1,
+                seq[idx - 2] ? 1 : -1,
+                seq[idx - 3] ? 1 : -1,
+                seq[idx - 4] ? 1 : -1,
+                seq[idx - 5] ? 1 : -1,
+                Math.min(1, streak / 5) * (last ? 1 : -1),
+                (r10 - 0.5) * 2,
+                (r20 - 0.5) * 2
+            ];
+        };
+        const start = Math.max(20, seq.length - 400);
+        for (let i = start; i < seq.length; i++) {
+            const x = featAt(i);
+            let z = bias;
+            for (let j = 0; j < 8; j++) z += w[j] * x[j];
+            const pred = sigmoid(z);
+            const err = seq[i] - pred;
+            bias += lr * err;
+            for (let j = 0; j < 8; j++) w[j] += lr * err * x[j];
+        }
+        const xNext = featAt(seq.length);
+        let zNext = bias;
+        for (let j = 0; j < 8; j++) zNext += w[j] * xNext[j];
+        return sigmoid(zNext);
+    }
+
+    const pBig = trainBinary(bs);
+    const pGreen = trainBinary(col);
+    const wantBig = pBig >= 0.5;
+    const wantGreen = pGreen >= 0.5;
+
+    // Pick best matching digit from recent weighted frequency matching AI size & colour
+    const dScores = Array(10).fill(0);
+    nums.slice(-40).forEach((n, i, arr) => {
+        dScores[n] += Math.pow(0.92, arr.length - 1 - i);
+    });
+    const bestDigit = [0,1,2,3,4,5,6,7,8,9]
+        .filter(d => (d >= 5) === wantBig && (d % 2 === 1) === wantGreen)
+        .sort((a, b) => dScores[b] - dScores[a])[0] ?? (wantBig ? (wantGreen ? 7 : 6) : (wantGreen ? 3 : 2));
+
+    return {
+        bsLabel: wantBig ? "BIG" : "SMALL",
+        bsConf: ((wantBig ? pBig : 1 - pBig) * 100).toFixed(1),
+        colLabel: wantGreen ? "GREEN" : "RED",
+        colConf: ((wantGreen ? pGreen : 1 - pGreen) * 100).toFixed(1),
+        digit: bestDigit,
+        trainedRounds: Math.min(400, valid.length - 20)
+    };
+}

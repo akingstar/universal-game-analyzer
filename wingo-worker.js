@@ -232,7 +232,18 @@ async function collectGame(game, suppliedData = null) {
 
     // Firebase ETag conditional writes use PUT.
     // Merge against the latest snapshot and reject stale ETags.
+    const cutoffDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
+    const cutoffYmd = Number(
+      cutoffDate.getUTCFullYear().toString() +
+      String(cutoffDate.getUTCMonth() + 1).padStart(2, "0") +
+      String(cutoffDate.getUTCDate()).padStart(2, "0")
+    );
     const merged = { ...existing, ...additions };
+    for (const k of Object.keys(merged)) {
+      if (/^\d{8,}/.test(k) && Number(k.slice(0, 8)) < cutoffYmd) {
+        delete merged[k];
+      }
+    }
 
     const save = await fetch(historyUrl, {
       method: "PUT",

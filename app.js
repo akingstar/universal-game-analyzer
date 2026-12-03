@@ -3826,7 +3826,63 @@ function renderStrategyHistory(records, baseBet) {
             </div>`;
     }).join("");
 
-    host.innerHTML = thresholdPanel + `
+    let regimeMapHtml = "";
+    if (bsAll.length && sizeSequence.length >= 40) {
+        const curLast = sizeSequence[sizeSequence.length - 1];
+        let curSt = 0;
+        for (let i = sizeSequence.length - 1; i >= 0 && sizeSequence[i] === curLast; i--) curSt++;
+        const curRegime = curSt >= 4 ? "Streak 4+" : curSt >= 2 ? "Streak 2-3" : "Choppy (1)";
+
+        const findBestFor = (condFn) => {
+            let best = null;
+            for (const c of bsAll) {
+                if (!c.next || c.next === "WAIT" || !Array.isArray(c.passSeq) || c.passSeq.length < 30) continue;
+                const offset = sizeSequence.length - c.passSeq.length;
+                let w = 0, t = 0;
+                for (let k = 4; k < c.passSeq.length; k++) {
+                    if (c.passSeq[k] === null) continue;
+                    const idx = offset + k;
+                    if (idx < 4) continue;
+                    const prev = sizeSequence[idx - 1];
+                    let st = 0;
+                    for (let j = idx - 1; j >= 0 && sizeSequence[j] === prev; j--) st++;
+                    if (condFn(st, idx)) {
+                        t++;
+                        if (c.passSeq[k]) w++;
+                    }
+                }
+                if (t >= 10) {
+                    const rate = (w / t) * 100;
+                    if (!best || rate > best.rate) best = { name: c.name, next: c.next, rate, w, t };
+                }
+            }
+            return best;
+        };
+
+        const rChoppy = findBestFor((st) => st === 1);
+        const rTrend = findBestFor((st) => st >= 2 && st <= 3);
+        const rExtreme = findBestFor((st) => st >= 4);
+        const curBest = curRegime === "Streak 4+" ? rExtreme : curRegime === "Streak 2-3" ? rTrend : rChoppy;
+
+        if (curBest) {
+            const mBox = document.getElementById("masterCompressedBanner");
+            if (mBox && !mBox.textContent.includes("Auto Pick:")) {
+                mBox.textContent += `  |  🎯 Auto Pick (${curRegime}): ${curBest.name} (${curBest.rate.toFixed(1)}% in ${curBest.t}r) → ${curBest.next}`;
+            }
+        }
+
+        const row = (lbl, item, active) => item
+            ? `<div class="flex justify-between items-center py-1 px-2 rounded ${active ? "bg-emerald-500/15 border border-emerald-500/30" : "bg-slate-900/60"}"><span class="font-bold ${active ? "text-emerald-300" : "text-slate-300"}">${active ? "👉 " : ""}${lbl}</span><span class="text-slate-200">${item.name} (<b class="text-cyan-300">${item.rate.toFixed(1)}%</b> · ${item.w}/${item.t}) → <b>${item.next}</b></span></div>`
+            : "";
+
+        regimeMapHtml = `<div class="mt-2.5 rounded-xl border border-cyan-500/30 bg-slate-950/90 p-3 text-[10px] space-y-1">
+            <div class="font-extrabold text-cyan-300 mb-1">📊 AUTO SITUATION MAP (KAB KAHAN SE PICK KAREIN)</div>
+            ${row("Choppy (Streak 1)", rChoppy, curRegime === "Choppy (1)")}
+            ${row("Short Trend (2-3)", rTrend, curRegime === "Streak 2-3")}
+            ${row("Extreme Streak (4+)", rExtreme, curRegime === "Streak 4+")}
+        </div>`;
+    }
+    host.innerHTML = thresholdPanel + regimeMapHtml + `
         <div class="rounded-lg border border-cyan-900 bg-slate-950 p-3 mb-3">
             <strong class="text-sm text-cyan-300">${cards.length} INDEPENDENT STRATEGY ANALYSES</strong>
             <p class="text-[10px] text-slate-400 mt-1">

@@ -858,6 +858,38 @@ function selectWingoPredictionModelRaw(records) {
 }
 
 
+function getWingoColourPass(predictedColour, actualNumber, actualColour) {
+    const predicted = String(predictedColour || "").trim().toUpperCase();
+    const actual = String(actualColour || "").trim().toUpperCase();
+    const number = Number(actualNumber);
+
+    if (!Number.isInteger(number) || number < 0 || number > 9) return null;
+
+    const allowedActual = number === 0
+        ? ["RED", "VIOLET", "RED/VIOLET"]
+        : number === 5
+            ? ["GREEN", "VIOLET", "GREEN/VIOLET"]
+            : [number % 2 === 0 ? "RED" : "GREEN"];
+
+    if (!allowedActual.includes(actual)) return null;
+
+    const validPredictions = [
+        "RED", "GREEN", "VIOLET", "RED/VIOLET", "GREEN/VIOLET"
+    ];
+
+    if (!validPredictions.includes(predicted)) return null;
+
+    const predictedLabels = predicted.split("/");
+
+    const winningLabels = number === 0
+        ? ["RED", "VIOLET"]
+        : number === 5
+            ? ["GREEN", "VIOLET"]
+            : [number % 2 === 0 ? "RED" : "GREEN"];
+
+    return predictedLabels.some(label => winningLabels.includes(label));
+}
+
 function makeWingoPerformanceCacheKey(tf, history) {
     const rows = (Array.isArray(history) ? history : []).map(x => {
         if (!x) return null;
@@ -868,7 +900,10 @@ function makeWingoPerformanceCacheKey(tf, history) {
             x.number ?? null,
             String(x.size ?? ""),
             String(x.model ?? ""),
-            Array.isArray(x.top3Numbers) ? x.top3Numbers : []
+            Array.isArray(x.top3Numbers) ? x.top3Numbers : [],
+            String(x.colour ?? ""),
+            String(x.actualSize ?? ""),
+            String(x.actualColour ?? "")
         ];
     });
     return JSON.stringify([String(tf), rows]);
@@ -942,6 +977,9 @@ function recordWingoPerformance(tf, history) {
             number: predicted,
             actualNumber: actual,
             size: String(x.size || (predicted >= 5 ? "BIG" : "SMALL")).toUpperCase(),
+            actualSize: String(x.actualSize || "").trim().toUpperCase(),
+            colour: String(x.colour || "").trim().toUpperCase(),
+            actualColour: String(x.actualColour || "").trim().toUpperCase(),
             model: String(x.model || "unknown").replace(/history-v[78]-/g, ""),
             top3Numbers: top3
         };
@@ -1060,6 +1098,12 @@ function renderWingoPerformanceDashboard() {
         const top3Pass = top3Items.filter(x =>
             x.top3Numbers.includes(Number(x.actualNumber))
         ).length;
+        const colourItems = items.filter(x =>
+            getWingoColourPass(x.colour, x.actualNumber, x.actualColour) !== null
+        );
+        const colourPass = colourItems.filter(x =>
+            getWingoColourPass(x.colour, x.actualNumber, x.actualColour) === true
+        ).length;
 
         const rate = (n, d) => d ? (n / d * 100).toFixed(1) + "%" : "—";
 
@@ -1067,7 +1111,11 @@ function renderWingoPerformanceDashboard() {
             "Evaluated: " + total,
             "BIG/SMALL PASS " + sizePass + " · FAIL " + (total - sizePass) +
                 " · " + rate(sizePass, total),
-            "Top-1 PASS " + top1Pass + " · FAIL " + (total - top1Pass) +
+            "COLOUR PASS " + colourPass + " · FAIL " +
+                (colourItems.length - colourPass) + " · " +
+                rate(colourPass, colourItems.length) +
+                " (" + colourItems.length + " checked)",
+            "NUMBER exact PASS " + top1Pass + " · FAIL " + (total - top1Pass) +
                 " · " + rate(top1Pass, total),
             "Top-3 PASS " + top3Pass + " · FAIL " + (top3Items.length - top3Pass) +
                 " · " + rate(top3Pass, top3Items.length) +
@@ -1445,22 +1493,39 @@ async function syncWingoPredictionCloud(tf) {
         // Recover evaluated performance from the authoritative locked ledger.
         // This repairs missing local performance entries without changing results.
         const lockedPerformance = locked
-            .filter(item =>
-                item &&
-                (item.status === "MATCH" || item.status === "MISS") &&
-                Number.isInteger(item.number) &&
-                item.number >= 0 && item.number <= 9 &&
-                Number.isInteger(item.actualNumber) &&
-                item.actualNumber >= 0 && item.actualNumber <= 9
-            )
+            .filter(item => {
+                const number = Number(item && item.number);
+                const actual = Number(
+                    item && (item.actualNumber ??
+                        (item.settlementRecord && item.settlementRecord.number))
+                );
+                return item &&
+                    ["MATCH", "MISS"].includes(String(item.status).toUpperCase()) &&
+                    /^\\d+$/.test(String(item.period ?? "")) &&
+                    item.number !== null && item.number !== "" &&
+                    Number.isInteger(number) && number >= 0 && number <= 9 &&
+                    Number.isInteger(actual) && actual >= 0 && actual <= 9;
+            })
             .map(item => ({
                 timeframe: tf,
                 period: String(item.period),
-                number: item.number,
-                actualNumber: item.actualNumber,
+                number: Number(item.number),
+                actualNumber: Number(
+                    item.actualNumber ??
+                    (item.settlementRecord && item.settlementRecord.number)
+                ),
                 size: String(
-                    item.size || (item.number >= 5 ? "BIG" : "SMALL")
+                    item.size || (Number(item.number) >= 5 ? "BIG" : "SMALL")
                 ).toUpperCase(),
+                actualSize: String(
+                    item.actualSize ||
+                    (item.settlementRecord && item.settlementRecord.size) || ""
+                ).trim().toUpperCase(),
+                colour: String(item.colour || "").trim().toUpperCase(),
+                actualColour: String(
+                    item.actualColour ||
+                    (item.settlementRecord && item.settlementRecord.colour) || ""
+                ).trim().toUpperCase(),
                 model: String(item.model || "unknown")
                     .replace(/history-v[78]-/g, ""),
                 top3Numbers: Array.isArray(item.top3Numbers)
@@ -1472,11 +1537,17 @@ async function syncWingoPredictionCloud(tf) {
 
         // Merge recovered locked evaluations first; existing cloud/local
         // performance entries take precedence and retain richer metadata.
+        // Firebase timeframe paths are authoritative: older rows may not
+        // contain their own timeframe field, which the dashboard requires.
+        const normalizePerformanceRows = rows => rows
+            .filter(item => item && typeof item === "object")
+            .map(item => ({ ...item, timeframe: tf }));
+
         const performance = mergeRows(
             [
                 ...lockedPerformance,
-                ...legacyPerformance,
-                ...indexedPerformance
+                ...normalizePerformanceRows(legacyPerformance),
+                ...normalizePerformanceRows(indexedPerformance)
             ],
             localPerformance,
             true
@@ -2299,70 +2370,137 @@ function makeStrategyHistoryCacheKey(records, timeframe) {
 
 function computeMasterCompressed(bsAll, colAll, numAll, sequence) {
     if (!sequence || sequence.length < 30 || !bsAll || !bsAll.length) return null;
+
     const last = sequence[sequence.length - 1];
     let curStreak = 0;
     for (let i = sequence.length - 1; i >= 0 && sequence[i] === last; i--) curStreak++;
-    const isTrending = curStreak >= 2;
 
-    const scoreInRegime = (list) => {
-        const scores = {}, counts = {};
-        let totalWeight = 0, totalActive = 0;
-        for (const c of list) {
-            if (!c.next || c.next === "WAIT") continue;
-            totalActive++;
-            counts[c.next] = (counts[c.next] || 0) + 1;
-            let rWins = 0, rTot = 0;
+    const getStreakBucket = (seq, endIndex) => {
+        if (!seq || endIndex < 0 || endIndex >= seq.length) return 0;
+        const value = seq[endIndex];
+        let streak = 0;
+        for (let i = endIndex; i >= 0 && seq[i] === value; i--) streak++;
+        return streak === 1 ? "1" : streak <= 3 ? "2-3" : "4+";
+    };
+
+    const currentRegime = curStreak === 1 ? "1" :
+        curStreak <= 3 ? "2-3" : "4+";
+
+    const scoreModels = (list, baseline, regimeSequence = null) => {
+        const scores = Object.create(null);
+        const counts = Object.create(null);
+        let eligibleModels = 0;
+
+        for (const c of (list || [])) {
+            if (c.next == null || c.next === "WAIT" || c.next === "—") continue;
+
             const pSeq = Array.isArray(c.passSeq) ? c.passSeq : [];
-            const offset = sequence.length - pSeq.length;
-            for (let k = 2; k < pSeq.length; k++) {
-                if (pSeq[k] === null) continue;
-                const seqIdx = offset + k;
-                const wasTrend = seqIdx >= 2 && sequence[seqIdx - 1] === sequence[seqIdx - 2];
-                if (wasTrend === isTrending) {
-                    rTot++;
-                    if (pSeq[k]) rWins++;
+            const offset = regimeSequence ? regimeSequence.length - pSeq.length : 0;
+            const from = Math.max(0, pSeq.length - 120);
+            let wins = 0, tested = 0, regimeWins = 0, regimeTested = 0;
+
+            for (let k = from; k < pSeq.length; k++) {
+                if (typeof pSeq[k] !== "boolean") continue;
+                const weight = Math.pow(0.985, pSeq.length - 1 - k);
+                tested += weight;
+                if (pSeq[k]) wins += weight;
+
+                if (regimeSequence) {
+                    const idx = offset + k;
+                    if (idx >= 2 && idx < regimeSequence.length) {
+                        const historicalRegime = getStreakBucket(
+                            regimeSequence, idx - 1
+                        );
+                        if (historicalRegime === currentRegime) {
+                            regimeTested += weight;
+                            if (pSeq[k]) regimeWins += weight;
+                        }
+                    }
                 }
             }
-            const sitRate = rTot >= 10 ? (rWins / rTot) : ((parseFloat(c.rate) || 50) / 100);
-            const w = sitRate > 0.51 ? (sitRate - 0.50) * 100 : Math.max(0.1, sitRate);
-            scores[c.next] = (scores[c.next] || 0) + w;
-            totalWeight += w;
+
+            // Never borrow overall results when the current regime
+            // does not have enough independent historical evidence.
+            if (regimeSequence) {
+                if (regimeTested < 12) continue;
+                tested = regimeTested;
+                wins = regimeWins;
+            }
+
+            // Conservative minimum evidence and Bayesian shrinkage.
+            if (tested < 15) continue;
+
+            const posterior = (wins + baseline * 20) / (tested + 20);
+            if (posterior <= baseline + 0.01) continue;
+
+            eligibleModels++;
+            const edgeWeight = (posterior - baseline) * 100;
+            scores[c.next] = (scores[c.next] || 0) + edgeWeight;
+            counts[c.next] = (counts[c.next] || 0) + 1;
         }
+
         const keys = Object.keys(scores).sort((a, b) => scores[b] - scores[a]);
-        if (!keys.length || !totalWeight) return null;
+        if (!keys.length || eligibleModels < 2) return null;
+
+        const totalWeight = keys.reduce((sum, key) => sum + scores[key], 0);
+        if (!totalWeight) return null;
+
         const pick = keys[0];
         return {
             pick,
             pct: ((scores[pick] / totalWeight) * 100).toFixed(1),
-            votes: (counts[pick] || 0) + "/" + totalActive,
-            regime: isTrending ? "TREND" : "CHOPPY"
+            votes: (counts[pick] || 0) + "/" + eligibleModels,
+            regime: regimeSequence
+                ? (currentRegime === "1" ? "CHOPPY" :
+                   currentRegime === "2-3" ? "TREND" : "EXTREME")
+                : "ALL"
         };
     };
 
-    const bsMaster = scoreInRegime(bsAll);
-    const colMaster = scoreInRegime(colAll);
+    const bsMaster = scoreModels(bsAll, 0.5, sequence);
+    const colMaster = scoreModels(colAll, 0.48);
     if (!bsMaster) return null;
 
     const wantBig = bsMaster.pick === "BIG";
     const wantCol = colMaster ? colMaster.pick : null;
+
     const allowedDigits = [0,1,2,3,4,5,6,7,8,9].filter(d => {
-        const isBig = d >= 5;
-        if (isBig !== wantBig) return false;
+        if ((d >= 5) !== wantBig) return false;
         if (!wantCol) return true;
         if (wantCol === "VIOLET") return d === 0 || d === 5;
         if (wantCol === "RED") return d % 2 === 0;
         return d % 2 === 1;
     });
 
-    const numVotes = {};
+    const numVotes = Object.create(null);
+    const numSupport = Object.create(null);
+
     for (const c of (numAll || [])) {
         const d = Number(c.next);
-        if (Number.isInteger(d) && allowedDigits.includes(d)) {
-            numVotes[d] = (numVotes[d] || 0) + Math.max(1, parseFloat(c.rate) || 10);
+        if (!Number.isInteger(d) || !allowedDigits.includes(d)) continue;
+
+        const pSeq = Array.isArray(c.passSeq) ? c.passSeq : [];
+        const from = Math.max(0, pSeq.length - 120);
+        let wins = 0, tested = 0;
+
+        for (let k = from; k < pSeq.length; k++) {
+            if (typeof pSeq[k] !== "boolean") continue;
+            const weight = Math.pow(0.985, pSeq.length - 1 - k);
+            tested += weight;
+            if (pSeq[k]) wins += weight;
         }
+
+        if (tested < 15) continue;
+        const posterior = (wins + 0.1 * 20) / (tested + 20);
+        if (posterior <= 0.11) continue;
+
+        numVotes[d] = (numVotes[d] || 0) + (posterior - 0.1) * 100;
+        numSupport[d] = (numSupport[d] || 0) + 1;
     }
-    const matchedNum = Object.keys(numVotes).sort((a, b) => numVotes[b] - numVotes[a])[0]
-        ?? "—";
+
+    const matchedNum = Object.keys(numVotes)
+        .filter(d => numSupport[d] >= 2)
+        .sort((a, b) => numVotes[b] - numVotes[a])[0] ?? "—";
 
     return {
         bs: bsMaster.pick,
@@ -2375,7 +2513,6 @@ function computeMasterCompressed(bsAll, colAll, numAll, sequence) {
         num: matchedNum
     };
 }
-
 function renderAiSignalBanner(aiLine, aiStrong) {
     const patEl = document.getElementById("detectedPattern");
     if (!patEl || !aiLine) return;

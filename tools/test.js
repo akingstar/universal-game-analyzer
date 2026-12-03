@@ -439,6 +439,22 @@ async function saveWingoHistory(tf, records) {
     "Timeframe changes must invalidate cache"
   );
 
+  const changedColour = history.map(x => ({ ...x }));
+  changedColour[2].colour = "VIOLET";
+  assert.notStrictEqual(
+    sandbox.makeWingoPerformanceCacheKey("30s", changedColour),
+    original,
+    "Predicted colour changes must invalidate cache"
+  );
+
+  const changedActualColour = history.map(x => ({ ...x }));
+  changedActualColour[2].actualColour = "RED/VIOLET";
+  assert.notStrictEqual(
+    sandbox.makeWingoPerformanceCacheKey("30s", changedActualColour),
+    original,
+    "Actual colour changes must invalidate cache"
+  );
+
   const fnStart = source.indexOf("function recordWingoPerformance(tf, history) {");
   const fnEnd = source.indexOf("\nfunction renderWingoPerformanceDashboard", fnStart);
   assert.notStrictEqual(fnStart, -1);
@@ -451,6 +467,58 @@ async function saveWingoHistory(tf, records) {
 }
 
 
+// Colour market scoring must respect overlapping 0/5 outcomes.
+{
+  const vm = require("vm");
+  const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const start = source.indexOf("function getWingoColourPass(");
+  const end = source.indexOf("\nfunction makeWingoPerformanceCacheKey", start);
+  assert.notStrictEqual(start, -1, "Colour scoring helper missing");
+  assert.notStrictEqual(end, -1, "Colour scoring helper boundary missing");
+
+  const sandbox = {};
+  vm.runInNewContext(
+    source.slice(start, end) +
+      "\nthis.getWingoColourPass = getWingoColourPass;",
+    sandbox
+  );
+
+  const score = sandbox.getWingoColourPass;
+  assert.strictEqual(score("RED", 0, "RED/VIOLET"), true);
+  assert.strictEqual(score("VIOLET", 0, "RED"), true);
+  assert.strictEqual(score("RED/VIOLET", 0, "VIOLET"), true);
+  assert.strictEqual(score("GREEN", 5, "GREEN/VIOLET"), true);
+  assert.strictEqual(score("VIOLET", 5, "GREEN"), true);
+  assert.strictEqual(score("GREEN/VIOLET", 5, "VIOLET"), true);
+  assert.strictEqual(score("RED", 5, "GREEN/VIOLET"), false);
+  assert.strictEqual(score("GREEN", 0, "RED/VIOLET"), false);
+  assert.strictEqual(score("RED", 2, "RED"), true);
+  assert.strictEqual(score("GREEN", 3, "GREEN"), true);
+  assert.strictEqual(score("VIOLET", 2, "RED"), false);
+  assert.strictEqual(score("RED", 0, "INVALID"), null);
+  assert.strictEqual(score("UNKNOWN", 0, "RED/VIOLET"), null);
+  assert.strictEqual(score("RED/VIOLET", 2, "RED"), true);
+  assert.strictEqual(score("GREEN/VIOLET", 3, "GREEN"), true);
+  assert.strictEqual(score("RED/GREEN", 0, "RED/VIOLET"), null);
+}
+
+// Cloud recovery must retain market metadata from locked settlements.
+{
+  const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const start = source.indexOf("const lockedPerformance = locked");
+  const end = source.indexOf("// Merge recovered locked evaluations", start);
+  assert.notStrictEqual(start, -1, "Locked performance recovery missing");
+  assert.notStrictEqual(end, -1, "Locked performance recovery boundary missing");
+  const recovery = source.slice(start, end);
+  assert.match(recovery, /actualSize:/);
+  assert.match(recovery, /colour:/);
+  assert.match(recovery, /actualColour:/);
+  assert.match(recovery, /settlementRecord/);
+  assert.match(recovery, /number: Number\(item\.number\)/);
+  assert.match(recovery, /actualNumber: Number\(/);
+  assert.match(source, /const normalizePerformanceRows = rows =>/);
+}
+
 // Live feed retry must continue after repeated failures and reset on success.
 {
   const retrySource = fs.readFileSync("app.js", "utf8");
@@ -460,6 +528,152 @@ async function saveWingoHistory(tf, records) {
   assert.match(retrySource, /window\[_retryCountKey\] = 0/);
   assert.match(retrySource, /window\[_retryTimerKey\] = null/);
   assert.match(retrySource, /fetchWingoHistory\(tf\);/);
+}
+
+
+// MASTER ENSEMBLE DEDICATED TESTS
+{
+  const vm = require("vm");
+  const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const start = source.indexOf("function computeMasterCompressed(");
+  const end = source.indexOf("\nfunction renderAiSignalBanner(", start);
+
+  assert.notStrictEqual(start, -1, "Master ensemble function missing");
+  assert.notStrictEqual(end, -1, "Master ensemble boundary missing");
+
+  const sandbox = {};
+  vm.runInNewContext(
+    source.slice(start, end) +
+      "\nthis.computeMasterCompressed = computeMasterCompressed;",
+    sandbox
+  );
+
+  const sequence = Array(60).fill("SMALL");
+  const strongHistory = Array(60).fill(true);
+  const card = (label, name, next, passSeq = strongHistory) => ({
+    label, name, next, passSeq, tested: passSeq.length, rate: 90
+  });
+
+  // Two independent BIG models with strong historical evidence.
+  const agreed = sandbox.computeMasterCompressed(
+    [
+      card("BIG / SMALL", "model-a", "BIG"),
+      card("BIG / SMALL", "model-b", "BIG")
+    ],
+    [],
+    [],
+    sequence
+  );
+
+  assert.ok(agreed, "Strong two-model agreement should produce a master result");
+  assert.strictEqual(agreed.bs, "BIG");
+  assert.strictEqual(agreed.bsVotes, "2/2");
+  assert.strictEqual(agreed.regime, "EXTREME",
+    "A streak of 4+ must be classified as EXTREME");
+
+  // Insufficient historical evidence must not force a signal.
+  const insufficient = sandbox.computeMasterCompressed(
+    [
+      card("BIG / SMALL", "short-a", "BIG", Array(11).fill(true)),
+      card("BIG / SMALL", "short-b", "BIG", Array(11).fill(true))
+    ],
+    [],
+    [],
+    sequence
+  );
+
+  assert.strictEqual(insufficient, null,
+    "Insufficient history must return null");
+
+  // RED colour permits even digits; two models must support the same digit.
+  const colourAndNumber = sandbox.computeMasterCompressed(
+    [
+      card("BIG / SMALL", "size-a", "BIG"),
+      card("BIG / SMALL", "size-b", "BIG")
+    ],
+    [
+      card("COLOUR", "colour-a", "RED"),
+      card("COLOUR", "colour-b", "RED")
+    ],
+    [
+      card("NUMBER (0–9)", "number-a", "8"),
+      card("NUMBER (0–9)", "number-b", "8"),
+      card("NUMBER (0–9)", "number-c", "7"),
+      card("NUMBER (0–9)", "number-d", "7")
+    ],
+    sequence
+  );
+
+  assert.ok(colourAndNumber, "Valid colour/number ensemble should return a result");
+  assert.strictEqual(colourAndNumber.col, "RED");
+  assert.strictEqual(colourAndNumber.num, "8",
+    "RED + BIG must select an even BIG digit with two-model support");
+
+  // Current 4+ streak must only use historical 4+ regime results.
+  // Successes in 2-3 streaks must not leak into the 4+ score.
+  const bucketSequence = Array.from(
+    { length: 60 },
+    (_, i) => Math.floor(i / 5) % 2 === 0 ? "SMALL" : "BIG"
+  );
+  const bucketPassSeq = bucketSequence.map((_, i) => {
+    let streak = 0;
+    for (
+      let j = i - 1;
+      j >= 0 && bucketSequence[j] === bucketSequence[i - 1];
+      j--
+    ) streak++;
+    return streak >= 2 && streak <= 3;
+  });
+
+  const isolatedRegime = sandbox.computeMasterCompressed(
+    [
+      card("BIG / SMALL", "bucket-a", "BIG", bucketPassSeq),
+      card("BIG / SMALL", "bucket-b", "BIG", bucketPassSeq)
+    ],
+    [],
+    [],
+    bucketSequence
+  );
+
+  assert.strictEqual(
+    isolatedRegime,
+    null,
+    "4+ regime must not borrow successful 2-3 streak results"
+  );
+
+  // One number model alone must not create a number prediction.
+  const singleNumberSupport = sandbox.computeMasterCompressed(
+    [
+      card("BIG / SMALL", "size-a", "BIG"),
+      card("BIG / SMALL", "size-b", "BIG")
+    ],
+    [],
+    [card("NUMBER (0–9)", "number-a", "8")],
+    sequence
+  );
+
+  assert.strictEqual(singleNumberSupport.num, "—",
+    "A single number model must not force a digit");
+
+  // Weak colour evidence must not pass the conservative 48% baseline.
+  const weakColour = sandbox.computeMasterCompressed(
+    [
+      card("BIG / SMALL", "size-a", "BIG"),
+      card("BIG / SMALL", "size-b", "BIG")
+    ],
+    [
+      card("COLOUR", "weak-colour-a", "RED",
+        Array.from({length: 60}, (_, i) => i < 24)),
+      card("COLOUR", "weak-colour-b", "RED",
+        Array.from({length: 60}, (_, i) => i < 24))
+    ],
+    [],
+    sequence
+  );
+
+  assert.ok(weakColour, "Strong B/S result should remain available");
+  assert.strictEqual(weakColour.col, "—",
+    "Weak colour models must not force a colour prediction");
 }
 
 console.log("ALL REGRESSION TESTS PASSED");

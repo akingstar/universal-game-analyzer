@@ -4043,7 +4043,7 @@ function updateWingoTimers() {
             ? '<div style="display:flex;justify-content:center;align-items:center;gap:4px;margin-top:6px;flex-wrap:wrap">' + recentDots + '</div>'
             : "";
 
-        wingoTimerSlot.innerHTML =
+        const __tHtml =
             '<div style="background:#0f172a;color:#e2e8f0;border:1px solid ' + borderCol + ';' +
             'border-radius:12px;padding:10px 14px;font-size:13px;line-height:1.8;' +
             'text-align:center;box-shadow:0 4px 16px #0005">' +
@@ -4052,6 +4052,7 @@ function updateWingoTimers() {
             badge +
             dotsHtml +
             '</div>';
+        if (wingoTimerSlot.__last !== __tHtml) { wingoTimerSlot.__last = __tHtml; wingoTimerSlot.innerHTML = __tHtml; }
     }
 
     if (slot30 > last30Slot) {

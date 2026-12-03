@@ -2097,7 +2097,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
                 <thead class="text-slate-400 border-b border-slate-800"><tr>
                     <th class="px-1.5 py-2">Period</th><th class="px-1.5 py-2">Prediction</th>
                     <th class="px-1.5 py-2">Actual</th><th class="px-1.5 py-2">Result</th>
-                </tr></thead><tbody id="tb_${mainUid}">${body}</tbody>
+                </tr></thead><tbody>${body}</tbody>
             </table>
         </div>
         <p class="text-[9px] text-amber-300 mt-2">Experimental analysis only. No actual bets, money-flow data, or guaranteed outcomes are represented.</p>`;
@@ -4146,7 +4146,7 @@ function renderStrategyHistory(records, baseBet) {
 
 let __rdPending = false;
 function renderDashboard() {
-    const __savedScrollY = window.scrollY || 0;
+    window.__savedScrollY = window.scrollY || 0;
     if (__rdPending) return;
     __rdPending = true;
     setTimeout(() => {
@@ -4498,10 +4498,11 @@ function renderDashboardNow() {
 
     renderPredictionHistory(predictionState.history, baseBet, strategy);
     renderStrategyHistory(latestWingoRecordsByTimeframe[tf] || validLive, baseBet);
-    if (__savedScrollY > 80) {
+    if (window.__savedScrollY > 80) {
+        const sy = window.__savedScrollY;
         requestAnimationFrame(() => {
-            if (Math.abs((window.scrollY || 0) - __savedScrollY) > 20) {
-                window.scrollTo({ top: __savedScrollY, behavior: "instant" });
+            if (Math.abs((window.scrollY || 0) - sy) > 20) {
+                window.scrollTo({ top: sy, behavior: "instant" });
             }
         });
     }

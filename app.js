@@ -3304,8 +3304,10 @@ function renderStrategyHistory(records, baseBet) {
     return `<div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 text-[10px]"><div class="flex justify-between gap-2"><strong class="text-slate-300">${c.name}</strong><span class="text-emerald-300 font-bold">${(parseFloat(c.rate) || 0).toFixed(1)}% · ${c.label}</span></div><div class="flex flex-wrap gap-1 mt-1.5 text-[9px]"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">B/S: ${bsP}</span><span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300">Col: ${colP}</span><span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300">#: ${numP}</span></div><p class="text-slate-500 mt-1">Filter: WAIT · Tested: ${c.tested} (${c.wins}P / ${c.losses}F)</p></div>`;
 }).join("")}</div></details>` : ""}
         <div class="grid grid-cols-1 gap-2.5 mt-2.5">${(() => {
-        const bsV = bsAll.map(x => x.next).filter(x => x && x !== "WAIT");
-        const colV = colAll.map(x => x.next).filter(x => x && x !== "WAIT");
+        const bsPool = activeDisplayCards.filter(x => x.label === "BIG / SMALL");
+        const colPool = activeDisplayCards.filter(x => x.label === "COLOUR");
+        const bsV = (bsPool.length >= 3 ? bsPool : bsAll).map(x => x.next).filter(x => x && x !== "WAIT");
+        const colV = (colPool.length >= 3 ? colPool : colAll).map(x => x.next).filter(x => x && x !== "WAIT");
         const numV = [...numAll, ...numExtra].map(x => x.next).filter(x => /^[0-9]$/.test(String(x)));
         const topBSVote = majority(bsV) || "WAIT";
         const bsPct = bsV.length ? (bsV.filter(x => x === topBSVote).length / bsV.length * 100).toFixed(0) : "0";
@@ -3367,7 +3369,8 @@ function renderStrategyHistory(records, baseBet) {
             patEl.textContent = extra + "\n" + patEl.textContent;
         }
     }
-    const bsVotesAll = bsAll.map(x => x.next).filter(x => x && x !== "WAIT");
+    const topBsPool = activeDisplayCards.filter(x => x.label === "BIG / SMALL");
+    const bsVotesAll = (topBsPool.length >= 3 ? topBsPool : bsAll).map(x => x.next).filter(x => x && x !== "WAIT");
     const topV = majority(bsVotesAll);
     const agreePct = bsVotesAll.length ? (bsVotesAll.filter(v => v === topV).length / bsVotesAll.length) * 100 : 0;
     const ssHit = bsByName["Strong Signal 75%+"]?.next && bsByName["Strong Signal 75%+"]?.next !== "WAIT";

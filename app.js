@@ -62,6 +62,7 @@ globalState.strategy = 'flat';
 
 function switchTimeframe(tf) {
     globalState.activeTimeframe = tf;
+    try { localStorage.setItem("wingo_active_tf", tf); } catch (_) {}
     ['30s', '1m', '3m', '5m'].forEach(m => {
         const btn = document.getElementById("tab" + m);
         if (!btn) return;
@@ -4267,6 +4268,7 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             throw new Error("No valid " + tf + " live records");
 
         // Display live results immediately, before Firebase is contacted.
+        window.__wingoLastSuccessAt = Date.now();
         latestLiveWingoRecordsByTimeframe[tf] = liveRecords;
         const quickMerged = mergeWingoRecords(latestWingoRecordsByTimeframe[tf] || [], liveRecords);
         latestWingoRecordsByTimeframe[tf] = quickMerged;
@@ -4446,6 +4448,7 @@ const wingoTimerSlot = document.getElementById("wingoTimerSlot");
 let last30Slot = Math.floor(Date.now() / 30000);
 let last60Slot = Math.floor(Date.now() / 60000);
 
+try { const savedTf = localStorage.getItem("wingo_active_tf"); if (savedTf === "30s" || savedTf === "1m") globalState.activeTimeframe = savedTf; } catch (_) {}
 switchTimeframe(globalState.activeTimeframe);
 loadFirebaseState();
 window.__wingoHistoryReady = true;
@@ -4642,3 +4645,16 @@ async function copyCurrentSignal() {
         }
     };
 });
+
+
+// Auto-refresh & 90s stall watchdog
+window.__wingoLastSuccessAt = Date.now();
+setInterval(() => {
+    if (document.hidden) return;
+    const tf = globalState?.activeTimeframe || "30s";
+    if (typeof fetchWingoHistory === "function") fetchWingoHistory(tf);
+    if (Date.now() - (window.__wingoLastSuccessAt || 0) > 90000) {
+        window.__wingoLastSuccessAt = Date.now();
+        location.reload();
+    }
+}, 15000);

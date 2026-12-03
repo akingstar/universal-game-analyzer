@@ -2281,6 +2281,7 @@ function renderStrategyHistory(records, baseBet) {
         ["Strong Signal 75%+", a => strongSignal75(a)],
         ["Triple-Lock Single", a => tripleLockSingle(a)],
         ["Scribd 5/10 Pivot", a => dragonRule(a, 5, true)],
+        ["Period-Digit Cycle", (a, idx) => periodDigitCycle(a, idx)],
         // 20 Custom Adaptive Strategies
         ...[6, 7, 9, 11, 14, 16, 18, 22, 25, 35, 40, 60].map(w => [`Custom Window ${w}`, a => majority(a.slice(-w))]),
         ["Custom Cross 3/12", a => crossWin(a, 3, 12)],
@@ -2835,6 +2836,18 @@ function renderStrategyHistory(records, baseBet) {
         return flips / (w.length - 1) >= 0.6 ? opposite(last) : last;
     }
 
+
+    function periodDigitCycle(a, idx) {
+        if (!valid || !valid.length || idx == null) return majority(a.slice(-10));
+        const targetDigit = idx < valid.length
+            ? String(valid[idx].period).slice(-1)
+            : String((BigInt(valid[valid.length - 1].period) + 1n)).slice(-1);
+        const matches = [];
+        for (let j = 0; j < a.length && j < valid.length; j++) {
+            if (String(valid[j].period).slice(-1) === targetDigit) matches.push(a[j]);
+        }
+        return matches.length >= 3 ? majority(matches) : majority(a.slice(-10));
+    }
     function majority(a) {
         if (!a.length) return null;
         const counts = {};
@@ -2939,7 +2952,7 @@ function renderStrategyHistory(records, baseBet) {
 
             for (let i = Math.max(20, sequence.length - 100); i < sequence.length; i++) {
                 const past = sequence.slice(Math.max(0, i - 120), i);
-                const signal = predictor(past);
+                const signal = predictor(past, i);
                 const actual = sequence[i];
                 if (signal == null) continue;
 
@@ -2965,7 +2978,7 @@ function renderStrategyHistory(records, baseBet) {
                 }
             }
 
-            const rawNext = predictor(sequence);
+            const rawNext = predictor(sequence, sequence.length);
             const recentWins = recent.filter(r => r.pass).length;
             const reverseNeeded = label !== "NUMBER (0–9)" && recent.length === 10 && recentWins < 5;
             const reversedNext = reverseNeeded ? opposite(rawNext) : rawNext;

@@ -2793,8 +2793,9 @@ function renderStrategyHistory(records, baseBet) {
         (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0) ||
         (b.recentWins || 0) - (a.recentWins || 0)
     );
-    const cards = allCards;
-    const hiddenWeakCount = 0;
+    const MIN_RATE = { "BIG / SMALL": 40, "COLOUR": 40, "NUMBER (0–9)": 10 };
+    const cards = allCards.filter(c => (parseFloat(c.rate) || 0) >= (MIN_RATE[c.label] ?? 40));
+    const hiddenWeakCount = allCards.length - cards.length;
 
     if (!cards.length) {
         host.innerHTML =
@@ -3011,7 +3012,7 @@ function renderStrategyHistory(records, baseBet) {
             <strong class="text-sm text-cyan-300">${cards.length} INDEPENDENT STRATEGY ANALYSES</strong>
             <p class="text-[10px] text-slate-400 mt-1">
                 Period ${period} · Historical records ${valid.length} ·
-                ${cards.length} total strategies · All B/S, Colour & Number predictions shown
+                ${cards.length} shown (B/S & Colour ≥40%, Number ≥10%) · ${hiddenWeakCount} hidden · All B/S, Colour & Number predictions shown
             </p>
             <p class="text-[9px] text-slate-500 mt-2">
                 Har strategy ka walk-forward historical test alag hai.

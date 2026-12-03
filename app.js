@@ -2305,6 +2305,11 @@ function renderStrategyHistory(records, baseBet) {
         ["Sandwich Block", a => sandwichBlock(a)],
         ["8-Seq Ultra-Deep", a => ashkSeq(a, 8)],
         ["Period-Mod10 Rhythm", (a, idx) => periodMod10(a, idx)],
+        ["LZ78 Complexity Switch", a => lz78Switch(a)],
+        ["Wald-Wolfowitz Runs", a => waldWolfowitz(a)],
+        ["Mann-Kendall Trend", a => mannKendall(a)],
+        ["CUSUM Change-Point", a => cusumRegime(a)],
+        ["Shapelet 6-Match", a => shapeletMatch(a)],
         ["Scribd 5/10 Pivot", a => dragonRule(a, 5, true)],
         ["Period-Digit Cycle", (a, idx) => periodDigitCycle(a, idx)],
         // 20 Custom Adaptive Strategies
@@ -2996,6 +3001,66 @@ function renderStrategyHistory(records, baseBet) {
         const hits = [];
         for (let j = mod; j < a.length; j += 10) hits.push(a[j]);
         return hits.length >= 3 ? majority(hits) : majority(a.slice(-10));
+    }
+
+    function lz78Switch(a) {
+        const w = a.slice(-24);
+        if (w.length < 8) return majority(w);
+        const dict = new Set();
+        let cur = "";
+        for (const ch of w) {
+            cur += ch + "|";
+            if (!dict.has(cur)) { dict.add(cur); cur = ""; }
+        }
+        const norm = (dict.size * Math.log2(w.length)) / w.length;
+        return norm < 0.85 ? ashkSeq(a, 4) : opposite(majority(w.slice(-10)));
+    }
+    function waldWolfowitz(a) {
+        const w = a.slice(-20);
+        if (w.length < 8) return majority(w);
+        const cats = [...new Set(w)].slice(0, 2);
+        if (cats.length < 2) return opposite(w[0]);
+        const n1 = w.filter(x => x === cats[0]).length, n2 = w.length - n1;
+        if (!n1 || !n2) return opposite(w[0]);
+        let runs = 1;
+        for (let i = 1; i < w.length; i++) if (w[i] !== w[i - 1]) runs++;
+        const exp = (2 * n1 * n2) / (n1 + n2) + 1;
+        return runs < exp ? w[w.length - 1] : opposite(w[w.length - 1]);
+    }
+    function mannKendall(a) {
+        const w = a.slice(-15);
+        if (w.length < 6) return majority(w);
+        const ref = w[w.length - 1];
+        const vals = w.map(x => (x === ref ? 1 : 0));
+        let S = 0;
+        for (let i = 0; i < vals.length - 1; i++) {
+            for (let j = i + 1; j < vals.length; j++) S += Math.sign(vals[j] - vals[i]);
+        }
+        return S >= 0 ? ref : opposite(ref);
+    }
+    function cusumRegime(a) {
+        const w = a.slice(-20);
+        if (w.length < 6) return majority(w);
+        const cats = [...new Set(w)].slice(0, 2);
+        if (cats.length < 2) return cats[0];
+        let sPos = 0, sNeg = 0;
+        for (const x of w) {
+            const v = x === cats[0] ? 0.5 : -0.5;
+            sPos = Math.max(0, sPos + v - 0.1);
+            sNeg = Math.max(0, sNeg - v - 0.1);
+        }
+        return sPos >= sNeg ? cats[0] : cats[1];
+    }
+    function shapeletMatch(a) {
+        const k = 6;
+        if (a.length < k + 10) return ashkSeq(a, 3);
+        const tail = a.slice(-k), hits = [];
+        for (let i = 0; i < a.length - k; i++) {
+            let diff = 0;
+            for (let j = 0; j < k && diff <= 1; j++) if (a[i + j] !== tail[j]) diff++;
+            if (diff <= 1) hits.push(a[i + k]);
+        }
+        return hits.length ? majority(hits) : ashkSeq(a, 3);
     }
     function majority(a) {
         if (!a.length) return null;

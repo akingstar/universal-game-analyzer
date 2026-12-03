@@ -3806,7 +3806,7 @@ function renderStrategyHistory(records, baseBet) {
                 </div>
                 <details class="mt-2">
                     <summary class="cursor-pointer text-[10px] text-cyan-300">
-                        Latest ${c.recent.length} history · ${c.recentWins}/10 PASS · Max Streak: ${(() => { let mw=0,ml=0,cw=0,cl=0; for(const r of c.recent){if(r.pass){cw++;cl=0;if(cw>mw)mw=cw;}else{cl++;cw=0;if(cl>ml)ml=cl;}} return mw+'W/'+ml+'L'; })()}
+                        Latest ${c.recent.length} history · ${c.recent.slice(-50).filter(r => r.pass).length}/${Math.min(50, c.recent.length)} PASS (last 50) · ${c.recentWins}/10 (last 10) · Max Streak: ${(() => { let mw=0,ml=0,cw=0,cl=0; for(const r of c.recent){if(r.pass){cw++;cl=0;if(cw>mw)mw=cw;}else{cl++;cw=0;if(cl>ml)ml=cl;}} return mw+'W/'+ml+'L'; })()}
                         · ${c.reversed ? "Next signal reversed" : "Original signal"}
                     </summary>
                     <div class="overflow-x-auto mt-2">
@@ -5419,27 +5419,31 @@ function renderLcgCard() {
     const win = seq.slice(-40);
     const f = lcgFit(win);
     const fitPct = f.ratio * 100;
-    const hasSignal = f.ratio >= 0.9;
+    const hasSignal = f.ratio >= 0.25;
     const next = (f.a * win[win.length - 1] + f.c) % 10;
+    const nextSize = next >= 5 ? "BIG" : "SMALL";
 
-    let signals = 0, pass = 0;
+    let signals = 0, pass = 0, bsPass = 0;
     for (let i = Math.max(40, seq.length - 300); i < seq.length; i++) {
         const w = seq.slice(i - 40, i);
         const g = lcgFit(w);
-        if (g.ratio >= 0.9) {
+        if (g.ratio >= 0.25) {
             signals++;
-            if ((g.a * w[39] + g.c) % 10 === seq[i]) pass++;
+            const pred = (g.a * w[39] + g.c) % 10;
+            if (pred === seq[i]) pass++;
+            if ((pred >= 5) === (seq[i] >= 5)) bsPass++;
         }
     }
     const rate = signals ? (pass / signals * 100).toFixed(1) + "%" : "-";
+    const bsRate = signals ? (bsPass / signals * 100).toFixed(1) + "%" : "-";
 
     card.innerHTML =
         '<strong class="text-sm text-cyan-300">LCG TEST · X(n+1) = (a·X(n) + c) mod 10</strong>' +
-        '<p class="text-[10px] text-slate-400 mt-1">Aakhri 40 digits par best a, c dhundha. 90%+ pairs fit hon tabhi signal.</p>' +
+        '<p class="text-[10px] text-slate-400 mt-1">Aakhri 40 digits par best (a, c) fit (≥25% pairs match) — Exact # aur B/S dono backtest.</p>' +
         '<p class="font-black text-lg mt-1 ' + (hasSignal ? 'text-emerald-400' : 'text-slate-400') + '">' +
-            (hasSignal ? ('NEXT # ' + next + ' (STRONG)') : ('BEST GUESS # ' + next + ' (Low fit · Weak)')) + '</p>' +
+            (hasSignal ? ('NEXT # ' + next + ' · ' + nextSize) : ('BEST GUESS # ' + next + ' · ' + nextSize + ' (Weak)')) + '</p>' +
         '<p class="text-[10px] text-slate-300 mt-1">Best fit: a=' + f.a + ', c=' + f.c + ' · ' + fitPct.toFixed(1) + '% pairs match' +
             ' (random digits par ~25-30% normal hai)</p>' +
         '<p class="text-[10px] text-slate-400 mt-1">Pichhle ' + Math.min(300, seq.length - 40) + ' rounds: signals ' + signals +
-            ' · PASS ' + pass + ' · hit rate ' + rate + ' (random chance 10%)</p>';
+            ' · # PASS ' + pass + ' (' + rate + ') · B/S PASS ' + bsPass + ' (' + bsRate + ')</p>';
 }

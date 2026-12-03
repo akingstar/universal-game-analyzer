@@ -3480,13 +3480,14 @@ function renderStrategyHistory(records, baseBet) {
             let tested = 0;
             let wins = 0;
             const recent = [];
+            const passSeq = [];
 
             const startI = Math.max(20, sequence.length - 300);
             for (let i = startI; i < sequence.length; i++) {
                 const past = sequence.slice(Math.max(0, i - 120), i);
                 const signal = predictor(past, i);
                 const actual = sequence[i];
-                if (signal == null) continue;
+                if (signal == null) { passSeq.push(null); continue; }
 
                 tested++;
                 const actualNum = Number(valid[i].number);
@@ -3496,6 +3497,7 @@ function renderStrategyHistory(records, baseBet) {
                        (actualNum === 5 && (signal === "GREEN" || signal === "VIOLET")))
                     : signal === actual;
                 if (pass) wins++;
+                passSeq.push(pass);
 
                 if (i >= sequence.length - 300) {
                     const dispActual = label === "COLOUR"
@@ -3534,7 +3536,8 @@ function renderStrategyHistory(records, baseBet) {
                 wins,
                 losses: tested - wins,
                 rate,
-                recent
+                recent,
+                passSeq
             };
         });
     }

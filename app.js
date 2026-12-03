@@ -3442,7 +3442,19 @@ function renderStrategyHistory(records, baseBet) {
 
     const bsAll = makeCards("BIG / SMALL", sizeSequence);
     const colAll = makeCards("COLOUR", colourSequence);
-    const numAll = makeCards("NUMBER (0–9)", numberSequence);
+    const numCapableConfigs = configs.filter(([name]) =>
+        name.startsWith("Ashk-") ||
+        name.startsWith("Pattern-Echo") ||
+        name.startsWith("Lag-Echo") ||
+        name.startsWith("Period-") ||
+        name.includes("Pattern") ||
+        name.includes("Frequency") ||
+        name.includes("Transition") ||
+        name.includes("N-Gram") ||
+        name.includes("Markov") ||
+        name.includes("CDM")
+    );
+    const numAll = makeCards("NUMBER (0–9)", numberSequence, numCapableConfigs);
     const numExtra = makeCards("NUMBER (0–9)", numberSequence, numberConfigs);
 
     const bsByName = Object.fromEntries(bsAll.map(c => [c.name, c]));

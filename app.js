@@ -2200,6 +2200,57 @@ window.__strategyHtmlCache = window.__strategyHtmlCache || {};
 window.__strategyMetaCache = window.__strategyMetaCache || {};
 
 
+
+function computeMasterCompressed(bsAll, colAll, numAll, sequence) {
+    if (!sequence || sequence.length < 30 || !bsAll || !bsAll.length) return null;
+    const last = sequence[sequence.length - 1];
+    let curStreak = 0;
+    for (let i = sequence.length - 1; i >= 0 && sequence[i] === last; i--) curStreak++;
+    const isTrending = curStreak >= 2;
+
+    // Score each B/S strategy specifically in the current regime (trending vs choppy) + overall edge
+    const scoreInRegime = (list) => {
+        const scores = {};
+        let totalWeight = 0;
+        for (const c of list) {
+            if (!c.next || c.next === "WAIT" || !Array.isArray(c.passSeq) || c.passSeq.length < 20) continue;
+            let rWins = 0, rTot = 0;
+            const offset = sequence.length - c.passSeq.length;
+            for (let k = 2; k < c.passSeq.length; k++) {
+                if (c.passSeq[k] === null) continue;
+                const seqIdx = offset + k;
+                const wasTrend = seqIdx >= 2 && sequence[seqIdx - 1] === sequence[seqIdx - 2];
+                if (wasTrend === isTrending) {
+                    rTot++;
+                    if (c.passSeq[k]) rWins++;
+                }
+            }
+            const sitRate = rTot >= 10 ? (rWins / rTot) : ((parseFloat(c.rate) || 50) / 100);
+            if (sitRate > 0.51) {
+                const w = (sitRate - 0.50) * 100;
+                scores[c.next] = (scores[c.next] || 0) + w;
+                totalWeight += w;
+            }
+        }
+        const keys = Object.keys(scores).sort((a, b) => scores[b] - scores[a]);
+        if (!keys.length || !totalWeight) return null;
+        return { pick: keys[0], pct: ((scores[keys[0]] / totalWeight) * 100).toFixed(1), regime: isTrending ? "TREND" : "CHOPPY" };
+    };
+
+    const bsMaster = scoreInRegime(bsAll);
+    const colMaster = scoreInRegime(colAll);
+    const topNum = (numAll || []).find(c => c.next && /^[0-9]$/.test(String(c.next)));
+    if (!bsMaster) return null;
+    return {
+        bs: bsMaster.pick,
+        bsPct: bsMaster.pct,
+        regime: bsMaster.regime,
+        col: colMaster ? colMaster.pick : "—",
+        colPct: colMaster ? colMaster.pct : "—",
+        num: topNum ? topNum.next : "—"
+    };
+}
+
 function renderAiSignalBanner(aiLine, aiStrong) {
     const patEl = document.getElementById("detectedPattern");
     if (!patEl || !aiLine) return;
@@ -3824,6 +3875,22 @@ function renderStrategyHistory(records, baseBet) {
                 ? `🤖 AI REAL SIGNAL: ${aiRes.bsLabel} (${aiRes.bsConf}% conf · 60r acc ${aiRes.bsAcc60}%) · ${aiRes.colLabel} · #${aiRes.digit} ✅`
                 : `🤖 AI FILTER: WAIT (Edge ${aiRes.bsConf}% ${!aiMatchesTop ? "≠ Top Strategy" : "< 56%"} · Skip weak round)`)
             : "";
+        const masterRes = computeMasterCompressed(bsAll, colAll, [...numAll, ...numExtra], sizeSequence);
+        const masterLine = masterRes
+            ? `👑 MASTER COMPRESSED (${masterRes.regime} Regime): ${masterRes.bs} (${masterRes.bsPct}% weight) · Col: ${masterRes.col} · #${masterRes.num}`
+            : "";
+        if (masterLine) {
+            let mBox = document.getElementById("masterCompressedBanner");
+            if (!mBox && patEl) {
+                mBox = document.createElement("div");
+                mBox.id = "masterCompressedBanner";
+                patEl.insertAdjacentElement("beforebegin", mBox);
+            }
+            if (mBox) {
+                mBox.className = "mt-3 px-3 py-2.5 rounded-xl border border-cyan-500/40 bg-cyan-500/15 text-cyan-200 text-xs font-extrabold shadow-md";
+                mBox.textContent = masterLine;
+            }
+        }
         if (aiLine) renderAiSignalBanner(aiLine, aiStrong);
         if (!patEl.textContent.includes("Auto Top B/S:")) {
             patEl.textContent = extra + "\n" + patEl.textContent;

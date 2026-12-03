@@ -3044,7 +3044,9 @@ function renderStrategyHistory(records, baseBet) {
         ["Hot Digit 50", a => majority(a.slice(-50))],
         ["Overdue Cold Digit", a => numOverdue(a)],
         ["Double-Repeat Trigger", a => numDouble(a)],
-        ["Mirror Digit A-B-A", a => numMirror(a)]
+        ["Mirror Digit A-B-A", a => numMirror(a)],
+        ["Modulus Sum-2 %10", a => a.length >= 2 ? String((Number(a[a.length-1]) + Number(a[a.length-2])) % 10) : "0"],
+        ["Modulus Sum-3 %10", a => a.length >= 3 ? String((Number(a[a.length-1]) + Number(a[a.length-2]) + Number(a[a.length-3])) % 10) : "0"]
     ];
 
     const bsAll = makeCards("BIG / SMALL", sizeSequence);

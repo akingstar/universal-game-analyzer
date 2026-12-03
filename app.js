@@ -2023,7 +2023,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
                     ok
                         ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
                         : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
-                }">${label}:${ok ? "PASS" : "FAIL"}</span>`;
+                }">${label} ${ok ? "✓" : "✗"}</span>`;
 
             actualHtml = `<b class="text-white">${escapeHtml(aNum)}</b> · ${sizeSpan(aSize)} · ${colSpan(aCol)}`;
             resultHtml = `<div class="flex flex-wrap gap-1">${pill("B/S", okSize)}${pill("Col", okCol)}${pill("T3", okT3)}${pill("#", okNum)}</div>`;
@@ -2039,9 +2039,9 @@ function renderPredictionHistory(history, baseBet, strategy) {
         }
         return `<tr class="border-t border-slate-800/80 hover:bg-slate-900/50">
             <td class="px-1.5 py-2 font-mono text-[9px] text-slate-300" title="${escapeHtml(item.period)}">${escapeHtml(String(item.period).slice(-6))}</td>
-            <td class="px-1.5 py-2 text-[9px]"><b class="text-cyan-300">${escapeHtml(pNum)}</b> · ${sizeSpan(pSize)} · ${colSpan(pCol)}</td>
-            <td class="px-1.5 py-2 text-[9px]">${actualHtml}</td>
-            <td class="px-1.5 py-2 text-[9px]">${resultHtml}</td>
+            <td class="px-2 py-2 text-[10px]"><b class="text-cyan-300">${escapeHtml(pNum)}</b> · ${sizeSpan(pSize)} · ${colSpan(pCol)}</td>
+            <td class="px-2 py-2 text-[10px]">${actualHtml}</td>
+            <td class="px-2 py-2 text-[10px]">${resultHtml}</td>
         </tr>`;
     }).join("");
 
@@ -2247,8 +2247,161 @@ function renderStrategyHistory(records, baseBet) {
         ["Exact Pattern Echo", a => exactPatternEcho(a)],
         ["Cosine Vector Match", a => cosinePatternMatch(a)],
         ["Strong Signal 75%+", a => strongSignal75(a)],
-        ["Triple-Lock Single", a => tripleLockSingle(a)]
+        ["Triple-Lock Single", a => tripleLockSingle(a)],
+        // 20 Custom Adaptive Strategies
+        ...[6, 7, 9, 11, 14, 16, 18, 22, 25, 35, 40, 60].map(w => [`Custom Window ${w}`, a => majority(a.slice(-w))]),
+        ["Custom Cross 3/12", a => crossWin(a, 3, 12)],
+        ["Custom Cross 4/16", a => crossWin(a, 4, 16)],
+        ["Custom Cross 6/24", a => crossWin(a, 6, 24)],
+        ["Custom Cross 8/32", a => crossWin(a, 8, 32)],
+        ...[0.70, 0.80, 0.90, 0.95].map(d => [`Custom Decay ${Math.round(d*100)}`, a => decayRate(a.slice(-20), d)]),
+        // 20 World Quant & Statistical Tricks
+        ["Quant Hurst Persist", a => hurstFollow(a, true)],
+        ["Quant Hurst Revert", a => hurstFollow(a, false)],
+        ["Quant Z-Score 1.0", a => zThresh(a, 1.0)],
+        ["Quant Z-Score 1.2", a => zThresh(a, 1.2)],
+        ["Quant Z-Score 1.8", a => zThresh(a, 1.8)],
+        ["Quant RSI(7) Fade", a => rsiN(a, 7)],
+        ["Quant RSI(10) Fade", a => rsiN(a, 10)],
+        ["Quant RSI(21) Fade", a => rsiN(a, 21)],
+        ["Quant Bollinger 15", a => zThresh(a.slice(-15), 1.3)],
+        ["Quant Bollinger 20", a => zThresh(a.slice(-20), 1.4)],
+        ["Quant Median 12", a => opposite(majority(a.slice(-12)))],
+        ["Quant Median 16", a => opposite(majority(a.slice(-16)))],
+        ["Quant Median 24", a => opposite(majority(a.slice(-24)))],
+        ["Quant Median 32", a => opposite(majority(a.slice(-32)))],
+        ["Quant Gini Imbalance", a => giniRevert(a)],
+        ["Quant Variance Ratio", a => varRatio(a)],
+        ["Quant Laplace K1", a => laplaceMarkov(a, 1)],
+        ["Quant Laplace K2", a => laplaceMarkov(a, 2)],
+        ["Quant Laplace K3", a => laplaceMarkov(a, 3)],
+        ["Quant Mom Accel", a => momAccel(a)],
+        // 20 YouTube / Classic Wingo Pattern Tricks
+        ["YT Dragon Follow 3+", a => dragonRule(a, 3, false)],
+        ["YT Dragon Break 4+", a => dragonRule(a, 4, true)],
+        ["YT ABAB Ping-Pong", a => ababRule(a)],
+        ["YT AABB Twin-Pair", a => aabbRule(a)],
+        ["YT AAB Mirror", a => aabRule(a)],
+        ["YT ABB Mirror", a => abbRule(a)],
+        ["YT 2-1-2 Rhythm", a => rhythm212(a)],
+        ["YT 3-1-3 Rhythm", a => rhythm313(a)],
+        ["YT Odd-Pos Echo", a => lagN(a, 2)],
+        ["YT Even-Pos Echo", a => lagN(a, 4)],
+        ["YT Last-3 Majority", a => majority(a.slice(-3))],
+        ["YT Cluster Break 3", a => dragonRule(a, 3, true)],
+        ["YT Gap-2 Snap", a => gapSnap(a, 2)],
+        ["YT Gap-3 Snap", a => gapSnap(a, 3)],
+        ["YT Hot-5 Follow", a => majority(a.slice(-5))],
+        ["YT Cold-5 Rebound", a => opposite(majority(a.slice(-5)))],
+        ["YT Mid-15 Balance", a => opposite(majority(a.slice(-15)))],
+        ["YT Tri-Vote 3/7/15", a => majority([majority(a.slice(-3)), majority(a.slice(-7)), majority(a.slice(-15))].filter(Boolean))],
+        ["YT Quad-Vote 4-32", a => majority([majority(a.slice(-4)), majority(a.slice(-8)), majority(a.slice(-16)), majority(a.slice(-32))].filter(Boolean))],
+        ["YT 4-Step Cycle", a => lagN(a, 4)]
     ];
+
+    function crossWin(a, sW, lW) {
+        if (a.length < lW) return majority(a);
+        const sArr = a.slice(-sW), lArr = a.slice(-lW), cats = [...new Set(lArr)];
+        return cats.sort((x, y) => (sArr.filter(v => v === y).length / sW - lArr.filter(v => v === y).length / lW) - (sArr.filter(v => v === x).length / sW - lArr.filter(v => v === x).length / lW))[0] || majority(sArr);
+    }
+    function decayRate(a, d) {
+        const sc = {};
+        a.forEach((x, i) => sc[x] = (sc[x] || 0) + Math.pow(d, a.length - 1 - i));
+        return Object.keys(sc).sort((x, y) => sc[y] - sc[x])[0] || null;
+    }
+    function hurstFollow(a, persist) {
+        const w = a.slice(-16);
+        if (w.length < 8) return majority(w);
+        let runs = 1;
+        for (let i = 1; i < w.length; i++) if (w[i] !== w[i - 1]) runs++;
+        const trending = runs < w.length * 0.45;
+        return (persist ? trending : !trending) ? w[w.length - 1] : opposite(w[w.length - 1]);
+    }
+    function zThresh(a, zMin) {
+        const w = a.slice(-20);
+        if (w.length < 10) return majority(w);
+        const cats = [...new Set(w)].slice(0, 2);
+        if (cats.length < 2) return opposite(w[0]);
+        const c0 = w.filter(x => x === cats[0]).length;
+        const z = (c0 - w.length / 2) / Math.sqrt(w.length * 0.25);
+        if (z >= zMin) return cats[1];
+        if (z <= -zMin) return cats[0];
+        return majority(w);
+    }
+    function rsiN(a, n) {
+        const w = a.slice(-n);
+        if (w.length < 5) return majority(w);
+        const cats = [...new Set(w)].slice(0, 2);
+        if (cats.length < 2) return opposite(w[0]);
+        const r = w.filter(x => x === cats[0]).length / w.length;
+        return r >= 0.7 ? cats[1] : r <= 0.3 ? cats[0] : majority(w);
+    }
+    function giniRevert(a) {
+        const w = a.slice(-18);
+        if (w.length < 6) return majority(w);
+        const top = majority(w);
+        return (w.filter(x => x === top).length / w.length) >= 0.66 ? opposite(top) : top;
+    }
+    function varRatio(a) {
+        const w = a.slice(-12);
+        if (w.length < 6) return majority(w);
+        let same = 0;
+        for (let i = 1; i < w.length; i++) if (w[i] === w[i - 1]) same++;
+        return same >= (w.length - 1) * 0.55 ? w[w.length - 1] : opposite(w[w.length - 1]);
+    }
+    function laplaceMarkov(a, k) {
+        if (a.length <= k) return majority(a);
+        const pat = a.slice(-k).join("|"), f = [];
+        for (let i = 0; i < a.length - k; i++) if (a.slice(i, i + k).join("|") === pat) f.push(a[i + k]);
+        return f.length ? majority(f) : majority(a.slice(-12));
+    }
+    function momAccel(a) {
+        if (a.length < 9) return majority(a);
+        const m3 = majority(a.slice(-3)), m9 = majority(a.slice(-9));
+        return m3 === m9 ? m3 : opposite(m9);
+    }
+    function dragonRule(a, minLen, rev) {
+        if (!a.length) return null;
+        const last = a[a.length - 1];
+        let c = 0;
+        for (let i = a.length - 1; i >= 0 && a[i] === last; i--) c++;
+        return c >= minLen ? (rev ? opposite(last) : last) : majority(a.slice(-7));
+    }
+    function ababRule(a) {
+        if (a.length >= 4 && a[a.length-1] === a[a.length-3] && a[a.length-2] === a[a.length-4] && a[a.length-1] !== a[a.length-2]) return a[a.length-2];
+        return majority(a.slice(-6));
+    }
+    function aabbRule(a) {
+        if (a.length >= 4 && a[a.length-1] === a[a.length-2] && a[a.length-3] === a[a.length-4] && a[a.length-1] !== a[a.length-3]) return opposite(a[a.length-1]);
+        return majority(a.slice(-8));
+    }
+    function aabRule(a) {
+        if (a.length >= 3 && a[a.length-2] === a[a.length-3] && a[a.length-1] !== a[a.length-2]) return a[a.length-1];
+        return majority(a.slice(-7));
+    }
+    function abbRule(a) {
+        if (a.length >= 3 && a[a.length-1] === a[a.length-2] && a[a.length-3] !== a[a.length-1]) return opposite(a[a.length-1]);
+        return majority(a.slice(-7));
+    }
+    function rhythm212(a) {
+        if (a.length >= 5 && a[a.length-1] === a[a.length-2] && a[a.length-4] === a[a.length-5] && a[a.length-3] !== a[a.length-1]) return opposite(a[a.length-1]);
+        return transition(a);
+    }
+    function rhythm313(a) {
+        if (a.length >= 4 && a[a.length-1] === a[a.length-2] && a[a.length-2] === a[a.length-3]) return opposite(a[a.length-1]);
+        return majority(a.slice(-9));
+    }
+    function lagN(a, n) {
+        if (a.length <= n) return majority(a);
+        const t = a[a.length - n], f = [];
+        for (let i = 0; i < a.length - n; i++) if (a[i] === t) f.push(a[i + n]);
+        return f.length ? majority(f) : majority(a.slice(-10));
+    }
+    function gapSnap(a, g) {
+        if (a.length < g + 2) return majority(a);
+        const last = a[a.length - 1];
+        return a.slice(-g).every(x => x === last) ? opposite(last) : last;
+    }
 
     function tripleLockSingle(a) {
         if (a.length < 50) return null;
@@ -3108,7 +3261,12 @@ function renderStrategyHistory(records, baseBet) {
             </p>
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${html}</div>
-        ${waitingDisplayCards.length ? `<details class="mt-3 rounded-lg border border-slate-800 bg-slate-950 p-3"><summary class="cursor-pointer text-xs font-bold text-slate-400">Show ${waitingDisplayCards.length} waiting / skipped strategies (NO SIGNAL · SKIP)</summary><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mt-3">${waitingDisplayCards.map((c, idx) => `<div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 text-[10px]"><div class="flex justify-between gap-2"><strong class="text-slate-300">${c.name}</strong><span class="text-emerald-300 font-bold">${(parseFloat(c.rate) || 0).toFixed(1)}% · ${c.label}</span></div><p class="text-slate-500 mt-1">Status: WAIT / SKIP · Tested: ${c.tested} (${c.wins} PASS / ${c.losses} FAIL)</p></div>`).join("")}</div></details>` : ""}
+        ${waitingDisplayCards.length ? `<details class="mt-3 rounded-lg border border-slate-800 bg-slate-950 p-3"><summary class="cursor-pointer text-xs font-bold text-slate-400">Show ${waitingDisplayCards.length} waiting / skipped strategies (NO SIGNAL · SKIP)</summary><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mt-3">${waitingDisplayCards.map((c) => {
+    const bsP = bsByName[c.name]?.next || "WAIT";
+    const colP = colByName[c.name]?.next || "WAIT";
+    const numP = numByName[c.name]?.next || "—";
+    return `<div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 text-[10px]"><div class="flex justify-between gap-2"><strong class="text-slate-300">${c.name}</strong><span class="text-emerald-300 font-bold">${(parseFloat(c.rate) || 0).toFixed(1)}% · ${c.label}</span></div><div class="flex flex-wrap gap-1 mt-1.5 text-[9px]"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">B/S: ${bsP}</span><span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300">Col: ${colP}</span><span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300">#: ${numP}</span></div><p class="text-slate-500 mt-1">Filter: WAIT · Tested: ${c.tested} (${c.wins}P / ${c.losses}F)</p></div>`;
+}).join("")}</div></details>` : ""}
         <div class="grid grid-cols-1 gap-2.5 mt-2.5">${(() => {
         const bsV = bsAll.map(x => x.next).filter(x => x && x !== "WAIT");
         const colV = colAll.map(x => x.next).filter(x => x && x !== "WAIT");

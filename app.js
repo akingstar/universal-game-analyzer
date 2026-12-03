@@ -3157,6 +3157,16 @@ function renderStrategyHistory(records, baseBet) {
             patEl.textContent = extra + "\n" + patEl.textContent;
         }
     }
+    const bsVotesAll = bsAll.map(x => x.next).filter(x => x && x !== "WAIT");
+    const topV = majority(bsVotesAll);
+    const agreePct = bsVotesAll.length ? (bsVotesAll.filter(v => v === topV).length / bsVotesAll.length) * 100 : 0;
+    const ssHit = bsByName["Strong Signal 75%+"]?.next && bsByName["Strong Signal 75%+"]?.next !== "WAIT";
+    const peHit = bsByName["Exact Pattern Echo"]?.next && bsByName["Exact Pattern Echo"]?.next !== "WAIT";
+    window.__wingoSignalStrength = agreePct >= 75 || (agreePct >= 65 && (ssHit || peHit))
+        ? `🔥 STRONG (${agreePct.toFixed(0)}% agree)`
+        : agreePct >= 60
+            ? `⚡ MODERATE (${agreePct.toFixed(0)}% agree)`
+            : `⚠️ MIXED (${agreePct.toFixed(0)}% agree)`;
     if (typeof updateWingoTimers === "function") updateWingoTimers();
 }
 
@@ -4179,6 +4189,7 @@ function updateWingoTimers() {
             '<div style="font-weight:800;color:#22d3ee">LIVE ' + label + ' TIMER</div>' +
             '<div>Next live check: <b style="color:' + (isLast5 ? '#fbbf24' : '#34d399') + '">' + remaining + 's</b></div>' +
             badge +
+            (window.__wingoSignalStrength ? '<div style="font-size:10px;font-weight:700;color:#67e8f9;margin-top:3px">Strength: ' + escapeHtml(window.__wingoSignalStrength) + '</div>' : '') +
             dotsHtml +
             '</div>';
         if (wingoTimerSlot.__last !== __tHtml) { wingoTimerSlot.__last = __tHtml; wingoTimerSlot.innerHTML = __tHtml; }

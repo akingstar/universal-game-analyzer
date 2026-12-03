@@ -2580,6 +2580,7 @@ function renderStrategyHistory(records, baseBet) {
         if (x === "SMALL") return "BIG";
         if (x === "RED") return "GREEN";
         if (x === "GREEN") return "RED";
+        if (/^[0-9]$/.test(String(x))) return String(9 - Number(x));
         return x;
     }
 
@@ -2769,10 +2770,20 @@ function renderStrategyHistory(records, baseBet) {
         ["Mirror Digit A-B-A", a => numMirror(a)]
     ];
 
+    const bsAll = makeCards("BIG / SMALL", sizeSequence);
+    const colAll = makeCards("COLOUR", colourSequence);
+    const numAll = makeCards("NUMBER (0–9)", numberSequence);
+    const numExtra = makeCards("NUMBER (0–9)", numberSequence, numberConfigs);
+
+    const bsByName = Object.fromEntries(bsAll.map(c => [c.name, c]));
+    const colByName = Object.fromEntries(colAll.map(c => [c.name, c]));
+    const numByName = Object.fromEntries([...numAll, ...numExtra].map(c => [c.name, c]));
+
     const allCards = [
-        ...makeCards("BIG / SMALL", sizeSequence),
-        ...makeCards("COLOUR", colourSequence),
-        ...makeCards("NUMBER (0–9)", numberSequence, numberConfigs)
+        ...bsAll,
+        ...colAll,
+        ...numAll,
+        ...numExtra
     ].map(c => {
         const base = c.label === "NUMBER (0–9)" ? 10 : c.label === "COLOUR" ? 48 : 50;
         const edge = (parseFloat(c.rate) || 0) - base;
@@ -2782,11 +2793,8 @@ function renderStrategyHistory(records, baseBet) {
         (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0) ||
         (b.recentWins || 0) - (a.recentWins || 0)
     );
-    const profitableCards = allCards.filter(
-        c => (c.tested || 0) >= 10 && (parseFloat(c.rate) || 0) > (c.label === "NUMBER (0–9)" ? 10 : 50)
-    );
-    const cards = profitableCards.length ? profitableCards : allCards.slice(0, 5);
-    const hiddenWeakCount = allCards.length - cards.length;
+    const cards = allCards;
+    const hiddenWeakCount = 0;
 
     if (!cards.length) {
         host.innerHTML =
@@ -2958,6 +2966,11 @@ function renderStrategyHistory(records, baseBet) {
                 </div>
                 <p class="text-[10px] text-slate-500 mt-1">NEXT · ${period}</p>
                 <p class="font-black text-lg ${signalClass} mt-1">${c.next || "WAIT"}</p>
+                <div class="flex flex-wrap gap-1.5 mt-1.5 text-[9px]">
+                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 font-bold">B/S: ${(bsByName[c.name]?.next) || (c.label === "NUMBER (0–9)" && /^[0-9]$/.test(String(c.next)) ? (Number(c.next) >= 5 ? "BIG" : "SMALL") : (c.label === "BIG / SMALL" ? (c.next || "WAIT") : "—"))} (${(parseFloat(bsByName[c.name]?.rate) || 0).toFixed(1)}%)</span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-bold">Col: ${(colByName[c.name]?.next) || (c.label === "NUMBER (0–9)" && /^[0-9]$/.test(String(c.next)) ? (Number(c.next) === 0 ? "RED/VIOLET" : Number(c.next) === 5 ? "GREEN/VIOLET" : Number(c.next) % 2 === 0 ? "RED" : "GREEN") : (c.label === "COLOUR" ? (c.next || "WAIT") : "—"))} (${(parseFloat(colByName[c.name]?.rate) || 0).toFixed(1)}%)</span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300 font-bold">#: ${(numByName[c.name]?.next) || (c.label === "NUMBER (0–9)" ? (c.next || "—") : "—")} (${(parseFloat(numByName[c.name]?.rate) || 0).toFixed(1)}%)</span>
+                </div>
                 <p class="text-[9px] text-slate-400 mt-1">
                     RAW: ${c.rawNext || "WAIT"} · LAST 10: ${c.recentWins}/10 PASS
                     · ${c.reversed ? "REVERSED" : c.reverseNeeded ? "NO VALID OPPOSITE" : "ORIGINAL"}
@@ -2998,7 +3011,7 @@ function renderStrategyHistory(records, baseBet) {
             <strong class="text-sm text-cyan-300">${cards.length} INDEPENDENT STRATEGY ANALYSES</strong>
             <p class="text-[10px] text-slate-400 mt-1">
                 Period ${period} · Historical records ${valid.length} ·
-                ${cards.length} active (>50% win) · ${hiddenWeakCount} weak strategies hidden
+                ${cards.length} total strategies · All B/S, Colour & Number predictions shown
             </p>
             <p class="text-[9px] text-slate-500 mt-2">
                 Har strategy ka walk-forward historical test alag hai.

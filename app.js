@@ -2310,6 +2310,16 @@ function renderStrategyHistory(records, baseBet) {
         ["Mann-Kendall Trend", a => mannKendall(a)],
         ["CUSUM Change-Point", a => cusumRegime(a)],
         ["Shapelet 6-Match", a => shapeletMatch(a)],
+        // 50 New Pattern-Matching Strategies
+        ...[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map(k => [`Pattern-Echo L${k}`, a => ashkSeq(a, k)]),
+        ...[4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map(lag => [`Lag-Echo ${lag}`, a => lagN(a, lag)]),
+        ...[[1,3],[1,4],[1,5],[2,4],[2,5],[2,6],[3,5],[3,6],[1,6],[2,7]].map(([g1, g2]) => [`SkipMask (${g1},${g2})`, a => skipMask2(a, g1, g2)]),
+        ...[3, 4, 5, 6, 7, 8, 9, 12, 15, 20].map(m => [`Period-Mod ${m}`, (a, idx) => periodModN(a, idx, m)]),
+        ["Pattern-Vote Alpha", a => majority([ashkSeq(a, 3), lagN(a, 5), skipMask2(a, 1, 3)].filter(Boolean))],
+        ["Pattern-Vote Beta", a => majority([ashkSeq(a, 4), lagN(a, 7), skipMask2(a, 2, 5)].filter(Boolean))],
+        ["Pattern-Vote Gamma", a => majority([ashkSeq(a, 6), runLengthEcho(a), shapeletMatch(a)].filter(Boolean))],
+        ["Pattern-Vote Delta", a => majority([ashkLatest(a, 5), ashkWeighted(a, 4), step2Echo(a)].filter(Boolean))],
+        ["Pattern-Vote Omega", a => majority([ashkSeq(a, 3), ashkSeq(a, 5), ashkSeq(a, 8), runLengthEcho(a), skip2Pattern(a)].filter(Boolean))],
         ["Scribd 5/10 Pivot", a => dragonRule(a, 5, true)],
         ["Period-Digit Cycle", (a, idx) => periodDigitCycle(a, idx)],
         // 20 Custom Adaptive Strategies
@@ -3061,6 +3071,21 @@ function renderStrategyHistory(records, baseBet) {
             if (diff <= 1) hits.push(a[i + k]);
         }
         return hits.length ? majority(hits) : ashkSeq(a, 3);
+    }
+
+    function skipMask2(a, g1, g2) {
+        if (a.length <= g2 + 1) return transition(a);
+        const v1 = a[a.length - g1], v2 = a[a.length - g2], hits = [];
+        for (let i = g2; i < a.length; i++) {
+            if (a[i - g1] === v1 && a[i - g2] === v2) hits.push(a[i]);
+        }
+        return hits.length ? majority(hits) : ashkSeq(a, 3);
+    }
+    function periodModN(a, idx, m) {
+        if (!a.length) return null;
+        const mod = (idx != null ? idx : a.length) % m, hits = [];
+        for (let j = mod; j < a.length; j += m) hits.push(a[j]);
+        return hits.length >= 3 ? majority(hits) : majority(a.slice(-10));
     }
     function majority(a) {
         if (!a.length) return null;

@@ -2213,16 +2213,17 @@ function computeMasterCompressed(bsAll, colAll, numAll, sequence) {
         const scores = {};
         let totalWeight = 0;
         for (const c of list) {
-            if (!c.next || c.next === "WAIT" || !Array.isArray(c.passSeq) || c.passSeq.length < 20) continue;
+            if (!c.next || c.next === "WAIT") continue;
             let rWins = 0, rTot = 0;
-            const offset = sequence.length - c.passSeq.length;
-            for (let k = 2; k < c.passSeq.length; k++) {
-                if (c.passSeq[k] === null) continue;
+            const pSeq = Array.isArray(c.passSeq) ? c.passSeq : [];
+            const offset = sequence.length - pSeq.length;
+            for (let k = 2; k < pSeq.length; k++) {
+                if (pSeq[k] === null) continue;
                 const seqIdx = offset + k;
                 const wasTrend = seqIdx >= 2 && sequence[seqIdx - 1] === sequence[seqIdx - 2];
                 if (wasTrend === isTrending) {
                     rTot++;
-                    if (c.passSeq[k]) rWins++;
+                    if (pSeq[k]) rWins++;
                 }
             }
             const sitRate = rTot >= 10 ? (rWins / rTot) : ((parseFloat(c.rate) || 50) / 100);

@@ -317,7 +317,7 @@ function importState(input) {
             );
         }
 
-        location.reload();
+        if (typeof fetchWingoHistory === "function") { fetchWingoHistory("30s"); fetchWingoHistory("1m"); }
     }).catch(err => alert("Restore failed: " + err.message));
 }
 
@@ -3020,7 +3020,8 @@ function renderStrategyHistory(records, baseBet) {
             let wins = 0;
             const recent = [];
 
-            for (let i = 20; i < sequence.length; i++) {
+            const startI = Math.max(20, sequence.length - 200);
+            for (let i = startI; i < sequence.length; i++) {
                 const past = sequence.slice(Math.max(0, i - 120), i);
                 const signal = predictor(past, i);
                 const actual = sequence[i];
@@ -3499,6 +3500,7 @@ function renderStrategyHistory(records, baseBet) {
 
 let __rdPending = false;
 function renderDashboard() {
+    const __savedScrollY = window.scrollY || 0;
     if (__rdPending) return;
     __rdPending = true;
     setTimeout(() => {
@@ -3849,6 +3851,9 @@ function renderDashboardNow() {
 
     renderPredictionHistory(predictionState.history, baseBet, strategy);
     renderStrategyHistory(latestWingoRecordsByTimeframe[tf] || validLive, baseBet);
+    if (__savedScrollY > 120 && Math.abs((window.scrollY || 0) - __savedScrollY) > 40) {
+        window.scrollTo({ top: __savedScrollY, behavior: "instant" });
+    }
 }
 
 
@@ -3948,8 +3953,7 @@ function mergeWingoRecords(...groups) {
             const x = BigInt(a.period);
             const y = BigInt(b.period);
             return x > y ? -1 : x < y ? 1 : 0;
-        })
-        .slice(0, 1000);
+        });
 }
 async function loadSavedWingoHistory(tf) {
     const response = await fetch(firebaseWingoHistoryUrl(tf), {

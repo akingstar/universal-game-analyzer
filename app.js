@@ -2280,6 +2280,16 @@ function renderStrategyHistory(records, baseBet) {
         ["Cosine Vector Match", a => cosinePatternMatch(a)],
         ["Strong Signal 75%+", a => strongSignal75(a)],
         ["Triple-Lock Single", a => tripleLockSingle(a)],
+        ["Ashk-1 · 3-Seq Exact", a => ashkSeq(a, 3)],
+        ["Ashk-2 · 4-Seq Exact", a => ashkSeq(a, 4)],
+        ["Ashk-3 · 5-Seq Exact", a => ashkSeq(a, 5)],
+        ["Ashk-4 · 6-Seq Exact", a => ashkSeq(a, 6)],
+        ["Ashk-5 · 7-Seq Deep", a => ashkSeq(a, 7)],
+        ["Ashk-6 · 3-Seq Weighted", a => ashkWeighted(a, 3)],
+        ["Ashk-7 · 4-Seq Latest", a => ashkLatest(a, 4)],
+        ["Ashk-8 · 3-Seq Symmetry", a => ashkSymmetry(a, 3)],
+        ["Ashk-9 · 4-Seq Skip-1", a => ashkSkipOne(a)],
+        ["Ashk-10 · Multi-Seq Vote", a => ashkMultiVote(a)],
         ["Scribd 5/10 Pivot", a => dragonRule(a, 5, true)],
         ["Period-Digit Cycle", (a, idx) => periodDigitCycle(a, idx)],
         // 20 Custom Adaptive Strategies
@@ -2847,6 +2857,65 @@ function renderStrategyHistory(records, baseBet) {
             if (String(valid[j].period).slice(-1) === targetDigit) matches.push(a[j]);
         }
         return matches.length >= 3 ? majority(matches) : majority(a.slice(-10));
+    }
+
+    function ashkSeq(a, maxK) {
+        for (let k = maxK; k >= 2; k--) {
+            if (a.length <= k + 1) continue;
+            const pat = a.slice(-k).join("|"), hits = [];
+            for (let i = 0; i < a.length - k; i++) {
+                if (a.slice(i, i + k).join("|") === pat) hits.push(a[i + k]);
+            }
+            if (hits.length) return majority(hits);
+        }
+        return transition(a);
+    }
+    function ashkWeighted(a, k) {
+        if (a.length <= k + 1) return transition(a);
+        const pat = a.slice(-k).join("|"), sc = {};
+        for (let i = 0; i < a.length - k; i++) {
+            if (a.slice(i, i + k).join("|") === pat) {
+                const v = a[i + k];
+                sc[v] = (sc[v] || 0) + (1 + i / a.length);
+            }
+        }
+        const keys = Object.keys(sc);
+        return keys.length ? keys.sort((x, y) => sc[y] - sc[x])[0] : ashkSeq(a, k - 1);
+    }
+    function ashkLatest(a, maxK) {
+        for (let k = maxK; k >= 2; k--) {
+            if (a.length <= k + 1) continue;
+            const pat = a.slice(-k).join("|");
+            for (let i = a.length - k - 1; i >= 0; i--) {
+                if (a.slice(i, i + k).join("|") === pat) return a[i + k];
+            }
+        }
+        return transition(a);
+    }
+    function ashkSymmetry(a, k) {
+        if (a.length <= k + 1) return transition(a);
+        const invPat = a.slice(-k).map(opposite).join("|"), hits = [];
+        for (let i = 0; i < a.length - k; i++) {
+            if (a.slice(i, i + k).join("|") === invPat) hits.push(opposite(a[i + k]));
+        }
+        return hits.length ? majority(hits) : ashkSeq(a, k);
+    }
+    function ashkSkipOne(a) {
+        if (a.length < 6) return ashkSeq(a, 3);
+        const t0 = a[a.length - 4], t2 = a[a.length - 2], t3 = a[a.length - 1], hits = [];
+        for (let i = 0; i < a.length - 4; i++) {
+            if (a[i] === t0 && a[i + 2] === t2 && a[i + 3] === t3) hits.push(a[i + 4]);
+        }
+        return hits.length ? majority(hits) : ashkSeq(a, 3);
+    }
+    function ashkMultiVote(a) {
+        return majority([
+            ashkSeq(a, 3),
+            ashkSeq(a, 4),
+            ashkSeq(a, 5),
+            ashkWeighted(a, 3),
+            ashkLatest(a, 4)
+        ].filter(Boolean));
     }
     function majority(a) {
         if (!a.length) return null;

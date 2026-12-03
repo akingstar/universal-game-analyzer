@@ -2320,6 +2320,12 @@ function renderStrategyHistory(records, baseBet) {
         ["Pattern-Vote Gamma", a => majority([ashkSeq(a, 6), runLengthEcho(a), shapeletMatch(a)].filter(Boolean))],
         ["Pattern-Vote Delta", a => majority([ashkLatest(a, 5), ashkWeighted(a, 4), step2Echo(a)].filter(Boolean))],
         ["Pattern-Vote Omega", a => majority([ashkSeq(a, 3), ashkSeq(a, 5), ashkSeq(a, 8), runLengthEcho(a), skip2Pattern(a)].filter(Boolean))],
+        ["Pattern Exact Same", a => ashkSeq(a, 4)],
+        ["Pattern Flip Opposite", a => opposite(ashkSeq(a, 4))],
+        ["Pattern +1 Shift", a => patternShift(a, 1)],
+        ["Pattern -1 Shift", a => patternShift(a, -1)],
+        ["Pattern Offset ±1", a => patternOffsetPm1(a)],
+        ["Pattern ±1 Hybrid Vote", a => majority([ashkSeq(a, 4), patternShift(a, 1), patternShift(a, -1), patternOffsetPm1(a)].filter(Boolean))],
         ["Scribd 5/10 Pivot", a => dragonRule(a, 5, true)],
         ["Period-Digit Cycle", (a, idx) => periodDigitCycle(a, idx)],
         // 20 Custom Adaptive Strategies
@@ -3086,6 +3092,26 @@ function renderStrategyHistory(records, baseBet) {
         const mod = (idx != null ? idx : a.length) % m, hits = [];
         for (let j = mod; j < a.length; j += m) hits.push(a[j]);
         return hits.length >= 3 ? majority(hits) : majority(a.slice(-10));
+    }
+
+    function patternShift(a, delta) {
+        const base = ashkSeq(a, 3);
+        if (base == null) return null;
+        if (/^[0-9]$/.test(String(base))) {
+            return String((Number(base) + delta + 10) % 10);
+        }
+        return delta < 0 ? opposite(base) : base;
+    }
+    function patternOffsetPm1(a) {
+        const k = 3;
+        if (a.length <= k + 2) return ashkSeq(a, 3);
+        const pat = a.slice(-k).join("|"), hits = [];
+        for (let i = 1; i < a.length - k - 1; i++) {
+            if (a.slice(i, i + k).join("|") === pat) {
+                hits.push(a[i + k - 1], a[i + k], a[i + k + 1]);
+            }
+        }
+        return hits.length ? majority(hits) : ashkSeq(a, 3);
     }
     function majority(a) {
         if (!a.length) return null;

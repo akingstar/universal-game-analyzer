@@ -2280,6 +2280,7 @@ function renderStrategyHistory(records, baseBet) {
         ["Cosine Vector Match", a => cosinePatternMatch(a)],
         ["Strong Signal 75%+", a => strongSignal75(a)],
         ["Triple-Lock Single", a => tripleLockSingle(a)],
+        ["Scribd 5/10 Pivot", a => dragonRule(a, 5, true)],
         // 20 Custom Adaptive Strategies
         ...[6, 7, 9, 11, 14, 16, 18, 22, 25, 35, 40, 60].map(w => [`Custom Window ${w}`, a => majority(a.slice(-w))]),
         ["Custom Cross 3/12", a => crossWin(a, 3, 12)],

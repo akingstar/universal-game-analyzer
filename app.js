@@ -2243,8 +2243,66 @@ function renderStrategyHistory(records, baseBet) {
         ["Echo 100-Window", a => echo100(a)],
         ["Momentum Divergence", a => momDiverge(a)],
         ["Median Balance 30", a => opposite(majority(a.slice(-30)))],
-        ["Meta-2026 Ensemble", a => meta2026(a)]
+        ["Meta-2026 Ensemble", a => meta2026(a)],
+        ["Exact Pattern Echo", a => exactPatternEcho(a)],
+        ["Cosine Vector Match", a => cosinePatternMatch(a)],
+        ["Strong Signal 75%+", a => strongSignal75(a)]
     ];
+
+    function exactPatternEcho(a) {
+        for (const k of [5, 4, 3]) {
+            if (a.length < k + 10) continue;
+            const tail = a.slice(-k).join("|");
+            const nextVals = [];
+            for (let i = 0; i < a.length - k; i++) {
+                if (a.slice(i, i + k).join("|") === tail) nextVals.push(a[i + k]);
+            }
+            if (nextVals.length >= 2) {
+                const top = majority(nextVals);
+                const agree = nextVals.filter(v => v === top).length / nextVals.length;
+                if (agree >= 0.75) return top;
+            }
+        }
+        return null;
+    }
+
+    function cosinePatternMatch(a) {
+        const w = 8;
+        if (a.length < w + 15) return null;
+        const cats = [...new Set(a.slice(-30))];
+        if (cats.length < 2) return cats[0] || null;
+        const ref = cats[0];
+        const vec = arr => arr.map(x => (x === ref ? 1 : -1));
+        const cur = vec(a.slice(-w));
+        const scores = {};
+        for (let i = 0; i < a.length - w; i++) {
+            const win = vec(a.slice(i, i + w));
+            let dot = 0;
+            for (let j = 0; j < w; j++) dot += cur[j] * win[j];
+            const sim = dot / w;
+            if (sim >= 0.75) {
+                const nxt = a[i + w];
+                scores[nxt] = (scores[nxt] || 0) + sim;
+            }
+        }
+        const keys = Object.keys(scores);
+        if (!keys.length) return null;
+        return keys.sort((x, y) => scores[y] - scores[x])[0];
+    }
+
+    function strongSignal75(a) {
+        const votes = [
+            markov2Step(a),
+            cdmModel(a),
+            kalmanFilter(a),
+            slidingBandit(a),
+            exactPatternEcho(a),
+            cosinePatternMatch(a)
+        ].filter(Boolean);
+        if (votes.length < 4) return null;
+        const top = majority(votes);
+        return (votes.filter(v => v === top).length / votes.length) >= 0.75 ? top : null;
+    }
 
     function fibBlend(a) {
         const votes = [majority(a.slice(-8)), majority(a.slice(-13)), majority(a.slice(-21))].filter(Boolean);
@@ -3087,7 +3145,13 @@ function renderStrategyHistory(records, baseBet) {
         const extra = [
             topBS ? `🏆 Auto Top B/S: ${topBS.next} (${topBS.name} · ${(parseFloat(topBS.rate) || 0).toFixed(1)}%)` : "",
             topCol ? `Top Col: ${topCol.next} (${topCol.name} · ${(parseFloat(topCol.rate) || 0).toFixed(1)}%)` : "",
-            topNum ? `Top #: ${topNum.next} (${topNum.name} · ${(parseFloat(topNum.rate) || 0).toFixed(1)}%)` : ""
+            topNum ? `Top #: ${topNum.next} (${topNum.name} · ${(parseFloat(topNum.rate) || 0).toFixed(1)}%)` : "",
+            (() => {
+                const ss = bsByName["Strong Signal 75%+"]?.next;
+                const pe = bsByName["Exact Pattern Echo"]?.next;
+                const hits = [ss && ss !== "WAIT" ? `Strong75%: ${ss}` : "", pe && pe !== "WAIT" ? `PatternEcho: ${pe}` : ""].filter(Boolean);
+                return hits.length ? "🔥 " + hits.join(" · ") : "";
+            })()
         ].filter(Boolean).join("  ·  ");
         if (!patEl.textContent.includes("Auto Top B/S:")) {
             patEl.textContent = extra + "\n" + patEl.textContent;

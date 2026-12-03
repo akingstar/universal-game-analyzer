@@ -341,9 +341,35 @@ function classifyTrend(history) {
 }
 
 function calculateHistoricalBacktest(records) {
-    const valid = records.filter(r =>
-        r && ["BIG", "SMALL"].includes(r.size)
-    );
+    const byPeriod = new Map();
+    const conflicting = new Set();
+
+    for (const r of Array.isArray(records) ? records : []) {
+        if (!r || !/^\d+$/.test(String(r.period ?? ""))) continue;
+        if (!["BIG", "SMALL"].includes(r.size)) continue;
+
+        const period = BigInt(r.period).toString();
+        if (conflicting.has(period)) continue;
+
+        const existing = byPeriod.get(period);
+        if (existing && existing.size !== r.size) {
+            byPeriod.delete(period);
+            conflicting.add(period);
+            continue;
+        }
+
+        if (!existing) byPeriod.set(period, {
+            ...r,
+            period,
+            size: r.size
+        });
+    }
+
+    const valid = [...byPeriod.values()].sort((a, b) => {
+        const x = BigInt(a.period);
+        const y = BigInt(b.period);
+        return x > y ? -1 : x < y ? 1 : 0;
+    });
 
     const strategies = {};
 
@@ -551,15 +577,42 @@ async function loadArchivedComparisonTimeframes() {
 
 
 const __wingoModelCache = new Map();
-function selectWingoPredictionModel(records) {
+
+function makeWingoModelCacheKey(records) {
     const arr = Array.isArray(records) ? records : [];
-    const first = arr[0], last = arr[arr.length - 1];
-    const key = arr.length + "|" + (first && first.period) + "|" + (last && last.period) + "|" + (last && last.number);
+    let h1 = 2166136261;
+    let h2 = 2246822519;
+
+    for (const r of arr) {
+        const part = String(r?.period ?? "") + ":" +
+            String(r?.number ?? "") + "|";
+        for (let i = 0; i < part.length; i++) {
+            const c = part.charCodeAt(i);
+            h1 = Math.imul(h1 ^ c, 16777619) >>> 0;
+            h2 = Math.imul(h2 ^ c, 3266489917) >>> 0;
+        }
+    }
+
+    return arr.length + "|" + h1 + "|" + h2;
+}
+
+function selectWingoPredictionModel(records) {
+    const key = makeWingoModelCacheKey(records);
     const hit = __wingoModelCache.get(key);
-    if (hit) { window.__wingoLastPerModelNext = hit.perModel; return hit.result; }
+    if (hit) {
+        window.__wingoLastPerModelNext = hit.perModel;
+        return hit.result;
+    }
+
     const result = selectWingoPredictionModelRaw(records);
-    __wingoModelCache.set(key, { result, perModel: window.__wingoLastPerModelNext });
-    if (__wingoModelCache.size > 20) __wingoModelCache.delete(__wingoModelCache.keys().next().value);
+    __wingoModelCache.set(key, {
+        result,
+        perModel: window.__wingoLastPerModelNext
+    });
+
+    if (__wingoModelCache.size > 20) {
+        __wingoModelCache.delete(__wingoModelCache.keys().next().value);
+    }
     return result;
 }
 function selectWingoPredictionModelRaw(records) {
@@ -805,13 +858,26 @@ function selectWingoPredictionModelRaw(records) {
 }
 
 
+function makeWingoPerformanceCacheKey(tf, history) {
+    const rows = (Array.isArray(history) ? history : []).map(x => {
+        if (!x) return null;
+        return [
+            String(x.period ?? ""),
+            String(x.status ?? ""),
+            x.actualNumber ?? null,
+            x.number ?? null,
+            String(x.size ?? ""),
+            String(x.model ?? ""),
+            Array.isArray(x.top3Numbers) ? x.top3Numbers : []
+        ];
+    });
+    return JSON.stringify([String(tf), rows]);
+}
+
 window.__rwpCacheKey = window.__rwpCacheKey || {};
 function recordWingoPerformance(tf, history) {
-    const _len = Array.isArray(history) ? history.length : 0;
-    const _top = _len && history[0] ? String(history[0].period) + ":" + String(history[0].status) : "";
-    const _k = _len + "|" + _top;
+    const _k = makeWingoPerformanceCacheKey(tf, history);
     if (window.__rwpCacheKey[tf] === _k) return;
-    window.__rwpCacheKey[tf] = _k;
     const key = "wingo_performance_history_v1";
     const recoveryKey = key + "_recovery_backup";
     let rows = [];
@@ -910,6 +976,8 @@ function recordWingoPerformance(tf, history) {
         changed = true;
     }
 
+    let _cacheSaveSucceeded = true;
+
     if (changed) {
         rows = rows.slice(-2000);
         const serialized = JSON.stringify(rows);
@@ -921,6 +989,8 @@ function recordWingoPerformance(tf, history) {
                 throw new Error("Performance history read-back verification failed");
             }
         } catch (error) {
+            _cacheSaveSucceeded = false;
+
             // Restore the previous value if verification or saving fails.
             try {
                 if (originalRaw === null) {
@@ -940,6 +1010,11 @@ function recordWingoPerformance(tf, history) {
                 error
             );
         }
+    }
+
+    // Cache only after a successful read and, when needed, verified save.
+    if (!changed || _cacheSaveSucceeded) {
+        window.__rwpCacheKey[tf] = _k;
     }
 }
 
@@ -2199,6 +2274,27 @@ function renderMartingaleStrategyCard() {
 window.__strategyHtmlCache = window.__strategyHtmlCache || {};
 window.__strategyMetaCache = window.__strategyMetaCache || {};
 
+function makeStrategyHistoryCacheKey(records, timeframe) {
+    const rows = (Array.isArray(records) ? records : []).map(r => [
+        String(r?.period ?? ""),
+        String(r?.number ?? ""),
+        String(r?.color ?? ""),
+        String(r?.colour ?? "")
+    ]);
+    const source = JSON.stringify(rows);
+    let hashA = 2166136261;
+    let hashB = 5381;
+
+    for (let i = 0; i < source.length; i++) {
+        const code = source.charCodeAt(i);
+        hashA = Math.imul(hashA ^ code, 16777619);
+        hashB = (Math.imul(hashB, 33) ^ code) >>> 0;
+    }
+
+    return String(timeframe || "30s") + ":" + rows.length + ":" +
+        (hashA >>> 0).toString(36) + ":" + hashB.toString(36);
+}
+
 
 
 function computeMasterCompressed(bsAll, colAll, numAll, sequence) {
@@ -2248,10 +2344,11 @@ function computeMasterCompressed(bsAll, colAll, numAll, sequence) {
     if (!bsMaster) return null;
 
     const wantBig = bsMaster.pick === "BIG";
-    const wantCol = colMaster ? colMaster.pick : "GREEN";
+    const wantCol = colMaster ? colMaster.pick : null;
     const allowedDigits = [0,1,2,3,4,5,6,7,8,9].filter(d => {
         const isBig = d >= 5;
         if (isBig !== wantBig) return false;
+        if (!wantCol) return true;
         if (wantCol === "VIOLET") return d === 0 || d === 5;
         if (wantCol === "RED") return d % 2 === 0;
         return d % 2 === 1;
@@ -2265,7 +2362,7 @@ function computeMasterCompressed(bsAll, colAll, numAll, sequence) {
         }
     }
     const matchedNum = Object.keys(numVotes).sort((a, b) => numVotes[b] - numVotes[a])[0]
-        ?? String(allowedDigits[0] ?? (wantBig ? 7 : 2));
+        ?? "—";
 
     return {
         bs: bsMaster.pick,
@@ -2357,8 +2454,7 @@ function renderStrategyHistory(records, baseBet) {
     const host = document.getElementById("strategyHistory");
     if (!host) return;
     const tfKey = globalState?.activeTimeframe || "30s";
-    const firstP = Array.isArray(records) && records[0] ? String(records[0].period) : "";
-    const cacheKey = tfKey + ":" + (Array.isArray(records) ? records.length : 0) + ":" + firstP;
+    const cacheKey = makeStrategyHistoryCacheKey(records, tfKey);
     if (window.__strategyHtmlCache[cacheKey]) {
         if (host.innerHTML !== window.__strategyHtmlCache[cacheKey]) {
             host.innerHTML = window.__strategyHtmlCache[cacheKey];
@@ -3515,13 +3611,14 @@ function renderStrategyHistory(records, baseBet) {
             const rawNext = predictor(sequence, sequence.length);
             const last10Recent = recent.slice(-10);
             const recentWins = last10Recent.filter(r => r.pass).length;
-            const reverseNeeded = label !== "NUMBER (0–9)" && last10Recent.length === 10 && recentWins < 5;
-            const reversedNext = reverseNeeded ? opposite(rawNext) : rawNext;
-            const reversed = reverseNeeded && reversedNext !== rawNext;
-            const next = reversedNext;
+            // Never reverse a prediction using the same recent results
+            // that are used to evaluate its historical performance.
+            const reverseNeeded = false;
+            const reversed = false;
+            const next = rawNext;
             const rate = tested ? wins / tested * 100 : null;
-            const recentRate = recent.length
-                ? recentWins / recent.length * 100 : null;
+            const recentRate = last10Recent.length
+                ? recentWins / last10Recent.length * 100 : null;
 
             return {
                 label,
@@ -3635,18 +3732,23 @@ function renderStrategyHistory(records, baseBet) {
     );
     const seenSig = new Set();
     const uniqueCards = allCards.filter(c => {
-        if (c.name.startsWith("Ashk-") && c.label === "BIG / SMALL") return true;
         const sig = `${c.label}|${c.wins}|${c.losses}|${c.next}|${c.recentWins}`;
         if (seenSig.has(sig)) return false;
         seenSig.add(sig);
         return true;
     });
     const MIN_RATE = { "BIG / SMALL": 52, "COLOUR": 52, "NUMBER (0–9)": 12 };
-    const filteredCards = uniqueCards.filter(c => (c.name.startsWith("Ashk-") && c.label === "BIG / SMALL") || ((c.tested || 0) >= 15 && (parseFloat(c.rate) || 0) >= (MIN_RATE[c.label] ?? 52)))
-        .sort((a, b) => b.edge - a.edge || (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0));
+    const filteredCards = uniqueCards.filter(c =>
+        (c.tested || 0) >= 50 &&
+        Number.isFinite(Number(c.rate)) &&
+        Number(c.rate) >= (MIN_RATE[c.label] ?? 52)
+    ).sort((a, b) =>
+        b.edge - a.edge ||
+        (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0)
+    );
     const activeDisplayCards = filteredCards.filter(c => c.next && c.next !== "WAIT");
     const waitingDisplayCards = filteredCards.filter(c => !c.next || c.next === "WAIT");
-    const cards = activeDisplayCards.length ? activeDisplayCards : (filteredCards.length ? filteredCards : allCards);
+    const cards = activeDisplayCards.length ? activeDisplayCards : filteredCards;
     const hiddenWeakCount = allCards.length - cards.length;
 
     if (!cards.length) {
@@ -3713,20 +3815,14 @@ function renderStrategyHistory(records, baseBet) {
     });
 
     const activeSignals = cards.filter(c => c.next && c.next !== "WAIT");
-    const revPoolForTop3 = uniqueCards
-        .filter(c => (c.label === "BIG / SMALL" || c.label === "COLOUR") && c.next && c.next !== "WAIT" && (c.tested || 0) >= 20)
-        .map(c => {
-            const rn = opposite(c.next), rw = c.losses, rr = c.tested ? (rw / c.tested * 100) : 0;
-            const b = c.label === "COLOUR" ? 48 : 50;
-            return { ...c, name: c.name + " (REV)", next: rn, rate: rr.toFixed(1), edge: rr - b, recentWins: 10 - (c.recentWins || 0) };
-        })
-        .filter(c => parseFloat(c.rate) > 50 && c.next);
-    const combinedTopPool = [...activeSignals, ...revPoolForTop3].sort((a, b) => (b.edge || 0) - (a.edge || 0));
-    const bestBS = combinedTopPool.find(c => c.label === "BIG / SMALL") || cards.find(c => c.label === "BIG / SMALL");
-    const bestCol = combinedTopPool.find(c => c.label === "COLOUR") || cards.find(c => c.label === "COLOUR");
-    const bestNum = activeSignals.find(c => c.label === "NUMBER (0–9)") || cards.find(c => c.label === "NUMBER (0–9)");
+    const bestBS = activeSignals.find(c => c.label === "BIG / SMALL");
+    const bestCol = activeSignals.find(c => c.label === "COLOUR");
+    const bestNum = activeSignals.find(c => c.label === "NUMBER (0–9)");
     const picked3 = [bestBS, bestCol, bestNum].filter(Boolean);
-    const top3Profitable = picked3.length === 3 ? picked3 : (activeSignals.length >= 3 ? activeSignals : cards).slice(0, 3);
+    const top3Profitable = [
+        ...picked3,
+        ...activeSignals.filter(c => !picked3.includes(c))
+    ].slice(0, 3);
     const bsActive = activeSignals.filter(c => c.label === "BIG / SMALL");
     const bigVotes = bsActive.filter(c => c.next === "BIG").length;
     const smallVotes = bsActive.filter(c => c.next === "SMALL").length;
@@ -3738,9 +3834,9 @@ function renderStrategyHistory(records, baseBet) {
 
     const thresholdPanel = `
         <div class="rounded-xl border border-cyan-800 bg-slate-900 p-3 mb-3">
-            <strong class="text-sm text-cyan-300">TOP 3 PROFITABLE STRATEGIES · NEXT ROUND</strong>
+            <strong class="text-sm text-cyan-300">TOP 3 VALIDATED HISTORICAL STRATEGIES · NEXT ROUND</strong>
             <p class="text-[10px] text-slate-400 mt-1">
-                Period ${nextPeriod} · Active B/S Consensus: ${bsConsensus} · Top 3 active (>50% win)
+                Period ${nextPeriod} · Active B/S Consensus: ${bsConsensus} · Top 3 eligible active strategies
             </p>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
                 ${top3Profitable.map((item, idx) => {
@@ -3875,10 +3971,16 @@ function renderStrategyHistory(records, baseBet) {
         for (let i = sizeSequence.length - 1; i >= 0 && sizeSequence[i] === curLast; i--) curSt++;
         const curRegime = curSt >= 4 ? "Streak 4+" : curSt >= 2 ? "Streak 2-3" : "Choppy (1)";
 
+        const regimeCards = filteredCards.filter(c =>
+            c.label === "BIG / SMALL" &&
+            c.next && c.next !== "WAIT" &&
+            Array.isArray(c.passSeq) &&
+            c.passSeq.length >= 30
+        );
+
         const findBestFor = (condFn) => {
             let best = null;
-            for (const c of bsAll) {
-                if (!c.next || c.next === "WAIT" || !Array.isArray(c.passSeq) || c.passSeq.length < 30) continue;
+            for (const c of regimeCards) {
                 const offset = sizeSequence.length - c.passSeq.length;
                 let w = 0, t = 0;
                 for (let k = 4; k < c.passSeq.length; k++) {
@@ -3923,34 +4025,52 @@ function renderStrategyHistory(records, baseBet) {
                 mBox2.insertAdjacentElement("afterend", pickBox);
             }
             if (pickBox) {
-                const bsPool2 = bsAll.filter(c => c.next && c.next !== "WAIT" && (c.tested || 0) >= 50);
-                const revBs2 = bsPool2.map(c => {
-                    const rw = c.losses, rr = c.tested ? (rw / c.tested * 100) : 0;
-                    return { name: c.name + " (REV)", next: opposite(c.next), rate: rr, recentWins: 10 - (c.recentWins || 0) };
-                }).filter(c => c.rate > 52);
-                const topHist = [...bsPool2.map(c => ({ name: c.name, next: c.next, rate: parseFloat(c.rate) || 0, recentWins: c.recentWins || 0 })), ...revBs2]
+                const bsPool2 = filteredCards.filter(c =>
+                    c.label === "BIG / SMALL" &&
+                    c.next && c.next !== "WAIT"
+                );
+                const topHist = bsPool2
+                    .map(c => ({
+                        name: c.name,
+                        next: c.next,
+                        rate: Number(c.rate) || 0,
+                        recentWins: c.recentWins || 0
+                    }))
                     .filter(c => c.rate >= 53 && c.recentWins >= 6)
-                    .sort((a, b) => (b.rate + b.recentWins * 1.5) - (a.rate + a.recentWins * 1.5))[0];
+                    .sort((a, b) =>
+                        (b.rate + b.recentWins * 1.5) -
+                        (a.rate + a.recentWins * 1.5)
+                    )[0];
 
+                // Only current calculations; never reuse previous-render DOM votes.
                 const votes = [];
                 if (topHist) votes.push(topHist.next);
                 if (curBest && (curBest.next === "BIG" || curBest.next === "SMALL")) votes.push(curBest.next);
-                const mTxt = mBox2 ? mBox2.textContent : "";
-                const mMatch = mTxt.match(/\b(BIG|SMALL)\b/);
-                if (mMatch) votes.push(mMatch[1]);
-                const aiTxt = aiBox2 ? aiBox2.textContent : "";
-                const aiMatch = aiTxt.match(/\b(BIG|SMALL)\b/);
-                if (aiMatch) votes.push(aiMatch[1]);
 
                 const bigV = votes.filter(v => v === "BIG").length;
                 const smallV = votes.filter(v => v === "SMALL").length;
-                const winSide = bigV >= 3 && bigV > smallV ? "BIG" : smallV >= 3 && smallV > bigV ? "SMALL" : null;
+                const winSide = votes.length === 2 && bigV === 2 ? "BIG" :
+                    votes.length === 2 && smallV === 2 ? "SMALL" : null;
 
                 const _tf = (globalState && globalState.activeTimeframe) || "30s";
                 const _sk = "wingo_sniper_log_" + _tf;
                 let _slog = [];
                 try { _slog = JSON.parse(localStorage.getItem(_sk) || "[]"); } catch (_) { _slog = []; }
                 if (!Array.isArray(_slog)) _slog = [];
+
+                // Keep only valid calls; discard malformed and duplicate periods.
+                const _cleanLog = new Map();
+                for (const item of _slog) {
+                    if (!item || !/^\d+$/.test(String(item.period ?? ""))) continue;
+                    if (item.call !== "BIG" && item.call !== "SMALL") continue;
+                    const key = String(item.period);
+                    _cleanLog.set(key, {
+                        period: key,
+                        call: item.call,
+                        actual: null
+                    });
+                }
+                _slog = Array.from(_cleanLog.values()).slice(-100);
 
                 const _recMap = new Map(valid.slice(-60).map(r => [String(r.period), Number(r.number) >= 5 ? "BIG" : "SMALL"]));
                 for (const item of _slog) {
@@ -3963,7 +4083,7 @@ function renderStrategyHistory(records, baseBet) {
                     const _curP = String(period);
                     const _ex = _slog.find(x => x && String(x.period) === _curP);
                     if (!_ex) _slog.push({ period: _curP, call: winSide, actual: _recMap.get(_curP) || null });
-                    else if (_ex.actual == null) _ex.actual = winSide;
+                    // Keep actual result unset until it appears in verified history.
                 }
                 if (_slog.length > 100) _slog = _slog.slice(-100);
                 try { localStorage.setItem(_sk, JSON.stringify(_slog)); } catch (_) {}
@@ -3997,10 +4117,10 @@ function renderStrategyHistory(records, baseBet) {
     }
     host.innerHTML = thresholdPanel + regimeMapHtml + `
         <div class="rounded-lg border border-cyan-900 bg-slate-950 p-3 mb-3">
-            <strong class="text-sm text-cyan-300">${cards.length} INDEPENDENT STRATEGY ANALYSES</strong>
+            <strong class="text-sm text-cyan-300">${cards.length} STRATEGY ANALYSES</strong>
             <p class="text-[10px] text-slate-400 mt-1">
                 Period ${period} · Historical records ${valid.length} ·
-                ${cards.length} shown (B/S & Colour ≥40%, Number ≥10%) · ${hiddenWeakCount} hidden · All B/S, Colour & Number predictions shown
+                ${cards.length} shown (50+ tests; B/S & Colour ≥52%, Number ≥12%) · ${hiddenWeakCount} hidden
             </p>
             <p class="text-[9px] text-slate-500 mt-2">
                 Har strategy ka walk-forward historical test alag hai.
@@ -4018,9 +4138,10 @@ function renderStrategyHistory(records, baseBet) {
         <div class="grid grid-cols-1 gap-2.5 mt-2.5">${(() => {
         const bsPool = activeDisplayCards.filter(x => x.label === "BIG / SMALL");
         const colPool = activeDisplayCards.filter(x => x.label === "COLOUR");
-        const bsV = (bsPool.length >= 3 ? bsPool : bsAll).map(x => x.next).filter(x => x && x !== "WAIT");
-        const colV = (colPool.length >= 3 ? colPool : colAll).map(x => x.next).filter(x => x && x !== "WAIT");
-        const numV = [...numAll, ...numExtra].map(x => x.next).filter(x => /^[0-9]$/.test(String(x)));
+        const numPool = activeDisplayCards.filter(x => x.label === "NUMBER (0–9)");
+        const bsV = bsPool.map(x => x.next).filter(x => x && x !== "WAIT");
+        const colV = colPool.map(x => x.next).filter(x => x && x !== "WAIT");
+        const numV = numPool.map(x => x.next).filter(x => /^[0-9]$/.test(String(x)));
         const topBSVote = majority(bsV) || "WAIT";
         const bsPct = bsV.length ? (bsV.filter(x => x === topBSVote).length / bsV.length * 100).toFixed(0) : "0";
         const topColVote = majority(colV) || "WAIT";
@@ -4030,8 +4151,8 @@ function renderStrategyHistory(records, baseBet) {
         const top3N = Object.keys(nCounts).sort((a, b) => nCounts[b] - nCounts[a]).slice(0, 3).join(" · ") || "—";
         return `<div class="col-span-1 sm:col-span-2 lg:col-span-3 rounded-lg border border-cyan-800 bg-slate-950 p-3">
             <div class="flex items-center justify-between gap-2 flex-wrap">
-                <strong class="text-sm text-cyan-300">ALL-STRATEGY HISTORY CONSENSUS</strong>
-                <span class="text-[10px] text-emerald-300 font-bold">100% HISTORY-BASED · PERIOD ${period}</span>
+                <strong class="text-sm text-cyan-300">VALIDATED STRATEGY AGREEMENT</strong>
+                <span class="text-[10px] text-emerald-300 font-bold">HISTORICAL SIGNAL AGREEMENT · PERIOD ${period}</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2.5 text-center">
                 <div class="rounded-lg bg-slate-900 p-2.5">
@@ -4050,14 +4171,14 @@ function renderStrategyHistory(records, baseBet) {
         </div>`;
     })()}</div>`;
 
-    const __bsElig = allCards.filter(c => c.label === "BIG / SMALL" && c.next && c.next !== "WAIT" && (parseFloat(c.rate) || 0) >= 40);
+    const __bsElig = activeDisplayCards.filter(c => c.label === "BIG / SMALL");
     const __bigV = __bsElig.filter(c => c.next === "BIG").length;
     const __smallV = __bsElig.filter(c => c.next === "SMALL").length;
     const topBS = (__bsElig.length && __bigV !== __smallV)
         ? { next: __bigV > __smallV ? "BIG" : "SMALL", rate: Math.max(__bigV, __smallV) / __bsElig.length * 100, name: "consensus " + Math.max(__bigV, __smallV) + "/" + __bsElig.length }
         : null;
-    const topCol = allCards.find(c => c.label === "COLOUR" && c.next && c.next !== "WAIT" && (parseFloat(c.rate) || 0) > 50);
-    const topNum = allCards.find(c => c.label === "NUMBER (0–9)" && c.next && c.next !== "WAIT" && (parseFloat(c.rate) || 0) > 10);
+    const topCol = activeDisplayCards.find(c => c.label === "COLOUR") || null;
+    const topNum = activeDisplayCards.find(c => c.label === "NUMBER (0–9)") || null;
     const sigEl = document.getElementById("signalBox");
     if (sigEl && topBS) {
         sigEl.textContent = `${topBS.next} · ${topBS.name} strategies (≥40%)`;
@@ -4079,7 +4200,7 @@ function renderStrategyHistory(records, baseBet) {
             })()
         ].filter(Boolean).join("  ·  ");
         const aiRes = runOnDeviceWingoAI(valid);
-        const aiMatchesTop = !topBS || topBS.next === aiRes?.bsLabel;
+        const aiMatchesTop = Boolean(topBS && topBS.next === aiRes?.bsLabel);
         const aiStrong = aiRes && aiRes.bsConfNum >= 56 && aiMatchesTop;
         _aiStrong = Boolean(aiStrong);
         _aiLine = aiRes
@@ -4087,7 +4208,12 @@ function renderStrategyHistory(records, baseBet) {
                 ? `🤖 AI REAL SIGNAL: ${aiRes.bsLabel} (${aiRes.bsConf}% conf · 60r acc ${aiRes.bsAcc60}%) · ${aiRes.colLabel} · #${aiRes.digit} ✅`
                 : `🤖 AI FILTER: WAIT (Edge ${aiRes.bsConf}% ${!aiMatchesTop ? "≠ Top Strategy" : "< 56%"} · Skip weak round)`)
             : "";
-        const masterRes = computeMasterCompressed(bsAll, colAll, [...numAll, ...numExtra], sizeSequence);
+        const masterRes = computeMasterCompressed(
+            activeDisplayCards.filter(c => c.label === "BIG / SMALL"),
+            activeDisplayCards.filter(c => c.label === "COLOUR"),
+            activeDisplayCards.filter(c => c.label === "NUMBER (0–9)"),
+            sizeSequence
+        );
         _masterLine = masterRes
             ? `👑 MASTER COMPRESSED (${masterRes.regime}): ${masterRes.bs} (${masterRes.bsVotes} · ${masterRes.bsPct}%) · ${masterRes.col} (${masterRes.colVotes}) · #${masterRes.num}`
             : "";
@@ -4109,98 +4235,25 @@ function renderStrategyHistory(records, baseBet) {
         }
     }
     const topBsPool = activeDisplayCards.filter(x => x.label === "BIG / SMALL");
-    const bsVotesAll = (topBsPool.length >= 3 ? topBsPool : bsAll).map(x => x.next).filter(x => x && x !== "WAIT");
+    const bsVotesAll = topBsPool.map(x => x.next).filter(x => x && x !== "WAIT");
     const topV = majority(bsVotesAll);
     const agreePct = bsVotesAll.length ? (bsVotesAll.filter(v => v === topV).length / bsVotesAll.length) * 100 : 0;
-    const ssHit = bsByName["Strong Signal 75%+"]?.next && bsByName["Strong Signal 75%+"]?.next !== "WAIT";
-    const peHit = bsByName["Exact Pattern Echo"]?.next && bsByName["Exact Pattern Echo"]?.next !== "WAIT";
-    window.__wingoSignalStrength = agreePct >= 75 || (agreePct >= 65 && (ssHit || peHit))
-        ? `🔥 STRONG (${agreePct.toFixed(0)}% agree)`
-        : agreePct >= 60
-            ? `⚡ MODERATE (${agreePct.toFixed(0)}% agree)`
-            : `⚠️ MIXED (${agreePct.toFixed(0)}% agree)`;
-    window.__wingoActionHint = agreePct >= 75 || (agreePct >= 65 && (ssHit || peHit))
-        ? "✅ HIGH-AGREEMENT SETUP"
-        : agreePct >= 60
-            ? "⚡ NORMAL SETUP"
-            : "⏸️ SKIP ADVISED (Noisy / Mixed)";
-    const revCards = uniqueCards
-        .filter(c => (c.label === "BIG / SMALL" || c.label === "COLOUR") && c.next && c.next !== "WAIT" && (c.tested || 0) >= 20)
-        .map(c => {
-            const revNext = opposite(c.next);
-            const revWins = c.losses;
-            const revLosses = c.wins;
-            const revRate = c.tested ? (revWins / c.tested * 100) : 0;
-            const base = c.label === "COLOUR" ? 48 : 50;
-            return { ...c, revNext, revWins, revLosses, revRate, revEdge: revRate - base };
-        })
-        .filter(c => c.revRate > 50 && c.revNext !== c.next)
-        .sort((a, b) => b.revEdge - a.revEdge || b.revRate - a.revRate)
-;
-
-    if (revCards.length) {
-        const revGrid = revCards.map((c, idx) => {
-            const sigCol = c.revNext === "BIG" || c.revNext === "GREEN" ? "text-emerald-400" : c.revNext === "SMALL" || c.revNext === "RED" ? "text-rose-400" : "text-violet-400";
-            const revRecent = (c.recent || []).map(r => ({
-                period: r.period,
-                signal: opposite(r.signal),
-                actual: r.actual,
-                pass: !r.pass
-            }));
-            const revLast10 = revRecent.slice(-10).filter(r => r.pass).length;
-            const revLast50 = revRecent.slice(-50).filter(r => r.pass).length;
-            const revUid = "r_" + tfKey + "_" + idx;
-            const revList = revRecent.slice().reverse();
-            window.__stratTableData[revUid] = revList;
-            window.__stratTablePage[revUid] = 0;
-            const revPg = renderStratPageHtml(revList, 0);
-            const revRowsHtml = revPg.body;
-            const revBs = bsByName[c.name]?.next ? opposite(bsByName[c.name].next) : (c.label === "BIG / SMALL" ? c.revNext : "—");
-            const revBsPct = bsByName[c.name]?.tested > 0 ? ` (${(100 - (parseFloat(bsByName[c.name].rate) || 0)).toFixed(1)}%)` : "";
-            const revCol = colByName[c.name]?.next ? opposite(colByName[c.name].next) : (c.label === "COLOUR" ? c.revNext : "—");
-            const revColPct = colByName[c.name]?.tested > 0 ? ` (${(100 - (parseFloat(colByName[c.name].rate) || 0)).toFixed(1)}%)` : "";
-            const revNum = numByName[c.name]?.next && /^[0-9]$/.test(String(numByName[c.name].next)) ? String(9 - Number(numByName[c.name].next)) : "—";
-            return `<div class="rounded-lg border border-amber-700/70 bg-slate-900 p-3">
-                <div class="flex justify-between gap-2">
-                    <strong class="text-xs text-slate-200">#${idx + 1} · ${c.name} (REV)</strong>
-                    <span class="text-[10px] font-bold text-amber-300 whitespace-nowrap shrink-0">${c.revRate.toFixed(1)}% (+${c.revEdge.toFixed(1)}%) · ${c.label}</span>
-                </div>
-                <p class="text-[10px] text-slate-500 mt-1">NEXT · ${period}</p>
-                <p class="font-black text-lg ${sigCol} mt-1">${c.revNext}</p>
-                <div class="flex flex-wrap gap-1.5 mt-1.5 text-[9px]">
-                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 font-bold">B/S: ${revBs}${revBsPct}</span>
-                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-bold">Col: ${revCol}${revColPct}</span>
-                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300 font-bold">#: ${revNum}</span>
-                </div>
-                <p class="text-[9px] text-slate-400 mt-1">ORIG: ${c.next} · LAST 50: ${revLast50}/${Math.min(50, revRecent.length)} PASS · REVERSED</p>
-                <div class="grid grid-cols-3 gap-1.5 mt-2 text-center text-[10px]">
-                    <div class="rounded bg-slate-950 p-1.5"><div class="text-slate-500 text-[8px]">HIT RATE</div><strong class="text-amber-300">${c.revRate.toFixed(1)}%</strong></div>
-                    <div class="rounded bg-slate-950 p-1.5"><div class="text-slate-500 text-[8px]">PASS</div><strong class="text-emerald-400">${c.revWins}</strong></div>
-                    <div class="rounded bg-slate-950 p-1.5"><div class="text-slate-500 text-[8px]">FAIL</div><strong class="text-rose-400">${c.revLosses}</strong></div>
-                </div>
-                <details class="mt-2">
-                    <summary class="cursor-pointer text-[10px] text-amber-300">Latest ${revRecent.length} history · ${revLast50}/${Math.min(50, revRecent.length)} PASS (last 50) · Reversed</summary>
-                    <div class="overflow-x-auto max-h-60 overflow-y-auto mt-2">
-                        <table class="w-full text-left text-[9px]">
-                            <thead class="text-slate-500"><tr><th class="px-2 py-1">Period</th><th class="px-2 py-1">Signal</th><th class="px-2 py-1">Actual</th><th class="px-2 py-1">Result</th></tr></thead>
-                            <tbody id="tb_${revUid}">${revRowsHtml || '<tr><td colspan="4">No history</td></tr>'}</tbody>
-                        </table>
-                        ${revList.length > 50 ? `<div class="flex items-center justify-between gap-2 mt-2 text-[9px] text-slate-300"><button type="button" onclick="turnStratPage('${revUid}', -1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 cursor-pointer" style="min-height:24px">◀ Prev</button><span id="pg_${revUid}">Page 1/${revPg.totalPages} (1-${revPg.end})</span><button type="button" onclick="turnStratPage('${revUid}', 1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 cursor-pointer" style="min-height:24px">Next ▶</button></div>` : ""}
-                    </div>
-                </details>
-                <p class="text-[9px] text-slate-500 mt-2">Overall tested: ${c.tested} · Overall PASS: ${c.revWins} · FAIL: ${c.revLosses}</p>
-            </div>`;
-        }).join("");
-
-        host.innerHTML += `<details open class="mt-4 rounded-xl border border-amber-700/60 bg-slate-950 p-3">
-            <summary class="cursor-pointer flex items-center justify-between gap-2 flex-wrap mb-2.5">
-                <strong class="text-sm text-amber-300">▼ 🔄 REVERSED STRATEGIES MIRROR (${revCards.length} TOP OPPOSITES &gt;50%)</strong>
-                <span class="text-[10px] text-slate-400">Tap to minimize/expand · Exact opposite of every strategy</span>
-            </summary>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 mt-2">${revGrid}</div>
-        </details>`;
-    }
-
+    const ssHit = topBsPool.some(c => c.name === "Strong Signal 75%+");
+    const peHit = topBsPool.some(c => c.name === "Exact Pattern Echo");
+    window.__wingoSignalStrength = !bsVotesAll.length
+        ? "⏸️ WAIT (NO VALIDATED SIGNAL)"
+        : agreePct >= 75 || (agreePct >= 65 && (ssHit || peHit))
+            ? `🔥 STRONG (${agreePct.toFixed(0)}% agree)`
+            : agreePct >= 60
+                ? `⚡ MODERATE (${agreePct.toFixed(0)}% agree)`
+                : `⚠️ MIXED (${agreePct.toFixed(0)}% agree)`;
+    window.__wingoActionHint = !bsVotesAll.length
+        ? "⏸️ SKIP ADVISED (No validated signal)"
+        : agreePct >= 75 || (agreePct >= 65 && (ssHit || peHit))
+            ? "✅ HIGH-AGREEMENT SETUP"
+            : agreePct >= 60
+                ? "⚡ NORMAL SETUP"
+                : "⏸️ SKIP ADVISED (Noisy / Mixed)";
     window.__strategyHtmlCache[cacheKey] = host.innerHTML;
     window.__strategyMetaCache[cacheKey] = {
         topBS,
@@ -4998,6 +5051,17 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         if (!liveRecords.length)
             throw new Error("No valid " + tf + " live records");
 
+        // A successful live response resets and cancels any pending retry.
+        const _retryKey = "__wingoRetry_" + tf;
+        const _retryCountKey = "__wingoRetryCount_" + tf;
+        const _retryTimerKey = "__wingoRetryTimer_" + tf;
+        window[_retryKey] = false;
+        window[_retryCountKey] = 0;
+        if (window[_retryTimerKey]) {
+            clearTimeout(window[_retryTimerKey]);
+            window[_retryTimerKey] = null;
+        }
+
         // Display live results immediately, before Firebase is contacted.
         window.__wingoLastSuccessAt = Date.now();
         latestLiveWingoRecordsByTimeframe[tf] = liveRecords;
@@ -5134,9 +5198,28 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         }
     } finally {
         wingoFetchLocks[tf] = false;
-        if ((!latestLiveWingoRecordsByTimeframe[tf] || !latestLiveWingoRecordsByTimeframe[tf].length) && !window["__wingoRetry_" + tf]) {
-            window["__wingoRetry_" + tf] = true;
-            setTimeout(() => fetchWingoHistory(tf), 2000);
+
+        const _retryKey = "__wingoRetry_" + tf;
+        const _retryCountKey = "__wingoRetryCount_" + tf;
+        const _retryTimerKey = "__wingoRetryTimer_" + tf;
+
+        if (
+            (!latestLiveWingoRecordsByTimeframe[tf] ||
+                !latestLiveWingoRecordsByTimeframe[tf].length) &&
+            !window[_retryKey] &&
+            !window[_retryTimerKey]
+        ) {
+            const _attempt = Math.max(0, Number(window[_retryCountKey]) || 0);
+            const _delay = Math.min(30000, 2000 * Math.pow(2, Math.min(_attempt, 4)));
+
+            window[_retryCountKey] = _attempt + 1;
+            window[_retryKey] = true;
+
+            window[_retryTimerKey] = setTimeout(() => {
+                window[_retryTimerKey] = null;
+                window[_retryKey] = false;
+                fetchWingoHistory(tf);
+            }, _delay);
         }
     }
 }
@@ -5398,7 +5481,13 @@ setInterval(() => {
 // Free 100% On-Device Online Logistic Neural AI (no API key required)
 function runOnDeviceWingoAI(records) {
     const valid = (Array.isArray(records) ? records : [])
-        .filter(r => r && /^\d+$/.test(String(r.period)) && Number.isInteger(Number(r.number)))
+        .filter(r =>
+            r &&
+            /^\d+$/.test(String(r.period)) &&
+            Number.isInteger(Number(r.number)) &&
+            Number(r.number) >= 0 &&
+            Number(r.number) <= 9
+        )
         .slice()
         .sort((a, b) => {
             const x = BigInt(a.period), y = BigInt(b.period);

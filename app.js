@@ -3072,7 +3072,11 @@ function renderDashboard() {
                 b.style.cssText = "position:fixed;right:6px;bottom:6px;z-index:99999;background:#000c;color:#0f0;font:11px monospace;padding:3px 6px;border-radius:6px;pointer-events:none";
                 document.body.appendChild(b);
             }
-            b.textContent = "render " + Math.round(performance.now() - __t0) + "ms";
+            b.style.whiteSpace = "pre";
+            const __pt = window.__pt || {};
+            b.textContent = "render " + Math.round(performance.now() - __t0) + "ms\n" +
+                Object.entries(__pt).map(([k, v]) => k + " " + Math.round(v)).join("\n");
+            window.__pt = {};
         } catch (_) {}
     }, 50);
 }
@@ -4179,3 +4183,20 @@ async function copyCurrentSignal() {
         }
     } catch (_) {}
 }
+
+
+// timing wrappers (debug)
+["selectWingoPredictionModel", "calculateHistoricalBacktest", "recordWingoPerformance",
+ "getLockedWingoPrediction", "renderWingoPerformanceDashboard", "renderPredictionHistory",
+ "renderStrategyHistory", "renderTimeframeComparison", "renderMartingaleStrategyCard"].forEach(name => {
+    const f = window[name];
+    if (typeof f !== "function") return;
+    window[name] = function () {
+        const t = performance.now();
+        try { return f.apply(this, arguments); }
+        finally {
+            window.__pt = window.__pt || {};
+            window.__pt[name] = (window.__pt[name] || 0) + (performance.now() - t);
+        }
+    };
+});

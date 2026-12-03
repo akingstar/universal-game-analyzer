@@ -4382,8 +4382,12 @@ function renderDashboardNow() {
 
     renderPredictionHistory(predictionState.history, baseBet, strategy);
     renderStrategyHistory(latestWingoRecordsByTimeframe[tf] || validLive, baseBet);
-    if (__savedScrollY > 120 && Math.abs((window.scrollY || 0) - __savedScrollY) > 40) {
-        window.scrollTo({ top: __savedScrollY, behavior: "instant" });
+    if (__savedScrollY > 80) {
+        requestAnimationFrame(() => {
+            if (Math.abs((window.scrollY || 0) - __savedScrollY) > 20) {
+                window.scrollTo({ top: __savedScrollY, behavior: "instant" });
+            }
+        });
     }
 }
 
@@ -5395,7 +5399,7 @@ function renderLcgCard() {
         '<strong class="text-sm text-cyan-300">LCG TEST · X(n+1) = (a·X(n) + c) mod 10</strong>' +
         '<p class="text-[10px] text-slate-400 mt-1">Aakhri 40 digits par best a, c dhundha. 90%+ pairs fit hon tabhi signal.</p>' +
         '<p class="font-black text-lg mt-1 ' + (hasSignal ? 'text-emerald-400' : 'text-slate-400') + '">' +
-            (hasSignal ? ('NEXT # ' + next) : 'NO SIGNAL · SKIP') + '</p>' +
+            (hasSignal ? ('NEXT # ' + next + ' (STRONG)') : ('BEST GUESS # ' + next + ' (Low fit · Weak)')) + '</p>' +
         '<p class="text-[10px] text-slate-300 mt-1">Best fit: a=' + f.a + ', c=' + f.c + ' · ' + fitPct.toFixed(1) + '% pairs match' +
             ' (random digits par ~25-30% normal hai)</p>' +
         '<p class="text-[10px] text-slate-400 mt-1">Pichhle ' + Math.min(300, seq.length - 40) + ' rounds: signals ' + signals +

@@ -2199,6 +2199,22 @@ function renderMartingaleStrategyCard() {
 window.__strategyHtmlCache = window.__strategyHtmlCache || {};
 window.__strategyMetaCache = window.__strategyMetaCache || {};
 
+
+function renderAiSignalBanner(aiLine, aiStrong) {
+    const patEl = document.getElementById("detectedPattern");
+    if (!patEl || !aiLine) return;
+    let box = document.getElementById("aiSignalBanner");
+    if (!box) {
+        box = document.createElement("div");
+        box.id = "aiSignalBanner";
+        patEl.insertAdjacentElement("beforebegin", box);
+    }
+    box.className = aiStrong
+        ? "mt-3 px-3 py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/15 text-emerald-200 text-xs font-bold"
+        : "mt-3 px-3 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs font-semibold";
+    box.textContent = aiLine;
+}
+
 function applyStrategyMeta(meta) {
     if (!meta) return;
     const sigEl = document.getElementById("signalBox");
@@ -2210,6 +2226,7 @@ function applyStrategyMeta(meta) {
     if (patEl && meta.extra && !patEl.textContent.includes("Auto Top B/S:")) {
         patEl.textContent = meta.extra + "\n" + patEl.textContent;
     }
+    if (meta.aiLine) renderAiSignalBanner(meta.aiLine, meta.aiStrong);
     window.__wingoSignalStrength = meta.strength;
     window.__wingoActionHint = meta.actionHint;
     if (typeof updateWingoTimers === "function") updateWingoTimers();
@@ -3807,8 +3824,8 @@ function renderStrategyHistory(records, baseBet) {
                 ? `🤖 AI REAL SIGNAL: ${aiRes.bsLabel} (${aiRes.bsConf}% conf · 60r acc ${aiRes.bsAcc60}%) · ${aiRes.colLabel} · #${aiRes.digit} ✅`
                 : `🤖 AI FILTER: WAIT (Edge ${aiRes.bsConf}% ${!aiMatchesTop ? "≠ Top Strategy" : "< 56%"} · Skip weak round)`)
             : "";
+        if (aiLine) renderAiSignalBanner(aiLine, aiStrong);
         if (!patEl.textContent.includes("Auto Top B/S:")) {
-            if (aiLine) patEl.textContent = aiLine + "\n" + patEl.textContent;
             patEl.textContent = extra + "\n" + patEl.textContent;
         }
     }
@@ -3836,6 +3853,8 @@ function renderStrategyHistory(records, baseBet) {
             topCol ? `Top Col: ${topCol.next} (${topCol.name} · ${(parseFloat(topCol.rate) || 0).toFixed(1)}%)` : "",
             topNum ? `Top #: ${topNum.next} (${topNum.name} · ${(parseFloat(topNum.rate) || 0).toFixed(1)}%)` : ""
         ].filter(Boolean).join("  ·  "),
+        aiLine: (typeof aiLine !== "undefined" ? aiLine : ""),
+        aiStrong: (typeof aiStrong !== "undefined" ? aiStrong : false),
         strength: window.__wingoSignalStrength,
         actionHint: window.__wingoActionHint
     };

@@ -2877,8 +2877,11 @@ function renderStrategyHistory(records, baseBet) {
         (b.recentWins || 0) - (a.recentWins || 0)
     );
     const MIN_RATE = { "BIG / SMALL": 40, "COLOUR": 40, "NUMBER (0–9)": 10 };
-    const cards = allCards.filter(c => (parseFloat(c.rate) || 0) >= (MIN_RATE[c.label] ?? 40))
+    const filteredCards = allCards.filter(c => (parseFloat(c.rate) || 0) >= (MIN_RATE[c.label] ?? 40))
         .sort((a, b) => ((b.next && b.next !== "WAIT") ? 1 : 0) - ((a.next && a.next !== "WAIT") ? 1 : 0));
+    const activeDisplayCards = filteredCards.filter(c => c.next && c.next !== "WAIT");
+    const waitingDisplayCards = filteredCards.filter(c => !c.next || c.next === "WAIT");
+    const cards = activeDisplayCards.length ? activeDisplayCards : (filteredCards.length ? filteredCards : allCards);
     const hiddenWeakCount = allCards.length - cards.length;
 
     if (!cards.length) {

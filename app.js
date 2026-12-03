@@ -2659,10 +2659,10 @@ function renderStrategyHistory(records, baseBet) {
         return majority(a.slice(-10));
     }
 
-    function makeCards(label, sequence) {
+    function makeCards(label, sequence, customConfigs = configs) {
         if (sequence.length < 21) return [];
 
-        return configs.map(([name, predictor]) => {
+        return customConfigs.map(([name, predictor]) => {
             let tested = 0;
             let wins = 0;
             const recent = [];
@@ -2689,7 +2689,7 @@ function renderStrategyHistory(records, baseBet) {
 
             const rawNext = predictor(sequence);
             const recentWins = recent.filter(r => r.pass).length;
-            const reverseNeeded = recent.length === 10 && recentWins < 5;
+            const reverseNeeded = label !== "NUMBER (0–9)" && recent.length === 10 && recentWins < 5;
             const reversedNext = reverseNeeded ? opposite(rawNext) : rawNext;
             const reversed = reverseNeeded && reversedNext !== rawNext;
             const next = reversedNext;
@@ -2720,17 +2720,66 @@ function renderStrategyHistory(records, baseBet) {
     );
 
     const colourSequence = valid.map(colourOf);
+    const numberSequence = valid.map(r => String(r.number));
+
+    const numNgram = (a, k) => {
+        if (a.length < k + 2) return null;
+        const pat = a.slice(-k).join("|"), f = [];
+        for (let i = 0; i < a.length - k; i++) {
+            if (a.slice(i, i + k).join("|") === pat) f.push(a[i + k]);
+        }
+        return f.length ? majority(f) : majority(a.slice(-20));
+    };
+    const numLag = (a, lag) => {
+        if (a.length <= lag) return majority(a);
+        const t = a[a.length - lag], f = [];
+        for (let i = 0; i < a.length - lag; i++) if (a[i] === t) f.push(a[i + lag]);
+        return f.length ? majority(f) : majority(a.slice(-20));
+    };
+    const numOverdue = a => {
+        let best = "0", maxGap = -1;
+        for (let d = 0; d <= 9; d++) {
+            const ds = String(d);
+            const idx = a.lastIndexOf(ds);
+            const gap = idx === -1 ? a.length : (a.length - 1 - idx);
+            if (gap > maxGap) { maxGap = gap; best = ds; }
+        }
+        return best;
+    };
+    const numDouble = a => {
+        if (a.length < 4) return majority(a);
+        if (a[a.length - 1] === a[a.length - 2]) return numNgram(a, 2);
+        return numLag(a, 1);
+    };
+    const numMirror = a => {
+        if (a.length >= 3 && a[a.length - 1] === a[a.length - 3]) return a[a.length - 2];
+        return numLag(a, 2);
+    };
+
+    const numberConfigs = [
+        ["3-Digit Repeat", a => numNgram(a, 3)],
+        ["2-Digit Repeat", a => numNgram(a, 2)],
+        ["1-Step Digit Echo", a => numLag(a, 1)],
+        ["2-Step Digit Echo", a => numLag(a, 2)],
+        ["3-Step Digit Echo", a => numLag(a, 3)],
+        ["Hot Digit 20", a => majority(a.slice(-20))],
+        ["Hot Digit 50", a => majority(a.slice(-50))],
+        ["Overdue Cold Digit", a => numOverdue(a)],
+        ["Double-Repeat Trigger", a => numDouble(a)],
+        ["Mirror Digit A-B-A", a => numMirror(a)]
+    ];
 
     const allCards = [
         ...makeCards("BIG / SMALL", sizeSequence),
-        ...makeCards("COLOUR", colourSequence)
+        ...makeCards("COLOUR", colourSequence),
+        ...makeCards("NUMBER (0–9)", numberSequence, numberConfigs)
     ].sort((a, b) =>
         (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0) ||
         (b.recentWins || 0) - (a.recentWins || 0) ||
         (b.wins || 0) - (a.wins || 0)
     );
     const profitableCards = allCards.filter(
-        c => (parseFloat(c.rate) || 0) > 50 && (c.tested || 0) >= 10
+        c => (c.tested || 0) >= 10 && (parseFloat(c.rate) || 0) > (c.label === "NUMBER (0–9)" ? 10 : 50)
     );
     const cards = profitableCards.length ? profitableCards : allCards.slice(0, 5);
     const hiddenWeakCount = allCards.length - cards.length;
@@ -2953,6 +3002,7 @@ function renderStrategyHistory(records, baseBet) {
 
     const topBS = allCards.find(c => c.label === "BIG / SMALL" && c.next && c.next !== "WAIT" && (parseFloat(c.rate) || 0) > 50);
     const topCol = allCards.find(c => c.label === "COLOUR" && c.next && c.next !== "WAIT" && (parseFloat(c.rate) || 0) > 50);
+    const topNum = allCards.find(c => c.label === "NUMBER (0–9)" && c.next && c.next !== "WAIT" && (parseFloat(c.rate) || 0) > 10);
     const sigEl = document.getElementById("signalBox");
     if (sigEl && topBS) {
         sigEl.textContent = `${topBS.next} · TOP (${(parseFloat(topBS.rate) || 0).toFixed(1)}%)`;
@@ -2962,7 +3012,8 @@ function renderStrategyHistory(records, baseBet) {
     if (patEl && (topBS || topCol)) {
         const extra = [
             topBS ? `🏆 Auto Top B/S: ${topBS.next} (${topBS.name} · ${(parseFloat(topBS.rate) || 0).toFixed(1)}%)` : "",
-            topCol ? `Top Col: ${topCol.next} (${topCol.name} · ${(parseFloat(topCol.rate) || 0).toFixed(1)}%)` : ""
+            topCol ? `Top Col: ${topCol.next} (${topCol.name} · ${(parseFloat(topCol.rate) || 0).toFixed(1)}%)` : "",
+            topNum ? `Top #: ${topNum.next} (${topNum.name} · ${(parseFloat(topNum.rate) || 0).toFixed(1)}%)` : ""
         ].filter(Boolean).join("  ·  ");
         if (!patEl.textContent.includes("Auto Top B/S:")) {
             patEl.textContent = extra + "\n" + patEl.textContent;

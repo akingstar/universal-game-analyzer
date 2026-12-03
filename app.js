@@ -1017,7 +1017,17 @@ function recordWingoPerformance(tf, history) {
     let _cacheSaveSucceeded = true;
 
     if (changed) {
-        rows = rows.slice(-2000);
+        // Keep an independent 2,000-row history for each timeframe.
+        const otherTimeframes = rows.filter(
+            r => !r || r.timeframe !== tf
+        );
+        const currentTimeframeRows = rows.filter(
+            r => r && r.timeframe === tf
+        );
+        rows = [
+            ...otherTimeframes,
+            ...currentTimeframeRows.slice(-2000)
+        ];
         const serialized = JSON.stringify(rows);
 
         try {
@@ -1501,7 +1511,7 @@ async function syncWingoPredictionCloud(tf) {
                 );
                 return item &&
                     ["MATCH", "MISS"].includes(String(item.status).toUpperCase()) &&
-                    /^\\d+$/.test(String(item.period ?? "")) &&
+                    /^\d+$/.test(String(item.period ?? "")) &&
                     item.number !== null && item.number !== "" &&
                     Number.isInteger(number) && number >= 0 && number <= 9 &&
                     Number.isInteger(actual) && actual >= 0 && actual <= 9;
@@ -1566,7 +1576,7 @@ async function syncWingoPredictionCloud(tf) {
         localStorage.setItem(
             performanceKey,
             JSON.stringify(
-                [...otherTimeframes, ...performance].slice(-2000)
+                [...otherTimeframes, ...performance]
             )
         );
 

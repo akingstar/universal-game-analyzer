@@ -517,6 +517,22 @@ async function saveWingoHistory(tf, records) {
   assert.match(recovery, /number: Number\(item\.number\)/);
   assert.match(recovery, /actualNumber: Number\(/);
   assert.match(source, /const normalizePerformanceRows = rows =>/);
+  assert.ok(
+    recovery.includes("/^\\d+$/.test"),
+    "Locked recovery must validate numeric periods correctly"
+  );
+  assert.ok(
+    source.includes("currentTimeframeRows.slice(-2000)"),
+    "Performance recording must cap each timeframe independently"
+  );
+  assert.ok(
+    source.includes("[...otherTimeframes, ...performance]"),
+    "Cloud sync must preserve the other timeframe history"
+  );
+  assert.ok(
+    !source.includes("[...otherTimeframes, ...performance].slice(-2000)"),
+    "Cloud sync must not globally truncate both timeframes"
+  );
 }
 
 // Live feed retry must continue after repeated failures and reset on success.

@@ -563,7 +563,7 @@ function selectWingoPredictionModel(records) {
     return result;
 }
 function selectWingoPredictionModelRaw(records) {
-    const methods = ["ngram", "transition", "recency", "frequency"];
+    const methods = ["ensemble", "markov2", "ngram", "transition", "recency", "frequency"];
 
     // Canonical period order: oldest first, independent of input ordering.
     // Conflicting duplicate periods are excluded from model training.
@@ -652,6 +652,22 @@ function selectWingoPredictionModelRaw(records) {
         } else if (method === "recency") {
             h.slice(-15).forEach((n, i, arr) => {
                 scores[n] += Math.pow(0.75, arr.length - 1 - i);
+            });
+        } else if (method === "markov2") {
+            const l1 = h[h.length - 1], l2 = h.length >= 2 ? h[h.length - 2] : null;
+            for (let i = 0; i < h.length - 1; i++) {
+                if (h[i] === l1) scores[h[i + 1]] += 1 + (i / h.length);
+            }
+            if (l2 !== null) {
+                for (let i = 0; i < h.length - 2; i++) {
+                    if (h[i] === l2) scores[h[i + 2]] += 0.8 + (i / h.length);
+                }
+            }
+            if (!scores.some(Boolean)) h.slice(-12).forEach((n, i, arr) => { scores[n] += Math.pow(0.8, arr.length - 1 - i); });
+        } else if (method === "ensemble") {
+            ["ngram", "transition", "recency", "markov2"].forEach(sub => {
+                const g = guess(h, sub);
+                g.forEach((d, idx) => { scores[d] += (3 - idx); });
             });
         } else {
             h.slice(-12).forEach(n => scores[n]++);

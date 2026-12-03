@@ -75,6 +75,8 @@
             <button onclick="switchTimeframe('30s')" id="tab30s" class="py-2.5 rounded-xl bg-emerald-500 text-slate-950 transition-all cursor-pointer shadow-lg shadow-emerald-500/20 font-extrabold">30 Sec</button>
             <button onclick="switchTimeframe('1m')" id="tab1m" class="py-2.5 rounded-xl bg-slate-900 text-slate-400 hover:text-slate-200 transition-all cursor-pointer font-bold">1 Min</button>
         </div>
+        <div class="lg:grid lg:grid-cols-12 lg:gap-5 lg:items-start">
+        <div class="lg:col-span-5 lg:sticky lg:top-4">
         <div id="wingoTimerSlot" class="mb-4"></div>
         <!-- WINGO_FIREBASE_INTEGRATION_V1 -->
         <section class="glass-card border border-slate-800/80 rounded-2xl p-4 mb-4 shadow-xl">
@@ -91,6 +93,8 @@
             </div>
             <p class="text-[9px] text-slate-500 mt-3">Data source: WinGo live API · Separate timeframe histories · Automatic refresh every 30 seconds</p>
         </section>
+        </div>
+        <div class="lg:col-span-7 min-w-0">
 
         <!-- Live History Analysis -->
         <div class="glass-card border border-slate-800/80 rounded-2xl p-4 mb-4 text-center shadow-xl">
@@ -196,6 +200,8 @@
             Educational session tracker only. Wingo is a game of chance; trends and historical results cannot predict or guarantee the next outcome. Never risk money you cannot afford to lose. 18+ · Play responsibly.
         </p>
 
+            </div>
+        </div>
     </main>
 
     <script src="app.js?v=prediction-v8-20261203"></script>

@@ -2246,8 +2246,20 @@ function renderStrategyHistory(records, baseBet) {
         ["Meta-2026 Ensemble", a => meta2026(a)],
         ["Exact Pattern Echo", a => exactPatternEcho(a)],
         ["Cosine Vector Match", a => cosinePatternMatch(a)],
-        ["Strong Signal 75%+", a => strongSignal75(a)]
+        ["Strong Signal 75%+", a => strongSignal75(a)],
+        ["Triple-Lock Single", a => tripleLockSingle(a)]
     ];
+
+    function tripleLockSingle(a) {
+        if (a.length < 50) return null;
+        const t1 = majority(a.slice(-50));
+        const t2 = markov2Step(a);
+        const q1 = kalmanFilter(a);
+        const q2 = cdmModel(a);
+        const p1 = exactPatternEcho(a) || cosinePatternMatch(a);
+        if (!t1 || !t2 || !q1 || !q2 || !p1) return null;
+        return (t1 === t2 && t1 === q1 && t1 === q2 && t1 === p1) ? t1 : null;
+    }
 
     function exactPatternEcho(a) {
         for (const k of [5, 4, 3]) {
@@ -3149,7 +3161,8 @@ function renderStrategyHistory(records, baseBet) {
             (() => {
                 const ss = bsByName["Strong Signal 75%+"]?.next;
                 const pe = bsByName["Exact Pattern Echo"]?.next;
-                const hits = [ss && ss !== "WAIT" ? `Strong75%: ${ss}` : "", pe && pe !== "WAIT" ? `PatternEcho: ${pe}` : ""].filter(Boolean);
+                const tl = bsByName["Triple-Lock Single"]?.next;
+                const hits = [tl && tl !== "WAIT" ? `🎯 TRIPLE-LOCK: ${tl}` : "", ss && ss !== "WAIT" ? `Strong75%: ${ss}` : "", pe && pe !== "WAIT" ? `PatternEcho: ${pe}` : ""].filter(Boolean);
                 return hits.length ? "🔥 " + hits.join(" · ") : "";
             })()
         ].filter(Boolean).join("  ·  ");

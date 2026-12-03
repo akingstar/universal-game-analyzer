@@ -653,7 +653,7 @@ function selectWingoPredictionModelRaw(records) {
                 scores[n] += Math.pow(0.75, arr.length - 1 - i);
             });
         } else {
-            h.slice(-30).forEach(n => scores[n]++);
+            h.slice(-12).forEach(n => scores[n]++);
         }
 
         return scores.map((score, digit) => ({ score, digit }))

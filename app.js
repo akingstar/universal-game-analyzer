@@ -2807,7 +2807,8 @@ function renderStrategyHistory(records, baseBet) {
         (b.recentWins || 0) - (a.recentWins || 0)
     );
     const MIN_RATE = { "BIG / SMALL": 40, "COLOUR": 40, "NUMBER (0–9)": 10 };
-    const cards = allCards.filter(c => (parseFloat(c.rate) || 0) >= (MIN_RATE[c.label] ?? 40));
+    const cards = allCards.filter(c => (parseFloat(c.rate) || 0) >= (MIN_RATE[c.label] ?? 40))
+        .sort((a, b) => ((b.next && b.next !== "WAIT") ? 1 : 0) - ((a.next && a.next !== "WAIT") ? 1 : 0));
     const hiddenWeakCount = allCards.length - cards.length;
 
     if (!cards.length) {
@@ -2979,7 +2980,7 @@ function renderStrategyHistory(records, baseBet) {
                     <span class="text-[10px] font-bold text-emerald-300 whitespace-nowrap shrink-0">${(parseFloat(c.rate) || 0).toFixed(1)}% (${c.edge >= 0 ? "+" : ""}${(c.edge || 0).toFixed(1)}%) · ${c.label || "Analysis"}</span>
                 </div>
                 <p class="text-[10px] text-slate-500 mt-1">NEXT · ${period}</p>
-                <p class="font-black text-lg ${signalClass} mt-1">${c.next || "WAIT"}</p>
+                <p class="font-black text-lg ${signalClass} mt-1">${(c.next && c.next !== "WAIT") ? c.next : "NO SIGNAL · SKIP"}</p>
                 <div class="flex flex-wrap gap-1.5 mt-1.5 text-[9px]">
                     <span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 font-bold">B/S: ${(bsByName[c.name]?.next) || (c.label === "NUMBER (0–9)" && /^[0-9]$/.test(String(c.next)) ? (Number(c.next) >= 5 ? "BIG" : "SMALL") : (c.label === "BIG / SMALL" ? (c.next || "WAIT") : "—"))} (${(parseFloat(bsByName[c.name]?.rate) || 0).toFixed(1)}%)</span>
                     <span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-bold">Col: ${(colByName[c.name]?.next) || (c.label === "NUMBER (0–9)" && /^[0-9]$/.test(String(c.next)) ? (Number(c.next) === 0 ? "RED/VIOLET" : Number(c.next) === 5 ? "GREEN/VIOLET" : Number(c.next) % 2 === 0 ? "RED" : "GREEN") : (c.label === "COLOUR" ? (c.next || "WAIT") : "—"))} (${(parseFloat(colByName[c.name]?.rate) || 0).toFixed(1)}%)</span>

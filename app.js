@@ -3034,7 +3034,38 @@ function renderStrategyHistory(records, baseBet) {
                 Colour mapping: 0/5 Violet, even numbers Red, odd numbers Green.
             </p>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${html}${renderMartingaleStrategyCard() || ""}</div>`;
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${html}${(() => {
+        const bsV = bsAll.map(x => x.next).filter(x => x && x !== "WAIT");
+        const colV = colAll.map(x => x.next).filter(x => x && x !== "WAIT");
+        const numV = [...numAll, ...numExtra].map(x => x.next).filter(x => /^[0-9]$/.test(String(x)));
+        const topBSVote = majority(bsV) || "WAIT";
+        const bsPct = bsV.length ? (bsV.filter(x => x === topBSVote).length / bsV.length * 100).toFixed(0) : "0";
+        const topColVote = majority(colV) || "WAIT";
+        const colPct = colV.length ? (colV.filter(x => x === topColVote).length / colV.length * 100).toFixed(0) : "0";
+        const nCounts = {};
+        numV.forEach(n => nCounts[n] = (nCounts[n] || 0) + 1);
+        const top3N = Object.keys(nCounts).sort((a, b) => nCounts[b] - nCounts[a]).slice(0, 3).join(" · ") || "—";
+        return `<div class="col-span-1 sm:col-span-2 lg:col-span-3 rounded-lg border border-cyan-800 bg-slate-950 p-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+                <strong class="text-sm text-cyan-300">ALL-STRATEGY HISTORY CONSENSUS</strong>
+                <span class="text-[10px] text-emerald-300 font-bold">100% HISTORY-BASED · PERIOD ${period}</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2.5 text-center">
+                <div class="rounded-lg bg-slate-900 p-2.5">
+                    <div class="text-[10px] text-slate-400">B/S CONSENSUS</div>
+                    <strong class="text-base text-emerald-400">${topBSVote} (${bsPct}%)</strong>
+                </div>
+                <div class="rounded-lg bg-slate-900 p-2.5">
+                    <div class="text-[10px] text-slate-400">COLOUR CONSENSUS</div>
+                    <strong class="text-base text-cyan-300">${topColVote} (${colPct}%)</strong>
+                </div>
+                <div class="rounded-lg bg-slate-900 p-2.5">
+                    <div class="text-[10px] text-slate-400">TOP-3 HISTORY NUMBERS</div>
+                    <strong class="text-base text-violet-300">${top3N}</strong>
+                </div>
+            </div>
+        </div>`;
+    })()}</div>`;
 
     const __bsElig = allCards.filter(c => c.label === "BIG / SMALL" && c.next && c.next !== "WAIT" && (parseFloat(c.rate) || 0) >= 40);
     const __bigV = __bsElig.filter(c => c.next === "BIG").length;

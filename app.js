@@ -2436,16 +2436,16 @@ function renderStrategyHistory(records, baseBet) {
         ["CUSUM Change-Point", a => cusumRegime(a)],
         ["Shapelet 6-Match", a => shapeletMatch(a)],
         // 50 New Pattern-Matching Strategies
-        ...[2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map(k => [`Pattern-Echo L${k}`, a => ashkSeq(a, k)]),
+        ...[2, 9, 10, 11, 12, 13, 14, 15, 16].map(k => [`Pattern-Echo L${k}`, a => ashkSeq(a, k)]),
         ...[4, 5, 6, 7, 8, 9, 10, 11, 12, 13].map(lag => [`Lag-Echo ${lag}`, a => lagN(a, lag)]),
         ...[[1,3],[1,4],[1,5],[2,4],[2,5],[2,6],[3,5],[3,6],[1,6],[2,7]].map(([g1, g2]) => [`SkipMask (${g1},${g2})`, a => skipMask2(a, g1, g2)]),
-        ...[3, 4, 5, 6, 7, 8, 9, 12, 15, 20].map(m => [`Period-Mod ${m}`, (a, idx) => periodModN(a, idx, m)]),
+        ...[3, 4, 5, 6, 7, 8, 9, 11, 12, 15, 20].map(m => [`Period-Mod ${m}`, (a, idx) => periodModN(a, idx, m)]),
         ["Pattern-Vote Alpha", a => majority([ashkSeq(a, 3), lagN(a, 5), skipMask2(a, 1, 3)].filter(Boolean))],
         ["Pattern-Vote Beta", a => majority([ashkSeq(a, 4), lagN(a, 7), skipMask2(a, 2, 5)].filter(Boolean))],
         ["Pattern-Vote Gamma", a => majority([ashkSeq(a, 6), runLengthEcho(a), shapeletMatch(a)].filter(Boolean))],
         ["Pattern-Vote Delta", a => majority([ashkLatest(a, 5), ashkWeighted(a, 4), step2Echo(a)].filter(Boolean))],
         ["Pattern-Vote Omega", a => majority([ashkSeq(a, 3), ashkSeq(a, 5), ashkSeq(a, 8), runLengthEcho(a), skip2Pattern(a)].filter(Boolean))],
-        ["Pattern Exact Same", a => ashkSeq(a, 4)],
+        ["Pattern Weighted K4", a => ashkWeighted(a, 4)],
         ["Pattern Flip Opposite", a => opposite(ashkSeq(a, 4))],
         ["Pattern +1 Shift", a => patternShift(a, 1)],
         ["Pattern -1 Shift", a => patternShift(a, -1)],
@@ -2511,8 +2511,8 @@ function renderStrategyHistory(records, baseBet) {
         ["YT ABB Mirror", a => abbRule(a)],
         ["YT 2-1-2 Rhythm", a => rhythm212(a)],
         ["YT 3-1-3 Rhythm", a => rhythm313(a)],
-        ["YT Odd-Pos Echo", a => lagN(a, 2)],
-        ["YT Even-Pos Echo", a => lagN(a, 4)],
+        ["YT Odd-Pos Majority", a => majority(a.filter((_, idx) => idx % 2 === 1).slice(-15))],
+        ["YT Even-Pos Majority", a => majority(a.filter((_, idx) => idx % 2 === 0).slice(-15))],
         ["YT Last-3 Majority", a => majority(a.slice(-3))],
         ["YT Cluster Break 3", a => dragonRule(a, 3, true)],
         ["YT Gap-2 Snap", a => gapSnap(a, 2)],
@@ -2522,7 +2522,7 @@ function renderStrategyHistory(records, baseBet) {
         ["YT Mid-15 Balance", a => opposite(majority(a.slice(-15)))],
         ["YT Tri-Vote 3/7/15", a => majority([majority(a.slice(-3)), majority(a.slice(-7)), majority(a.slice(-15))].filter(Boolean))],
         ["YT Quad-Vote 4-32", a => majority([majority(a.slice(-4)), majority(a.slice(-8)), majority(a.slice(-16)), majority(a.slice(-32))].filter(Boolean))],
-        ["YT 4-Step Cycle", a => lagN(a, 4)]
+        ["YT 4-Step Weighted", a => decayRate([a[a.length-4], a[a.length-8], a[a.length-12]].filter(Boolean), 0.7) || lagN(a, 4)]
     ];
 
     function crossWin(a, sW, lW) {

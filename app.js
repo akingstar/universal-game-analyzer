@@ -2097,7 +2097,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
                 <thead class="text-slate-400 border-b border-slate-800"><tr>
                     <th class="px-1.5 py-2">Period</th><th class="px-1.5 py-2">Prediction</th>
                     <th class="px-1.5 py-2">Actual</th><th class="px-1.5 py-2">Result</th>
-                </tr></thead><tbody>${body}</tbody>
+                </tr></thead><tbody id="tb_${mainUid}">${body}</tbody>
             </table>
         </div>
         <p class="text-[9px] text-amber-300 mt-2">Experimental analysis only. No actual bets, money-flow data, or guaranteed outcomes are represented.</p>`;
@@ -2322,6 +2322,35 @@ function applyStrategyMeta(meta) {
     window.__wingoSignalStrength = meta.strength;
     window.__wingoActionHint = meta.actionHint;
     if (typeof updateWingoTimers === "function") updateWingoTimers();
+}
+
+
+window.__stratTableData = window.__stratTableData || {};
+window.__stratTablePage = window.__stratTablePage || {};
+function renderStratPageHtml(rows, page) {
+    const pageSize = 50;
+    const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
+    const cur = Math.max(0, Math.min(page, totalPages - 1));
+    const slice = rows.slice(cur * pageSize, (cur + 1) * pageSize);
+    const body = slice.map(r => `
+        <tr class="border-t border-slate-800">
+            <td class="px-2 py-1 font-mono">${r.period}</td>
+            <td class="px-2 py-1">${r.signal}</td>
+            <td class="px-2 py-1">${r.actual}</td>
+            <td class="px-2 py-1 font-bold ${r.pass ? "text-emerald-400" : "text-rose-400"}">${r.pass ? "PASS" : "FAIL"}</td>
+        </tr>`).join("");
+    return { body, cur, totalPages, start: cur * pageSize + 1, end: Math.min(rows.length, (cur + 1) * pageSize) };
+}
+function turnStratPage(uid, delta) {
+    const rows = window.__stratTableData[uid];
+    if (!rows) return;
+    const nextP = (window.__stratTablePage[uid] || 0) + delta;
+    const info = renderStratPageHtml(rows, nextP);
+    window.__stratTablePage[uid] = info.cur;
+    const tb = document.getElementById("tb_" + uid);
+    const lbl = document.getElementById("pg_" + uid);
+    if (tb) tb.innerHTML = info.body || '<tr><td colspan="4">No history</td></tr>';
+    if (lbl) lbl.textContent = `Page ${info.cur + 1}/${info.totalPages} (${info.start}-${info.end})`;
 }
 
 function renderStrategyHistory(records, baseBet) {
@@ -3681,8 +3710,17 @@ function renderStrategyHistory(records, baseBet) {
     });
 
     const activeSignals = cards.filter(c => c.next && c.next !== "WAIT");
-    const bestBS = activeSignals.find(c => c.label === "BIG / SMALL") || cards.find(c => c.label === "BIG / SMALL");
-    const bestCol = activeSignals.find(c => c.label === "COLOUR") || cards.find(c => c.label === "COLOUR");
+    const revPoolForTop3 = uniqueCards
+        .filter(c => (c.label === "BIG / SMALL" || c.label === "COLOUR") && c.next && c.next !== "WAIT" && (c.tested || 0) >= 20)
+        .map(c => {
+            const rn = opposite(c.next), rw = c.losses, rr = c.tested ? (rw / c.tested * 100) : 0;
+            const b = c.label === "COLOUR" ? 48 : 50;
+            return { ...c, name: c.name + " (REV)", next: rn, rate: rr.toFixed(1), edge: rr - b, recentWins: 10 - (c.recentWins || 0) };
+        })
+        .filter(c => parseFloat(c.rate) > 50 && c.next);
+    const combinedTopPool = [...activeSignals, ...revPoolForTop3].sort((a, b) => (b.edge || 0) - (a.edge || 0));
+    const bestBS = combinedTopPool.find(c => c.label === "BIG / SMALL") || cards.find(c => c.label === "BIG / SMALL");
+    const bestCol = combinedTopPool.find(c => c.label === "COLOUR") || cards.find(c => c.label === "COLOUR");
     const bestNum = activeSignals.find(c => c.label === "NUMBER (0–9)") || cards.find(c => c.label === "NUMBER (0–9)");
     const picked3 = [bestBS, bestCol, bestNum].filter(Boolean);
     const top3Profitable = picked3.length === 3 ? picked3 : (activeSignals.length >= 3 ? activeSignals : cards).slice(0, 3);
@@ -3770,14 +3808,14 @@ function renderStrategyHistory(records, baseBet) {
             : c.next === "SMALL" || c.next === "RED"
                 ? "text-rose-400" : "text-violet-400";
 
-        const recent = c.recent.slice().reverse().map(r => `
-            <tr class="border-t border-slate-800">
-                <td class="px-2 py-1 font-mono">${r.period}</td>
-                <td class="px-2 py-1">${r.signal}</td>
-                <td class="px-2 py-1">${r.actual}</td>
-                <td class="px-2 py-1 font-bold ${r.pass ? "text-emerald-400" : "text-rose-400"}">${r.pass ? "PASS" : "FAIL"}</td>
-            </tr>
-        `).join("");
+        const mainUid = "m_" + tfKey + "_" + index;
+        const mainRevRows = c.recent.slice().reverse();
+        window.__stratTableData[mainUid] = mainRevRows;
+        window.__stratTablePage[mainUid] = 0;
+        const mainPg = renderStratPageHtml(mainRevRows, 0);
+        const recent = mainPg.body;
+        const last50Wins = c.recent.slice(-50).filter(r => r.pass).length;
+        const last50Len = Math.min(50, c.recent.length);
 
         return `
             <div class="rounded-lg border border-slate-700 bg-slate-900 p-3">
@@ -3793,7 +3831,7 @@ function renderStrategyHistory(records, baseBet) {
                     <span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300 font-bold">#: ${(numByName[c.name]?.next) || (c.label === "NUMBER (0–9)" ? (c.next || "—") : "—")} ${numByName[c.name] && numByName[c.name].tested > 0 ? ` (${(parseFloat(numByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
                 </div>
                 <p class="text-[9px] text-slate-400 mt-1">
-                    RAW: ${c.rawNext || "WAIT"} · LAST 10: ${c.recentWins}/10 PASS (last 10)
+                    RAW: ${c.rawNext || "WAIT"} · LAST 50: ${last50Wins}/${last50Len} PASS (last 10)
                     · ${c.reversed ? "REVERSED" : c.reverseNeeded ? "NO VALID OPPOSITE" : "ORIGINAL"}
                 </p>
                 <div class="grid grid-cols-3 gap-1 mt-2 text-center">
@@ -4037,13 +4075,12 @@ function renderStrategyHistory(records, baseBet) {
             }));
             const revLast10 = revRecent.slice(-10).filter(r => r.pass).length;
             const revLast50 = revRecent.slice(-50).filter(r => r.pass).length;
-            const revRowsHtml = revRecent.slice().reverse().map(r => `
-                <tr class="border-t border-slate-800">
-                    <td class="px-2 py-1 font-mono">${r.period}</td>
-                    <td class="px-2 py-1">${r.signal}</td>
-                    <td class="px-2 py-1">${r.actual}</td>
-                    <td class="px-2 py-1 font-bold ${r.pass ? "text-emerald-400" : "text-rose-400"}">${r.pass ? "PASS" : "FAIL"}</td>
-                </tr>`).join("");
+            const revUid = "r_" + tfKey + "_" + idx;
+            const revList = revRecent.slice().reverse();
+            window.__stratTableData[revUid] = revList;
+            window.__stratTablePage[revUid] = 0;
+            const revPg = renderStratPageHtml(revList, 0);
+            const revRowsHtml = revPg.body;
             const revBs = bsByName[c.name]?.next ? opposite(bsByName[c.name].next) : (c.label === "BIG / SMALL" ? c.revNext : "—");
             const revBsPct = bsByName[c.name]?.tested > 0 ? ` (${(100 - (parseFloat(bsByName[c.name].rate) || 0)).toFixed(1)}%)` : "";
             const revCol = colByName[c.name]?.next ? opposite(colByName[c.name].next) : (c.label === "COLOUR" ? c.revNext : "—");
@@ -4061,7 +4098,7 @@ function renderStrategyHistory(records, baseBet) {
                     <span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-bold">Col: ${revCol}${revColPct}</span>
                     <span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300 font-bold">#: ${revNum}</span>
                 </div>
-                <p class="text-[9px] text-slate-400 mt-1">ORIG: ${c.next} · LAST 10: ${revLast10}/10 PASS · REVERSED</p>
+                <p class="text-[9px] text-slate-400 mt-1">ORIG: ${c.next} · LAST 50: ${revLast50}/${Math.min(50, revRecent.length)} PASS · REVERSED</p>
                 <div class="grid grid-cols-3 gap-1.5 mt-2 text-center text-[10px]">
                     <div class="rounded bg-slate-950 p-1.5"><div class="text-slate-500 text-[8px]">HIT RATE</div><strong class="text-amber-300">${c.revRate.toFixed(1)}%</strong></div>
                     <div class="rounded bg-slate-950 p-1.5"><div class="text-slate-500 text-[8px]">PASS</div><strong class="text-emerald-400">${c.revWins}</strong></div>
@@ -4072,8 +4109,9 @@ function renderStrategyHistory(records, baseBet) {
                     <div class="overflow-x-auto max-h-60 overflow-y-auto mt-2">
                         <table class="w-full text-left text-[9px]">
                             <thead class="text-slate-500"><tr><th class="px-2 py-1">Period</th><th class="px-2 py-1">Signal</th><th class="px-2 py-1">Actual</th><th class="px-2 py-1">Result</th></tr></thead>
-                            <tbody>${revRowsHtml || '<tr><td colspan="4">No history</td></tr>'}</tbody>
+                            <tbody id="tb_${revUid}">${revRowsHtml || '<tr><td colspan="4">No history</td></tr>'}</tbody>
                         </table>
+                        ${revList.length > 50 ? `<div class="flex items-center justify-between gap-2 mt-2 text-[9px] text-slate-300"><button type="button" onclick="turnStratPage('${revUid}', -1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 cursor-pointer" style="min-height:24px">◀ Prev</button><span id="pg_${revUid}">Page 1/${revPg.totalPages} (1-${revPg.end})</span><button type="button" onclick="turnStratPage('${revUid}', 1)" class="px-2 py-1 rounded bg-slate-800 hover:bg-slate-700 cursor-pointer" style="min-height:24px">Next ▶</button></div>` : ""}
                     </div>
                 </details>
                 <p class="text-[9px] text-slate-500 mt-2">Overall tested: ${c.tested} · Overall PASS: ${c.revWins} · FAIL: ${c.revLosses}</p>

@@ -4029,14 +4029,54 @@ function renderStrategyHistory(records, baseBet) {
     if (revCards.length) {
         const revGrid = revCards.map((c, idx) => {
             const sigCol = c.revNext === "BIG" || c.revNext === "GREEN" ? "text-emerald-400" : c.revNext === "SMALL" || c.revNext === "RED" ? "text-rose-400" : "text-violet-400";
-            return `<div class="rounded-lg border border-amber-800/70 bg-slate-900 p-3">
+            const revRecent = (c.recent || []).map(r => ({
+                period: r.period,
+                signal: opposite(r.signal),
+                actual: r.actual,
+                pass: !r.pass
+            }));
+            const revLast10 = revRecent.slice(-10).filter(r => r.pass).length;
+            const revLast50 = revRecent.slice(-50).filter(r => r.pass).length;
+            const revRowsHtml = revRecent.slice().reverse().map(r => `
+                <tr class="border-t border-slate-800">
+                    <td class="px-2 py-1 font-mono">${r.period}</td>
+                    <td class="px-2 py-1">${r.signal}</td>
+                    <td class="px-2 py-1">${r.actual}</td>
+                    <td class="px-2 py-1 font-bold ${r.pass ? "text-emerald-400" : "text-rose-400"}">${r.pass ? "PASS" : "FAIL"}</td>
+                </tr>`).join("");
+            const revBs = bsByName[c.name]?.next ? opposite(bsByName[c.name].next) : (c.label === "BIG / SMALL" ? c.revNext : "—");
+            const revBsPct = bsByName[c.name]?.tested > 0 ? ` (${(100 - (parseFloat(bsByName[c.name].rate) || 0)).toFixed(1)}%)` : "";
+            const revCol = colByName[c.name]?.next ? opposite(colByName[c.name].next) : (c.label === "COLOUR" ? c.revNext : "—");
+            const revColPct = colByName[c.name]?.tested > 0 ? ` (${(100 - (parseFloat(colByName[c.name].rate) || 0)).toFixed(1)}%)` : "";
+            const revNum = numByName[c.name]?.next && /^[0-9]$/.test(String(numByName[c.name].next)) ? String(9 - Number(numByName[c.name].next)) : "—";
+            return `<div class="rounded-lg border border-amber-700/70 bg-slate-900 p-3">
                 <div class="flex justify-between gap-2">
                     <strong class="text-xs text-slate-200">#${idx + 1} · ${c.name} (REV)</strong>
                     <span class="text-[10px] font-bold text-amber-300 whitespace-nowrap shrink-0">${c.revRate.toFixed(1)}% (+${c.revEdge.toFixed(1)}%) · ${c.label}</span>
                 </div>
-                <p class="text-[10px] text-slate-500 mt-1">REVERSED NEXT · ${period}</p>
+                <p class="text-[10px] text-slate-500 mt-1">NEXT · ${period}</p>
                 <p class="font-black text-lg ${sigCol} mt-1">${c.revNext}</p>
-                <p class="text-[9px] text-slate-400 mt-1">ORIGINAL WAS: ${c.next} · REV PASS: ${c.revWins} · FAIL: ${c.revLosses} (${c.tested} tested)</p>
+                <div class="flex flex-wrap gap-1.5 mt-1.5 text-[9px]">
+                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 font-bold">B/S: ${revBs}${revBsPct}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-bold">Col: ${revCol}${revColPct}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300 font-bold">#: ${revNum}</span>
+                </div>
+                <p class="text-[9px] text-slate-400 mt-1">ORIG: ${c.next} · LAST 10: ${revLast10}/10 PASS · REVERSED</p>
+                <div class="grid grid-cols-3 gap-1.5 mt-2 text-center text-[10px]">
+                    <div class="rounded bg-slate-950 p-1.5"><div class="text-slate-500 text-[8px]">HIT RATE</div><strong class="text-amber-300">${c.revRate.toFixed(1)}%</strong></div>
+                    <div class="rounded bg-slate-950 p-1.5"><div class="text-slate-500 text-[8px]">PASS</div><strong class="text-emerald-400">${c.revWins}</strong></div>
+                    <div class="rounded bg-slate-950 p-1.5"><div class="text-slate-500 text-[8px]">FAIL</div><strong class="text-rose-400">${c.revLosses}</strong></div>
+                </div>
+                <details class="mt-2">
+                    <summary class="cursor-pointer text-[10px] text-amber-300">Latest ${revRecent.length} history · ${revLast50}/${Math.min(50, revRecent.length)} PASS (last 50) · Reversed</summary>
+                    <div class="overflow-x-auto max-h-60 overflow-y-auto mt-2">
+                        <table class="w-full text-left text-[9px]">
+                            <thead class="text-slate-500"><tr><th class="px-2 py-1">Period</th><th class="px-2 py-1">Signal</th><th class="px-2 py-1">Actual</th><th class="px-2 py-1">Result</th></tr></thead>
+                            <tbody>${revRowsHtml || '<tr><td colspan="4">No history</td></tr>'}</tbody>
+                        </table>
+                    </div>
+                </details>
+                <p class="text-[9px] text-slate-500 mt-2">Overall tested: ${c.tested} · Overall PASS: ${c.revWins} · FAIL: ${c.revLosses}</p>
             </div>`;
         }).join("");
 

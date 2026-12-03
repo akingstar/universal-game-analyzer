@@ -2170,9 +2170,21 @@ function renderMartingaleStrategyCard() {
         </div>`;
 }
 
+window.__strategyHtmlCache = window.__strategyHtmlCache || {};
+
 function renderStrategyHistory(records, baseBet) {
     const host = document.getElementById("strategyHistory");
     if (!host) return;
+    const tfKey = globalState?.activeTimeframe || "30s";
+    const firstP = Array.isArray(records) && records[0] ? String(records[0].period) : "";
+    const cacheKey = tfKey + ":" + (Array.isArray(records) ? records.length : 0) + ":" + firstP;
+    if (window.__strategyHtmlCache[cacheKey] && host.innerHTML !== window.__strategyHtmlCache[cacheKey]) {
+        host.innerHTML = window.__strategyHtmlCache[cacheKey];
+        return;
+    }
+    if (window.__strategyHtmlCache[cacheKey] && host.innerHTML === window.__strategyHtmlCache[cacheKey]) {
+        return;
+    }
 
     const valid = (Array.isArray(records) ? records : [])
         .filter(r =>
@@ -3346,6 +3358,7 @@ function renderStrategyHistory(records, baseBet) {
         : agreePct >= 60
             ? "⚡ NORMAL SETUP"
             : "⏸️ SKIP ADVISED (Noisy / Mixed)";
+    window.__strategyHtmlCache[cacheKey] = host.innerHTML;
     if (typeof updateWingoTimers === "function") updateWingoTimers();
 }
 

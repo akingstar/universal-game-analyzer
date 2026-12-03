@@ -3946,12 +3946,40 @@ function renderStrategyHistory(records, baseBet) {
                 const smallV = votes.filter(v => v === "SMALL").length;
                 const winSide = bigV >= 3 && bigV > smallV ? "BIG" : smallV >= 3 && smallV > bigV ? "SMALL" : null;
 
-                if (winSide && topHist && topHist.next === winSide) {
+                const _tf = (globalState && globalState.activeTimeframe) || "30s";
+                const _sk = "wingo_sniper_log_" + _tf;
+                let _slog = [];
+                try { _slog = JSON.parse(localStorage.getItem(_sk) || "[]"); } catch (_) { _slog = []; }
+                if (!Array.isArray(_slog)) _slog = [];
+
+                const _recMap = new Map(valid.slice(-60).map(r => [String(r.period), Number(r.number) >= 5 ? "BIG" : "SMALL"]));
+                for (const item of _slog) {
+                    if (item && item.actual == null && _recMap.has(String(item.period))) {
+                        item.actual = _recMap.get(String(item.period));
+                    }
+                }
+                const isActivePick = Boolean(winSide && topHist && topHist.next === winSide);
+                if (isActivePick && period) {
+                    const _curP = String(period);
+                    const _ex = _slog.find(x => x && String(x.period) === _curP);
+                    if (!_ex) _slog.push({ period: _curP, call: winSide, actual: _recMap.get(_curP) || null });
+                    else if (_ex.actual == null) _ex.actual = winSide;
+                }
+                if (_slog.length > 100) _slog = _slog.slice(-100);
+                try { localStorage.setItem(_sk, JSON.stringify(_slog)); } catch (_) {}
+
+                const _settled = _slog.filter(x => x && x.actual != null);
+                const _sPass = _settled.filter(x => x.call === x.actual).length;
+                const _sFail = _settled.length - _sPass;
+                const _sRate = _settled.length ? ((_sPass / _settled.length) * 100).toFixed(1) + "%" : "0/0";
+                const _scoreTxt = `  |  Live Score: ${_sPass}P/${_sFail}F (${_sRate})`;
+
+                if (isActivePick) {
                     pickBox.className = "mt-2 px-3 py-2.5 rounded-xl border border-emerald-500/50 bg-emerald-500/15 text-emerald-200 text-xs font-extrabold shadow-md";
-                    pickBox.textContent = `🎯 BEST HISTORY PICK: ${winSide}  ·  ${Math.max(bigV, smallV)}/${votes.length} AGREE  ·  Top: ${topHist.name} (${topHist.rate.toFixed(1)}% · ${topHist.recentWins}/10)`;
+                    pickBox.textContent = `🎯 BEST HISTORY PICK: ${winSide}  ·  ${Math.max(bigV, smallV)}/${votes.length} AGREE  ·  Top: ${topHist.name} (${topHist.rate.toFixed(1)}% · ${topHist.recentWins}/10)${_scoreTxt}`;
                 } else {
                     pickBox.className = "mt-2 px-3 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs font-bold";
-                    pickBox.textContent = `⏸️ BEST HISTORY PICK: WAIT / SKIP (Signals mixed: BIG ${bigV} vs SMALL ${smallV} — no strong history edge)`;
+                    pickBox.textContent = `⏸️ BEST HISTORY PICK: WAIT / SKIP (BIG ${bigV} vs SMALL ${smallV})${_scoreTxt}`;
                 }
             }
         } catch (e) { console.warn("bestHistoryPick:", e); }

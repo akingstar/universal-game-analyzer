@@ -2226,11 +2226,9 @@ function computeMasterCompressed(bsAll, colAll, numAll, sequence) {
                 }
             }
             const sitRate = rTot >= 10 ? (rWins / rTot) : ((parseFloat(c.rate) || 50) / 100);
-            if (sitRate > 0.51) {
-                const w = (sitRate - 0.50) * 100;
-                scores[c.next] = (scores[c.next] || 0) + w;
-                totalWeight += w;
-            }
+            const w = sitRate > 0.51 ? (sitRate - 0.50) * 100 : Math.max(0.1, sitRate);
+            scores[c.next] = (scores[c.next] || 0) + w;
+            totalWeight += w;
         }
         const keys = Object.keys(scores).sort((a, b) => scores[b] - scores[a]);
         if (!keys.length || !totalWeight) return null;
@@ -2276,6 +2274,19 @@ function applyStrategyMeta(meta) {
     const patEl = document.getElementById("detectedPattern");
     if (patEl && meta.extra && !patEl.textContent.includes("Auto Top B/S:")) {
         patEl.textContent = meta.extra + "\n" + patEl.textContent;
+    }
+    if (meta.masterLine) {
+        const patEl = document.getElementById("detectedPattern");
+        let mBox = document.getElementById("masterCompressedBanner");
+        if (!mBox && patEl) {
+            mBox = document.createElement("div");
+            mBox.id = "masterCompressedBanner";
+            patEl.insertAdjacentElement("beforebegin", mBox);
+        }
+        if (mBox) {
+            mBox.className = "mt-3 px-3 py-2.5 rounded-xl border border-cyan-500/40 bg-cyan-500/15 text-cyan-200 text-xs font-extrabold shadow-md";
+            mBox.textContent = meta.masterLine;
+        }
     }
     if (meta.aiLine) renderAiSignalBanner(meta.aiLine, meta.aiStrong);
     window.__wingoSignalStrength = meta.strength;
@@ -3920,6 +3931,7 @@ function renderStrategyHistory(records, baseBet) {
             topCol ? `Top Col: ${topCol.next} (${topCol.name} · ${(parseFloat(topCol.rate) || 0).toFixed(1)}%)` : "",
             topNum ? `Top #: ${topNum.next} (${topNum.name} · ${(parseFloat(topNum.rate) || 0).toFixed(1)}%)` : ""
         ].filter(Boolean).join("  ·  "),
+        masterLine: (typeof masterLine !== "undefined" ? masterLine : ""),
         aiLine: (typeof aiLine !== "undefined" ? aiLine : ""),
         aiStrong: (typeof aiStrong !== "undefined" ? aiStrong : false),
         strength: window.__wingoSignalStrength,

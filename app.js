@@ -4012,6 +4012,43 @@ function renderStrategyHistory(records, baseBet) {
         : agreePct >= 60
             ? "⚡ NORMAL SETUP"
             : "⏸️ SKIP ADVISED (Noisy / Mixed)";
+    const revCards = uniqueCards
+        .filter(c => (c.label === "BIG / SMALL" || c.label === "COLOUR") && c.next && c.next !== "WAIT" && (c.tested || 0) >= 20)
+        .map(c => {
+            const revNext = opposite(c.next);
+            const revWins = c.losses;
+            const revLosses = c.wins;
+            const revRate = c.tested ? (revWins / c.tested * 100) : 0;
+            const base = c.label === "COLOUR" ? 48 : 50;
+            return { ...c, revNext, revWins, revLosses, revRate, revEdge: revRate - base };
+        })
+        .filter(c => c.revRate > 50 && c.revNext !== c.next)
+        .sort((a, b) => b.revEdge - a.revEdge || b.revRate - a.revRate)
+        .slice(0, 24);
+
+    if (revCards.length) {
+        const revGrid = revCards.map((c, idx) => {
+            const sigCol = c.revNext === "BIG" || c.revNext === "GREEN" ? "text-emerald-400" : c.revNext === "SMALL" || c.revNext === "RED" ? "text-rose-400" : "text-violet-400";
+            return `<div class="rounded-lg border border-amber-800/70 bg-slate-900 p-3">
+                <div class="flex justify-between gap-2">
+                    <strong class="text-xs text-slate-200">#${idx + 1} · ${c.name} (REV)</strong>
+                    <span class="text-[10px] font-bold text-amber-300 whitespace-nowrap shrink-0">${c.revRate.toFixed(1)}% (+${c.revEdge.toFixed(1)}%) · ${c.label}</span>
+                </div>
+                <p class="text-[10px] text-slate-500 mt-1">REVERSED NEXT · ${period}</p>
+                <p class="font-black text-lg ${sigCol} mt-1">${c.revNext}</p>
+                <p class="text-[9px] text-slate-400 mt-1">ORIGINAL WAS: ${c.next} · REV PASS: ${c.revWins} · FAIL: ${c.revLosses} (${c.tested} tested)</p>
+            </div>`;
+        }).join("");
+
+        host.innerHTML += `<div class="mt-4 rounded-xl border border-amber-700/60 bg-slate-950 p-3">
+            <div class="flex items-center justify-between gap-2 flex-wrap mb-2.5">
+                <strong class="text-sm text-amber-300">🔄 REVERSED STRATEGIES MIRROR (${revCards.length} TOP OPPOSITES &gt;50%)</strong>
+                <span class="text-[10px] text-slate-400">Exact opposite of every losing/low strategy</span>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">${revGrid}</div>
+        </div>`;
+    }
+
     window.__strategyHtmlCache[cacheKey] = host.innerHTML;
     window.__strategyMetaCache[cacheKey] = {
         topBS,

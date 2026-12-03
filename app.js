@@ -3913,6 +3913,49 @@ function renderStrategyHistory(records, baseBet) {
             }
         }
 
+        try {
+            const mBox2 = document.getElementById("masterCompressedBanner");
+            const aiBox2 = document.getElementById("aiSignalBanner");
+            let pickBox = document.getElementById("bestHistoryPickBanner");
+            if (!pickBox && mBox2) {
+                pickBox = document.createElement("div");
+                pickBox.id = "bestHistoryPickBanner";
+                mBox2.insertAdjacentElement("afterend", pickBox);
+            }
+            if (pickBox) {
+                const bsPool2 = bsAll.filter(c => c.next && c.next !== "WAIT" && (c.tested || 0) >= 50);
+                const revBs2 = bsPool2.map(c => {
+                    const rw = c.losses, rr = c.tested ? (rw / c.tested * 100) : 0;
+                    return { name: c.name + " (REV)", next: opposite(c.next), rate: rr, recentWins: 10 - (c.recentWins || 0) };
+                }).filter(c => c.rate > 52);
+                const topHist = [...bsPool2.map(c => ({ name: c.name, next: c.next, rate: parseFloat(c.rate) || 0, recentWins: c.recentWins || 0 })), ...revBs2]
+                    .filter(c => c.rate >= 53 && c.recentWins >= 6)
+                    .sort((a, b) => (b.rate + b.recentWins * 1.5) - (a.rate + a.recentWins * 1.5))[0];
+
+                const votes = [];
+                if (topHist) votes.push(topHist.next);
+                if (curBest && (curBest.next === "BIG" || curBest.next === "SMALL")) votes.push(curBest.next);
+                const mTxt = mBox2 ? mBox2.textContent : "";
+                const mMatch = mTxt.match(/\b(BIG|SMALL)\b/);
+                if (mMatch) votes.push(mMatch[1]);
+                const aiTxt = aiBox2 ? aiBox2.textContent : "";
+                const aiMatch = aiTxt.match(/\b(BIG|SMALL)\b/);
+                if (aiMatch) votes.push(aiMatch[1]);
+
+                const bigV = votes.filter(v => v === "BIG").length;
+                const smallV = votes.filter(v => v === "SMALL").length;
+                const winSide = bigV >= 3 && bigV > smallV ? "BIG" : smallV >= 3 && smallV > bigV ? "SMALL" : null;
+
+                if (winSide && topHist && topHist.next === winSide) {
+                    pickBox.className = "mt-2 px-3 py-2.5 rounded-xl border border-emerald-500/50 bg-emerald-500/15 text-emerald-200 text-xs font-extrabold shadow-md";
+                    pickBox.textContent = `🎯 BEST HISTORY PICK: ${winSide}  ·  ${Math.max(bigV, smallV)}/${votes.length} AGREE  ·  Top: ${topHist.name} (${topHist.rate.toFixed(1)}% · ${topHist.recentWins}/10)`;
+                } else {
+                    pickBox.className = "mt-2 px-3 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs font-bold";
+                    pickBox.textContent = `⏸️ BEST HISTORY PICK: WAIT / SKIP (Signals mixed: BIG ${bigV} vs SMALL ${smallV} — no strong history edge)`;
+                }
+            }
+        } catch (e) { console.warn("bestHistoryPick:", e); }
+
         const row = (lbl, item, active) => item
             ? `<div class="flex justify-between items-center py-1 px-2 rounded ${active ? "bg-emerald-500/15 border border-emerald-500/30" : "bg-slate-900/60"}"><span class="font-bold ${active ? "text-emerald-300" : "text-slate-300"}">${active ? "👉 " : ""}${lbl}</span><span class="text-slate-200">${item.name} (<b class="text-cyan-300">${item.rate.toFixed(1)}%</b> · ${item.w}/${item.t}) → <b>${item.next}</b></span></div>`
             : "";

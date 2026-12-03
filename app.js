@@ -3412,7 +3412,7 @@ function renderDashboard() {
             if (!b) {
                 b = document.createElement("div");
                 b.id = "__perf";
-                b.style.cssText = "position:fixed;right:6px;bottom:6px;z-index:99999;background:#000c;color:#0f0;font:11px monospace;padding:3px 6px;border-radius:6px;pointer-events:none";
+                b.style.cssText = "display:none;";
                 document.body.appendChild(b);
             }
             b.style.whiteSpace = "pre";

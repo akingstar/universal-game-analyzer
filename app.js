@@ -3156,13 +3156,14 @@ function renderStrategyHistory(records, baseBet) {
     );
     const seenSig = new Set();
     const uniqueCards = allCards.filter(c => {
+        if (c.name.startsWith("Ashk-") && c.label === "BIG / SMALL") return true;
         const sig = `${c.label}|${c.wins}|${c.losses}|${c.next}|${c.recentWins}`;
         if (seenSig.has(sig)) return false;
         seenSig.add(sig);
         return true;
     });
     const MIN_RATE = { "BIG / SMALL": 52, "COLOUR": 52, "NUMBER (0–9)": 12 };
-    const filteredCards = uniqueCards.filter(c => (c.tested || 0) >= 15 && (parseFloat(c.rate) || 0) >= (MIN_RATE[c.label] ?? 52))
+    const filteredCards = uniqueCards.filter(c => (c.name.startsWith("Ashk-") && c.label === "BIG / SMALL") || ((c.tested || 0) >= 15 && (parseFloat(c.rate) || 0) >= (MIN_RATE[c.label] ?? 52)))
         .sort((a, b) => b.edge - a.edge || (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0));
     const activeDisplayCards = filteredCards.filter(c => c.next && c.next !== "WAIT");
     const waitingDisplayCards = filteredCards.filter(c => !c.next || c.next === "WAIT");

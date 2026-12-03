@@ -3896,7 +3896,7 @@ function renderStrategyHistory(records, baseBet) {
                 Colour mapping: 0/5 Violet, even numbers Red, odd numbers Green.
             </p>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">${html}</div>
+        <details open class="mt-2"><summary class="cursor-pointer text-xs font-bold text-cyan-300 mb-2">▼ Minimize / Expand Strategy Cards (${cards.length})</summary><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">${html}</div></details>
         ${waitingDisplayCards.length ? `<details class="mt-3 rounded-lg border border-slate-800 bg-slate-950 p-3"><summary class="cursor-pointer text-xs font-bold text-slate-400">Show ${waitingDisplayCards.length} waiting / skipped strategies (NO SIGNAL · SKIP)</summary><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 mt-3">${waitingDisplayCards.map((c) => {
     const bsP = bsByName[c.name]?.next || "WAIT";
     const colP = colByName[c.name]?.next || "WAIT";
@@ -4022,9 +4022,9 @@ function renderStrategyHistory(records, baseBet) {
             const base = c.label === "COLOUR" ? 48 : 50;
             return { ...c, revNext, revWins, revLosses, revRate, revEdge: revRate - base };
         })
-        .filter(c => c.revRate > 50 && c.revNext !== c.next)
+        .filter(c => c.revNext !== c.next)
         .sort((a, b) => b.revEdge - a.revEdge || b.revRate - a.revRate)
-        .slice(0, 24);
+;
 
     if (revCards.length) {
         const revGrid = revCards.map((c, idx) => {
@@ -4040,13 +4040,13 @@ function renderStrategyHistory(records, baseBet) {
             </div>`;
         }).join("");
 
-        host.innerHTML += `<div class="mt-4 rounded-xl border border-amber-700/60 bg-slate-950 p-3">
-            <div class="flex items-center justify-between gap-2 flex-wrap mb-2.5">
-                <strong class="text-sm text-amber-300">🔄 REVERSED STRATEGIES MIRROR (${revCards.length} TOP OPPOSITES &gt;50%)</strong>
-                <span class="text-[10px] text-slate-400">Exact opposite of every losing/low strategy</span>
-            </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">${revGrid}</div>
-        </div>`;
+        host.innerHTML += `<details open class="mt-4 rounded-xl border border-amber-700/60 bg-slate-950 p-3">
+            <summary class="cursor-pointer flex items-center justify-between gap-2 flex-wrap mb-2.5">
+                <strong class="text-sm text-amber-300">▼ 🔄 REVERSED STRATEGIES MIRROR (${revCards.length} ALL OPPOSITES RANKED)</strong>
+                <span class="text-[10px] text-slate-400">Tap to minimize/expand · Exact opposite of every strategy</span>
+            </summary>
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 mt-2">${revGrid}</div>
+        </details>`;
     }
 
     window.__strategyHtmlCache[cacheKey] = host.innerHTML;

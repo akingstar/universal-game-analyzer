@@ -4762,7 +4762,8 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
     wingoFetchLocks[tf] = true;
     const isActive = () => globalState.activeTimeframe === tf;
 
-    if (isActive())
+    const __hadData = Array.isArray(latestWingoRecordsByTimeframe[tf]) && latestWingoRecordsByTimeframe[tf].length > 0;
+    if (isActive() && !__hadData)
         setIntegrationStatus("apiStatus", "Connecting to " + tf + " live feed...", false);
 
     try {
@@ -4804,12 +4805,10 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         // Display live results immediately, before Firebase is contacted.
         window.__wingoLastSuccessAt = Date.now();
         latestLiveWingoRecordsByTimeframe[tf] = liveRecords;
+        const prevTopPeriod = latestWingoRecordsByTimeframe[tf]?.[0]?.period ? String(latestWingoRecordsByTimeframe[tf][0].period) : "";
         const quickMerged = mergeWingoRecords(latestWingoRecordsByTimeframe[tf] || [], liveRecords);
+        const newTopPeriod = quickMerged?.[0]?.period ? String(quickMerged[0].period) : "";
         latestWingoRecordsByTimeframe[tf] = quickMerged;
-        if (isActive()) {
-            latestWingoRecords = quickMerged;
-            renderWingoHistory(quickMerged);
-        }
 
         // Firebase is optional history storage; limit its waiting time.
         const saved = await settleWithin(
@@ -4823,6 +4822,10 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
 
         const merged = mergeWingoRecords(saved, liveRecords);
         latestWingoRecordsByTimeframe[tf] = merged;
+        if (isActive() && (!__hadData || newTopPeriod !== prevTopPeriod)) {
+            latestWingoRecords = merged;
+            renderWingoHistory(merged);
+        }
 
         // Only conflict-free live results may settle predictions.
         const mergedByPeriod = new Map(
@@ -5186,7 +5189,9 @@ window.__wingoLastSuccessAt = Date.now();
 setInterval(() => {
     if (document.hidden) return;
     const tf = globalState?.activeTimeframe || "30s";
-    if (typeof fetchWingoHistory === "function") fetchWingoHistory(tf);
+    if (Date.now() - (window.__wingoLastSuccessAt || 0) > 35000 && typeof fetchWingoHistory === "function") {
+        fetchWingoHistory(tf);
+    }
     if (Date.now() - (window.__wingoLastSuccessAt || 0) > 90000) {
         window.__wingoLastSuccessAt = Date.now();
         location.reload();

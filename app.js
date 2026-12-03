@@ -549,7 +549,19 @@ async function loadArchivedComparisonTimeframes() {
 
 
 
+const __wingoModelCache = new Map();
 function selectWingoPredictionModel(records) {
+    const arr = Array.isArray(records) ? records : [];
+    const first = arr[0], last = arr[arr.length - 1];
+    const key = arr.length + "|" + (first && first.period) + "|" + (last && last.period) + "|" + (last && last.number);
+    const hit = __wingoModelCache.get(key);
+    if (hit) { window.__wingoLastPerModelNext = hit.perModel; return hit.result; }
+    const result = selectWingoPredictionModelRaw(records);
+    __wingoModelCache.set(key, { result, perModel: window.__wingoLastPerModelNext });
+    if (__wingoModelCache.size > 20) __wingoModelCache.delete(__wingoModelCache.keys().next().value);
+    return result;
+}
+function selectWingoPredictionModelRaw(records) {
     const methods = ["ngram", "transition", "recency", "frequency"];
 
     // Canonical period order: oldest first, independent of input ordering.
@@ -2081,7 +2093,7 @@ let martingaleSimulationCache = null;
 
 function renderMartingaleStrategyCard() {
     if (!martingaleSimulationCache) {
-        const simulations = 10000;
+        const simulations = 2000;
         const rounds = 500;
         const startingBalance = 1000;
         const baseBet = 10;

@@ -3167,6 +3167,11 @@ function renderStrategyHistory(records, baseBet) {
         : agreePct >= 60
             ? `⚡ MODERATE (${agreePct.toFixed(0)}% agree)`
             : `⚠️ MIXED (${agreePct.toFixed(0)}% agree)`;
+    window.__wingoActionHint = agreePct >= 75 || (agreePct >= 65 && (ssHit || peHit))
+        ? "✅ HIGH-AGREEMENT SETUP"
+        : agreePct >= 60
+            ? "⚡ NORMAL SETUP"
+            : "⏸️ SKIP ADVISED (Noisy / Mixed)";
     if (typeof updateWingoTimers === "function") updateWingoTimers();
 }
 
@@ -4190,6 +4195,7 @@ function updateWingoTimers() {
             '<div>Next live check: <b style="color:' + (isLast5 ? '#fbbf24' : '#34d399') + '">' + remaining + 's</b></div>' +
             badge +
             (window.__wingoSignalStrength ? '<div style="font-size:10px;font-weight:700;color:#67e8f9;margin-top:3px">Strength: ' + escapeHtml(window.__wingoSignalStrength) + '</div>' : '') +
+            (window.__wingoActionHint ? '<div style="font-size:10px;font-weight:700;color:' + (window.__wingoActionHint.includes('SKIP') ? '#fca5a5' : '#86efac') + ';margin-top:2px">' + escapeHtml(window.__wingoActionHint) + '</div>' : '') +
             dotsHtml +
             '</div>';
         if (wingoTimerSlot.__last !== __tHtml) { wingoTimerSlot.__last = __tHtml; wingoTimerSlot.innerHTML = __tHtml; }

@@ -2297,6 +2297,14 @@ function renderStrategyHistory(records, baseBet) {
         ["Ashk-8 · 3-Seq Symmetry", a => ashkSymmetry(a, 3)],
         ["Ashk-9 · 4-Seq Skip-1", a => ashkSkipOne(a)],
         ["Ashk-10 · Multi-Seq Vote", a => ashkMultiVote(a)],
+        ["Period-2Digit Cycle", (a, idx) => period2DigitCycle(a, idx)],
+        ["Run-Length Echo", a => runLengthEcho(a)],
+        ["Skip-2 Gap Pattern", a => skip2Pattern(a)],
+        ["Even-Step Echo", a => step2Echo(a)],
+        ["Staircase 1-2-3", a => staircasePattern(a)],
+        ["Sandwich Block", a => sandwichBlock(a)],
+        ["8-Seq Ultra-Deep", a => ashkSeq(a, 8)],
+        ["Period-Mod10 Rhythm", (a, idx) => periodMod10(a, idx)],
         ["Scribd 5/10 Pivot", a => dragonRule(a, 5, true)],
         ["Period-Digit Cycle", (a, idx) => periodDigitCycle(a, idx)],
         // 20 Custom Adaptive Strategies
@@ -2923,6 +2931,71 @@ function renderStrategyHistory(records, baseBet) {
             ashkWeighted(a, 3),
             ashkLatest(a, 4)
         ].filter(Boolean));
+    }
+
+    function period2DigitCycle(a, idx) {
+        if (!valid || !valid.length || idx == null) return majority(a.slice(-10));
+        const target = idx < valid.length
+            ? String(valid[idx].period).slice(-2)
+            : String((BigInt(valid[valid.length - 1].period) + 1n)).slice(-2);
+        const hits = [];
+        for (let j = 0; j < a.length && j < valid.length; j++) {
+            if (String(valid[j].period).slice(-2) === target) hits.push(a[j]);
+        }
+        return hits.length >= 2 ? majority(hits) : periodDigitCycle(a, idx);
+    }
+    function runLengthEcho(a) {
+        if (a.length < 10) return transition(a);
+        const cur = a[a.length - 1];
+        let curRun = 0;
+        for (let i = a.length - 1; i >= 0 && a[i] === cur; i--) curRun++;
+        const hits = [];
+        let run = 1;
+        for (let i = 1; i < a.length - 1; i++) {
+            if (a[i] === a[i - 1]) run++;
+            else run = 1;
+            if (a[i] === cur && run === curRun) hits.push(a[i + 1]);
+        }
+        return hits.length ? majority(hits) : transition(a);
+    }
+    function skip2Pattern(a) {
+        if (a.length < 7) return ashkSeq(a, 3);
+        const t0 = a[a.length - 4], t3 = a[a.length - 1], hits = [];
+        for (let i = 0; i < a.length - 4; i++) {
+            if (a[i] === t0 && a[i + 3] === t3) hits.push(a[i + 4]);
+        }
+        return hits.length ? majority(hits) : ashkSeq(a, 3);
+    }
+    function step2Echo(a) {
+        if (a.length < 8) return majority(a);
+        const p1 = a[a.length - 2], p2 = a[a.length - 4], p3 = a[a.length - 6], hits = [];
+        for (let i = 6; i < a.length - 2; i++) {
+            if (a[i - 2] === p1 && a[i - 4] === p2 && a[i - 6] === p3) hits.push(a[i]);
+        }
+        return hits.length ? majority(hits) : lag2(a);
+    }
+    function staircasePattern(a) {
+        if (a.length < 6) return transition(a);
+        const last = a[a.length - 1];
+        let r1 = 0;
+        for (let i = a.length - 1; i >= 0 && a[i] === last; i--) r1++;
+        if (r1 >= 3) return opposite(last);
+        return r1 === 2 ? last : transition(a);
+    }
+    function sandwichBlock(a) {
+        if (a.length < 6) return transition(a);
+        const cur = a[a.length - 1];
+        if (a[a.length - 2] === cur && a[a.length - 3] !== cur && a[a.length - 4] === a[a.length - 3]) {
+            return opposite(cur);
+        }
+        return ashkSeq(a, 4);
+    }
+    function periodMod10(a, idx) {
+        if (!a.length) return null;
+        const mod = (idx != null ? idx : a.length) % 10;
+        const hits = [];
+        for (let j = mod; j < a.length; j += 10) hits.push(a[j]);
+        return hits.length >= 3 ? majority(hits) : majority(a.slice(-10));
     }
     function majority(a) {
         if (!a.length) return null;

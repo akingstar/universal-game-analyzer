@@ -3452,7 +3452,7 @@ function renderStrategyHistory(records, baseBet) {
             let wins = 0;
             const recent = [];
 
-            const startI = Math.max(20, sequence.length - 120);
+            const startI = Math.max(20, sequence.length - 300);
             for (let i = startI; i < sequence.length; i++) {
                 const past = sequence.slice(Math.max(0, i - 120), i);
                 const signal = predictor(past, i);

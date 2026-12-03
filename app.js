@@ -2208,12 +2208,13 @@ function computeMasterCompressed(bsAll, colAll, numAll, sequence) {
     for (let i = sequence.length - 1; i >= 0 && sequence[i] === last; i--) curStreak++;
     const isTrending = curStreak >= 2;
 
-    // Score each B/S strategy specifically in the current regime (trending vs choppy) + overall edge
     const scoreInRegime = (list) => {
-        const scores = {};
-        let totalWeight = 0;
+        const scores = {}, counts = {};
+        let totalWeight = 0, totalActive = 0;
         for (const c of list) {
             if (!c.next || c.next === "WAIT") continue;
+            totalActive++;
+            counts[c.next] = (counts[c.next] || 0) + 1;
             let rWins = 0, rTot = 0;
             const pSeq = Array.isArray(c.passSeq) ? c.passSeq : [];
             const offset = sequence.length - pSeq.length;
@@ -2233,20 +2234,48 @@ function computeMasterCompressed(bsAll, colAll, numAll, sequence) {
         }
         const keys = Object.keys(scores).sort((a, b) => scores[b] - scores[a]);
         if (!keys.length || !totalWeight) return null;
-        return { pick: keys[0], pct: ((scores[keys[0]] / totalWeight) * 100).toFixed(1), regime: isTrending ? "TREND" : "CHOPPY" };
+        const pick = keys[0];
+        return {
+            pick,
+            pct: ((scores[pick] / totalWeight) * 100).toFixed(1),
+            votes: (counts[pick] || 0) + "/" + totalActive,
+            regime: isTrending ? "TREND" : "CHOPPY"
+        };
     };
 
     const bsMaster = scoreInRegime(bsAll);
     const colMaster = scoreInRegime(colAll);
-    const topNum = (numAll || []).find(c => c.next && /^[0-9]$/.test(String(c.next)));
     if (!bsMaster) return null;
+
+    const wantBig = bsMaster.pick === "BIG";
+    const wantCol = colMaster ? colMaster.pick : "GREEN";
+    const allowedDigits = [0,1,2,3,4,5,6,7,8,9].filter(d => {
+        const isBig = d >= 5;
+        if (isBig !== wantBig) return false;
+        if (wantCol === "VIOLET") return d === 0 || d === 5;
+        if (wantCol === "RED") return d % 2 === 0;
+        return d % 2 === 1;
+    });
+
+    const numVotes = {};
+    for (const c of (numAll || [])) {
+        const d = Number(c.next);
+        if (Number.isInteger(d) && allowedDigits.includes(d)) {
+            numVotes[d] = (numVotes[d] || 0) + Math.max(1, parseFloat(c.rate) || 10);
+        }
+    }
+    const matchedNum = Object.keys(numVotes).sort((a, b) => numVotes[b] - numVotes[a])[0]
+        ?? String(allowedDigits[0] ?? (wantBig ? 7 : 2));
+
     return {
         bs: bsMaster.pick,
         bsPct: bsMaster.pct,
+        bsVotes: bsMaster.votes,
         regime: bsMaster.regime,
         col: colMaster ? colMaster.pick : "—",
         colPct: colMaster ? colMaster.pct : "—",
-        num: topNum ? topNum.next : "—"
+        colVotes: colMaster ? colMaster.votes : "0/0",
+        num: matchedNum
     };
 }
 
@@ -3891,7 +3920,7 @@ function renderStrategyHistory(records, baseBet) {
             : "";
         const masterRes = computeMasterCompressed(bsAll, colAll, [...numAll, ...numExtra], sizeSequence);
         _masterLine = masterRes
-            ? `👑 MASTER COMPRESSED (${masterRes.regime} Regime): ${masterRes.bs} (${masterRes.bsPct}% weight) · Col: ${masterRes.col} · #${masterRes.num}`
+            ? `👑 MASTER COMPRESSED (${masterRes.regime}): ${masterRes.bs} (${masterRes.bsVotes} · ${masterRes.bsPct}%) · ${masterRes.col} (${masterRes.colVotes}) · #${masterRes.num}`
             : "";
         if (_masterLine) {
             let mBox = document.getElementById("masterCompressedBanner");

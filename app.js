@@ -789,7 +789,13 @@ function selectWingoPredictionModelRaw(records) {
 }
 
 
+window.__rwpCacheKey = window.__rwpCacheKey || {};
 function recordWingoPerformance(tf, history) {
+    const _len = Array.isArray(history) ? history.length : 0;
+    const _top = _len && history[0] ? String(history[0].period) + ":" + String(history[0].status) : "";
+    const _k = _len + "|" + _top;
+    if (window.__rwpCacheKey[tf] === _k) return;
+    window.__rwpCacheKey[tf] = _k;
     const key = "wingo_performance_history_v1";
     const recoveryKey = key + "_recovery_backup";
     let rows = [];
@@ -3020,7 +3026,7 @@ function renderStrategyHistory(records, baseBet) {
             let wins = 0;
             const recent = [];
 
-            const startI = Math.max(20, sequence.length - 200);
+            const startI = Math.max(20, sequence.length - 120);
             for (let i = startI; i < sequence.length; i++) {
                 const past = sequence.slice(Math.max(0, i - 120), i);
                 const signal = predictor(past, i);

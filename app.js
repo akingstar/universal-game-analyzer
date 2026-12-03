@@ -3800,8 +3800,12 @@ function renderStrategyHistory(records, baseBet) {
             })()
         ].filter(Boolean).join("  ·  ");
         const aiRes = runOnDeviceWingoAI(valid);
+        const aiMatchesTop = !topBS || topBS.next === aiRes?.bsLabel;
+        const aiStrong = aiRes && aiRes.bsConfNum >= 56 && aiMatchesTop;
         const aiLine = aiRes
-            ? `🤖 On-Device AI (${aiRes.trainedRounds}r trained): ${aiRes.bsLabel} (${aiRes.bsConf}%) · ${aiRes.colLabel} (${aiRes.colConf}%) · #${aiRes.digit}`
+            ? (aiStrong
+                ? `🤖 AI REAL SIGNAL: ${aiRes.bsLabel} (${aiRes.bsConf}% conf · 60r acc ${aiRes.bsAcc60}%) · ${aiRes.colLabel} · #${aiRes.digit} ✅`
+                : `🤖 AI FILTER: WAIT (Edge ${aiRes.bsConf}% ${!aiMatchesTop ? "≠ Top Strategy" : "< 56%"} · Skip weak round)`)
             : "";
         if (!patEl.textContent.includes("Auto Top B/S:")) {
             if (aiLine) patEl.textContent = aiLine + "\n" + patEl.textContent;
@@ -5059,10 +5063,57 @@ function runOnDeviceWingoAI(records) {
         return sigmoid(zNext);
     }
 
-    const pBig = trainBinary(bs);
-    const pGreen = trainBinary(col);
+    function trainAndBacktest(seq) {
+        const w = Array(8).fill(0);
+        let bias = 0;
+        const lr = 0.06;
+        const sigmoid = z => 1 / (1 + Math.exp(-Math.max(-10, Math.min(10, z))));
+        const featAt = idx => {
+            let streak = 0;
+            const last = seq[idx - 1];
+            for (let k = idx - 1; k >= 0 && seq[k] === last; k--) streak++;
+            const s10 = seq.slice(Math.max(0, idx - 10), idx);
+            const s20 = seq.slice(Math.max(0, idx - 20), idx);
+            return [
+                seq[idx - 1] ? 1 : -1,
+                seq[idx - 2] ? 1 : -1,
+                seq[idx - 3] ? 1 : -1,
+                seq[idx - 4] ? 1 : -1,
+                seq[idx - 5] ? 1 : -1,
+                Math.min(1, streak / 5) * (last ? 1 : -1),
+                (s10.reduce((a, b) => a + b, 0) / s10.length - 0.5) * 2,
+                (s20.reduce((a, b) => a + b, 0) / s20.length - 0.5) * 2
+            ];
+        };
+        const start = Math.max(20, seq.length - 400);
+        let hits = 0, tested = 0;
+        for (let i = start; i < seq.length; i++) {
+            const x = featAt(i);
+            let z = bias;
+            for (let j = 0; j < 8; j++) z += w[j] * x[j];
+            const pred = sigmoid(z);
+            if (i >= seq.length - 60) {
+                tested++;
+                if ((pred >= 0.5 ? 1 : 0) === seq[i]) hits++;
+            }
+            const err = seq[i] - pred;
+            bias += lr * err;
+            for (let j = 0; j < 8; j++) w[j] += lr * err * x[j];
+        }
+        const xNext = featAt(seq.length);
+        let zNext = bias;
+        for (let j = 0; j < 8; j++) zNext += w[j] * xNext[j];
+        return { prob: sigmoid(zNext), acc: tested ? (hits / tested * 100) : 50 };
+    }
+
+    const bsRes = trainAndBacktest(bs);
+    const colRes = trainAndBacktest(col);
+    const pBig = bsRes.prob;
+    const pGreen = colRes.prob;
     const wantBig = pBig >= 0.5;
     const wantGreen = pGreen >= 0.5;
+    const bsConfNum = (wantBig ? pBig : 1 - pBig) * 100;
+    const colConfNum = (wantGreen ? pGreen : 1 - pGreen) * 100;
 
     // Pick best matching digit from recent weighted frequency matching AI size & colour
     const dScores = Array(10).fill(0);
@@ -5079,6 +5130,9 @@ function runOnDeviceWingoAI(records) {
         colLabel: wantGreen ? "GREEN" : "RED",
         colConf: ((wantGreen ? pGreen : 1 - pGreen) * 100).toFixed(1),
         digit: bestDigit,
+        bsConfNum,
+        colConfNum,
+        bsAcc60: bsRes.acc.toFixed(1),
         trainedRounds: Math.min(400, valid.length - 20)
     };
 }

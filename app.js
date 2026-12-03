@@ -2773,10 +2773,14 @@ function renderStrategyHistory(records, baseBet) {
         ...makeCards("BIG / SMALL", sizeSequence),
         ...makeCards("COLOUR", colourSequence),
         ...makeCards("NUMBER (0–9)", numberSequence, numberConfigs)
-    ].sort((a, b) =>
+    ].map(c => {
+        const base = c.label === "NUMBER (0–9)" ? 10 : c.label === "COLOUR" ? 48 : 50;
+        const edge = (parseFloat(c.rate) || 0) - base;
+        return { ...c, edge };
+    }).sort((a, b) =>
+        b.edge - a.edge ||
         (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0) ||
-        (b.recentWins || 0) - (a.recentWins || 0) ||
-        (b.wins || 0) - (a.wins || 0)
+        (b.recentWins || 0) - (a.recentWins || 0)
     );
     const profitableCards = allCards.filter(
         c => (c.tested || 0) >= 10 && (parseFloat(c.rate) || 0) > (c.label === "NUMBER (0–9)" ? 10 : 50)
@@ -2848,7 +2852,11 @@ function renderStrategyHistory(records, baseBet) {
     });
 
     const activeSignals = cards.filter(c => c.next && c.next !== "WAIT");
-    const top3Profitable = (activeSignals.length >= 3 ? activeSignals : cards).slice(0, 3);
+    const bestBS = activeSignals.find(c => c.label === "BIG / SMALL") || cards.find(c => c.label === "BIG / SMALL");
+    const bestCol = activeSignals.find(c => c.label === "COLOUR") || cards.find(c => c.label === "COLOUR");
+    const bestNum = activeSignals.find(c => c.label === "NUMBER (0–9)") || cards.find(c => c.label === "NUMBER (0–9)");
+    const picked3 = [bestBS, bestCol, bestNum].filter(Boolean);
+    const top3Profitable = picked3.length === 3 ? picked3 : (activeSignals.length >= 3 ? activeSignals : cards).slice(0, 3);
     const bsActive = activeSignals.filter(c => c.label === "BIG / SMALL");
     const bigVotes = bsActive.filter(c => c.next === "BIG").length;
     const smallVotes = bsActive.filter(c => c.next === "SMALL").length;
@@ -2875,7 +2883,7 @@ function renderStrategyHistory(records, baseBet) {
                         <p class="text-[10px] text-cyan-300 font-bold">#${idx + 1} · ${item.name}</p>
                         <p class="text-[9px] text-slate-400">${item.label}</p>
                         <p class="font-black text-base ${sigCol} mt-1">${item.next || "WAIT"}</p>
-                        <p class="text-[10px] text-emerald-300 font-bold mt-0.5">${(parseFloat(item.rate) || 0).toFixed(1)}% win</p>
+                        <p class="text-[10px] text-emerald-300 font-bold mt-0.5">${(parseFloat(item.rate) || 0).toFixed(1)}% win · <span class="text-cyan-300">${item.edge >= 0 ? "+" : ""}${(item.edge || 0).toFixed(1)}% edge</span></p>
                         <p class="text-[9px] text-slate-500">Last 10: ${item.recentWins}/10</p>
                     </div>`;
                 }).join("")}
@@ -2946,7 +2954,7 @@ function renderStrategyHistory(records, baseBet) {
             <div class="rounded-lg border border-slate-700 bg-slate-900 p-3">
                 <div class="flex justify-between gap-2">
                     <strong class="text-xs text-slate-200">#${index + 1} · ${c.name || "Unnamed strategy"}</strong>
-                    <span class="text-[10px] font-bold text-emerald-300 whitespace-nowrap shrink-0">${(parseFloat(c.rate) || 0).toFixed(1)}% · ${c.label || "Analysis"}</span>
+                    <span class="text-[10px] font-bold text-emerald-300 whitespace-nowrap shrink-0">${(parseFloat(c.rate) || 0).toFixed(1)}% (${c.edge >= 0 ? "+" : ""}${(c.edge || 0).toFixed(1)}%) · ${c.label || "Analysis"}</span>
                 </div>
                 <p class="text-[10px] text-slate-500 mt-1">NEXT · ${period}</p>
                 <p class="font-black text-lg ${signalClass} mt-1">${c.next || "WAIT"}</p>

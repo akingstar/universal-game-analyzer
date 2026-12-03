@@ -3035,12 +3035,17 @@ function renderStrategyHistory(records, baseBet) {
         </div>
         <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${html}${renderMartingaleStrategyCard() || ""}</div>`;
 
-    const topBS = allCards.find(c => c.label === "BIG / SMALL" && c.next && c.next !== "WAIT" && (parseFloat(c.rate) || 0) > 50);
+    const __bsElig = allCards.filter(c => c.label === "BIG / SMALL" && c.next && c.next !== "WAIT" && (parseFloat(c.rate) || 0) >= 40);
+    const __bigV = __bsElig.filter(c => c.next === "BIG").length;
+    const __smallV = __bsElig.filter(c => c.next === "SMALL").length;
+    const topBS = (__bsElig.length && __bigV !== __smallV)
+        ? { next: __bigV > __smallV ? "BIG" : "SMALL", rate: Math.max(__bigV, __smallV) / __bsElig.length * 100, name: "consensus " + Math.max(__bigV, __smallV) + "/" + __bsElig.length }
+        : null;
     const topCol = allCards.find(c => c.label === "COLOUR" && c.next && c.next !== "WAIT" && (parseFloat(c.rate) || 0) > 50);
     const topNum = allCards.find(c => c.label === "NUMBER (0–9)" && c.next && c.next !== "WAIT" && (parseFloat(c.rate) || 0) > 10);
     const sigEl = document.getElementById("signalBox");
     if (sigEl && topBS) {
-        sigEl.textContent = `${topBS.next} · TOP (${(parseFloat(topBS.rate) || 0).toFixed(1)}%)`;
+        sigEl.textContent = `${topBS.next} · ${topBS.name} strategies (≥40%)`;
         sigEl.className = "text-2xl font-black " + (topBS.next === "BIG" ? "text-emerald-400" : "text-rose-400");
     }
     const patEl = document.getElementById("detectedPattern");

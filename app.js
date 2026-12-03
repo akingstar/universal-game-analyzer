@@ -4066,7 +4066,8 @@ function updateWingoTimers() {
 }
 
 updateWingoTimers();
-setInterval(updateWingoTimers, 250);
+setInterval(() => { if (!document.hidden) updateWingoTimers(); }, 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) updateWingoTimers(); });
 
 // Catch up both live feeds when the app becomes visible or reconnects.
 let wingoResumeRefreshAt = 0;

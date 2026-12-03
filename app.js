@@ -2982,9 +2982,9 @@ function renderStrategyHistory(records, baseBet) {
                 <p class="text-[10px] text-slate-500 mt-1">NEXT · ${period}</p>
                 <p class="font-black text-lg ${signalClass} mt-1">${(c.next && c.next !== "WAIT") ? c.next : "NO SIGNAL · SKIP"}</p>
                 <div class="flex flex-wrap gap-1.5 mt-1.5 text-[9px]">
-                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 font-bold">B/S: ${(bsByName[c.name]?.next) || (c.label === "NUMBER (0–9)" && /^[0-9]$/.test(String(c.next)) ? (Number(c.next) >= 5 ? "BIG" : "SMALL") : (c.label === "BIG / SMALL" ? (c.next || "WAIT") : "—"))} ${bsByName[c.name] ? ` (${(parseFloat(bsByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
-                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-bold">Col: ${(colByName[c.name]?.next) || (c.label === "NUMBER (0–9)" && /^[0-9]$/.test(String(c.next)) ? (Number(c.next) === 0 ? "RED/VIOLET" : Number(c.next) === 5 ? "GREEN/VIOLET" : Number(c.next) % 2 === 0 ? "RED" : "GREEN") : (c.label === "COLOUR" ? (c.next || "WAIT") : "—"))} ${colByName[c.name] ? ` (${(parseFloat(colByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
-                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300 font-bold">#: ${(numByName[c.name]?.next) || (c.label === "NUMBER (0–9)" ? (c.next || "—") : "—")} ${numByName[c.name] ? ` (${(parseFloat(numByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 font-bold">B/S: ${(bsByName[c.name]?.next) || (c.label === "NUMBER (0–9)" && /^[0-9]$/.test(String(c.next)) ? (Number(c.next) >= 5 ? "BIG" : "SMALL") : (c.label === "BIG / SMALL" ? (c.next || "WAIT") : "—"))} ${bsByName[c.name] && bsByName[c.name].tested > 0 ? ` (${(parseFloat(bsByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-bold">Col: ${(colByName[c.name]?.next) || (c.label === "NUMBER (0–9)" && /^[0-9]$/.test(String(c.next)) ? (Number(c.next) === 0 ? "RED/VIOLET" : Number(c.next) === 5 ? "GREEN/VIOLET" : Number(c.next) % 2 === 0 ? "RED" : "GREEN") : (c.label === "COLOUR" ? (c.next || "WAIT") : "—"))} ${colByName[c.name] && colByName[c.name].tested > 0 ? ` (${(parseFloat(colByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300 font-bold">#: ${(numByName[c.name]?.next) || (c.label === "NUMBER (0–9)" ? (c.next || "—") : "—")} ${numByName[c.name] && numByName[c.name].tested > 0 ? ` (${(parseFloat(numByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
                 </div>
                 <p class="text-[9px] text-slate-400 mt-1">
                     RAW: ${c.rawNext || "WAIT"} · LAST 10: ${c.recentWins}/10 PASS
@@ -3034,7 +3034,9 @@ function renderStrategyHistory(records, baseBet) {
                 Colour mapping: 0/5 Violet, even numbers Red, odd numbers Green.
             </p>
         </div>
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${html}${(() => {
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">${html}</div>
+        ${waitingDisplayCards.length ? `<details class="mt-3 rounded-lg border border-slate-800 bg-slate-950 p-3"><summary class="cursor-pointer text-xs font-bold text-slate-400">Show ${waitingDisplayCards.length} waiting / skipped strategies (NO SIGNAL · SKIP)</summary><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5 mt-3">${waitingDisplayCards.map((c, idx) => `<div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 text-[10px]"><div class="flex justify-between gap-2"><strong class="text-slate-300">${c.name}</strong><span class="text-emerald-300 font-bold">${(parseFloat(c.rate) || 0).toFixed(1)}% · ${c.label}</span></div><p class="text-slate-500 mt-1">Status: WAIT / SKIP · Tested: ${c.tested} (${c.wins} PASS / ${c.losses} FAIL)</p></div>`).join("")}</div></details>` : ""}
+        <div class="grid grid-cols-1 gap-2.5 mt-2.5">${(() => {
         const bsV = bsAll.map(x => x.next).filter(x => x && x !== "WAIT");
         const colV = colAll.map(x => x.next).filter(x => x && x !== "WAIT");
         const numV = [...numAll, ...numExtra].map(x => x.next).filter(x => /^[0-9]$/.test(String(x)));

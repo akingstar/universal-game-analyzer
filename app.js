@@ -2326,6 +2326,27 @@ function renderStrategyHistory(records, baseBet) {
         ["Pattern -1 Shift", a => patternShift(a, -1)],
         ["Pattern Offset ±1", a => patternOffsetPm1(a)],
         ["Pattern ±1 Hybrid Vote", a => majority([ashkSeq(a, 4), patternShift(a, 1), patternShift(a, -1), patternOffsetPm1(a)].filter(Boolean))],
+        // 20 Ultra-Strict 90%-Threshold / Rare-Fire Strategies
+        ["Strict-01 · Consensus 90%", a => strictConsensus(a, 0.90)],
+        ["Strict-02 · Consensus 95%", a => strictConsensus(a, 0.95)],
+        ["Strict-03 · 10/10 Trend Lock", a => strictSkew(a, 10, 10, true)],
+        ["Strict-04 · 9/10 Fade Extreme", a => strictSkew(a, 10, 9, false)],
+        ["Strict-05 · Streak 6+ Reversal", a => streakStrict(a, 6)],
+        ["Strict-06 · Streak 7+ Reversal", a => streakStrict(a, 7)],
+        ["Strict-07 · Echo 90% (K3)", a => strictEcho(a, 3, 4, 0.90)],
+        ["Strict-08 · Echo 90% (K4)", a => strictEcho(a, 4, 3, 0.90)],
+        ["Strict-09 · Echo 100% (K5)", a => strictEcho(a, 5, 2, 1.00)],
+        ["Strict-10 · Z-Score 2.2+", a => strictZ(a, 20, 2.2)],
+        ["Strict-11 · Z-Score 2.5+", a => strictZ(a, 25, 2.5)],
+        ["Strict-12 · RSI(14) 85%+", a => strictRsi(a, 14, 0.85)],
+        ["Strict-13 · Chi-Square 5.0+", a => strictChi(a, 30, 5.0)],
+        ["Strict-14 · Cosine 90% Match", a => strictCosine(a, 0.90)],
+        ["Strict-15 · Unanimous Ashk-5", a => strictUnanimousAshk(a)],
+        ["Strict-16 · Unanimous Quant-5", a => strictUnanimousQuant(a)],
+        ["Strict-17 · Streak4 + Echo90", a => strictDual(a)],
+        ["Strict-18 · 10/12 Skew Fade", a => strictSkew(a, 12, 10, false)],
+        ["Strict-19 · 13/15 Skew Fade", a => strictSkew(a, 15, 13, false)],
+        ["Strict-20 · Mega-Lock 90%", a => strictMegaLock(a)],
         ["Scribd 5/10 Pivot", a => dragonRule(a, 5, true)],
         ["Period-Digit Cycle", (a, idx) => periodDigitCycle(a, idx)],
         // 20 Custom Adaptive Strategies
@@ -3112,6 +3133,97 @@ function renderStrategyHistory(records, baseBet) {
             }
         }
         return hits.length ? majority(hits) : ashkSeq(a, 3);
+    }
+
+    function strictConsensus(a, minPct) {
+        const votes = [
+            majority(a.slice(-10)), majority(a.slice(-20)), majority(a.slice(-50)),
+            weighted(a.slice(-15)), transition(a), ngram(a), markov2Step(a),
+            cdmModel(a), kalmanFilter(a), slidingBandit(a)
+        ].filter(Boolean);
+        if (votes.length < 8) return null;
+        const top = majority(votes);
+        return (votes.filter(v => v === top).length / votes.length) >= minPct ? top : null;
+    }
+    function strictSkew(a, win, minC, follow) {
+        const w = a.slice(-win);
+        if (w.length < win) return null;
+        const top = majority(w);
+        if (w.filter(x => x === top).length < minC) return null;
+        return follow ? top : opposite(top);
+    }
+    function strictEcho(a, k, minHits, minAgree) {
+        if (a.length < k + 15) return null;
+        const pat = a.slice(-k).join("|"), hits = [];
+        for (let i = 0; i < a.length - k; i++) {
+            if (a.slice(i, i + k).join("|") === pat) hits.push(a[i + k]);
+        }
+        if (hits.length < minHits) return null;
+        const top = majority(hits);
+        return (hits.filter(v => v === top).length / hits.length) >= minAgree ? top : null;
+    }
+    function strictZ(a, win, zMin) {
+        const w = a.slice(-win);
+        if (w.length < win) return null;
+        const cats = [...new Set(w)].slice(0, 2);
+        if (cats.length < 2) return opposite(w[0]);
+        const c0 = w.filter(x => x === cats[0]).length;
+        const z = (c0 - win / 2) / Math.sqrt(win * 0.25);
+        if (z >= zMin) return cats[1];
+        if (z <= -zMin) return cats[0];
+        return null;
+    }
+    function strictRsi(a, n, thresh) {
+        const w = a.slice(-n);
+        if (w.length < n) return null;
+        const cats = [...new Set(w)].slice(0, 2);
+        if (cats.length < 2) return opposite(w[0]);
+        const r = w.filter(x => x === cats[0]).length / n;
+        if (r >= thresh) return cats[1];
+        if (r <= 1 - thresh) return cats[0];
+        return null;
+    }
+    function strictChi(a, win, minChi) {
+        const w = a.slice(-win);
+        if (w.length < win) return null;
+        const cats = [...new Set(w)].slice(0, 2);
+        if (cats.length < 2) return opposite(w[0]);
+        const c0 = w.filter(x => x === cats[0]).length, c1 = win - c0, exp = win / 2;
+        const chi = ((c0 - exp) ** 2) / exp + ((c1 - exp) ** 2) / exp;
+        return chi >= minChi ? (c0 > c1 ? cats[1] : cats[0]) : null;
+    }
+    function strictCosine(a, minSim) {
+        const w = 8;
+        if (a.length < w + 20) return null;
+        const cats = [...new Set(a.slice(-30))];
+        if (cats.length < 2) return null;
+        const ref = cats[0], vec = arr => arr.map(x => (x === ref ? 1 : -1)), cur = vec(a.slice(-w));
+        const hits = [];
+        for (let i = 0; i < a.length - w; i++) {
+            const win = vec(a.slice(i, i + w));
+            let dot = 0;
+            for (let j = 0; j < w; j++) dot += cur[j] * win[j];
+            if (dot / w >= minSim) hits.push(a[i + w]);
+        }
+        if (hits.length < 3) return null;
+        const top = majority(hits);
+        return (hits.filter(v => v === top).length / hits.length) >= 0.90 ? top : null;
+    }
+    function strictUnanimousAshk(a) {
+        const v = [ashkSeq(a, 3), ashkSeq(a, 4), ashkSeq(a, 5), ashkWeighted(a, 3), ashkLatest(a, 4)].filter(Boolean);
+        return v.length === 5 && v.every(x => x === v[0]) ? v[0] : null;
+    }
+    function strictUnanimousQuant(a) {
+        const v = [markov2Step(a), cdmModel(a), kalmanFilter(a), slidingBandit(a), waldWolfowitz(a)].filter(Boolean);
+        return v.length === 5 && v.every(x => x === v[0]) ? v[0] : null;
+    }
+    function strictDual(a) {
+        const s = streakStrict(a, 4), e = strictEcho(a, 3, 3, 0.85);
+        return s && e && s === e ? s : null;
+    }
+    function strictMegaLock(a) {
+        const c1 = strictConsensus(a, 0.90), c2 = strictUnanimousAshk(a), c3 = strictUnanimousQuant(a);
+        return c1 && c2 && c3 && c1 === c2 && c1 === c3 ? c1 : null;
     }
     function majority(a) {
         if (!a.length) return null;

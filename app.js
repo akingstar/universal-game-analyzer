@@ -597,7 +597,8 @@ function selectWingoPredictionModelRaw(records) {
             const y = BigInt(b[0]);
             return x < y ? -1 : x > y ? 1 : 0;
         })
-        .map(([, number]) => number);
+        .map(([, number]) => number)
+        .slice(-400);
 
     function guess(h, method) {
         if (!h.length) return [];

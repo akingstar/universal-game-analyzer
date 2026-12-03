@@ -3468,7 +3468,7 @@ function renderStrategyHistory(records, baseBet) {
                     : signal === actual;
                 if (pass) wins++;
 
-                if (i >= sequence.length - 10) {
+                if (i >= sequence.length - 50) {
                     const dispActual = label === "COLOUR"
                         ? (actualNum === 0 ? "RED/VIOLET" : actualNum === 5 ? "GREEN/VIOLET" : actual)
                         : actual;
@@ -3482,8 +3482,9 @@ function renderStrategyHistory(records, baseBet) {
             }
 
             const rawNext = predictor(sequence, sequence.length);
-            const recentWins = recent.filter(r => r.pass).length;
-            const reverseNeeded = label !== "NUMBER (0–9)" && recent.length === 10 && recentWins < 5;
+            const last10Recent = recent.slice(-10);
+            const recentWins = last10Recent.filter(r => r.pass).length;
+            const reverseNeeded = label !== "NUMBER (0–9)" && last10Recent.length === 10 && recentWins < 5;
             const reversedNext = reverseNeeded ? opposite(rawNext) : rawNext;
             const reversed = reverseNeeded && reversedNext !== rawNext;
             const next = reversedNext;
@@ -3769,7 +3770,7 @@ function renderStrategyHistory(records, baseBet) {
             : c.next === "SMALL" || c.next === "RED"
                 ? "text-rose-400" : "text-violet-400";
 
-        const recent = c.recent.slice(-10).reverse().map(r => `
+        const recent = c.recent.slice(-50).reverse().map(r => `
             <tr class="border-t border-slate-800">
                 <td class="px-2 py-1 font-mono">${r.period}</td>
                 <td class="px-2 py-1">${r.signal}</td>
@@ -3792,7 +3793,7 @@ function renderStrategyHistory(records, baseBet) {
                     <span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300 font-bold">#: ${(numByName[c.name]?.next) || (c.label === "NUMBER (0–9)" ? (c.next || "—") : "—")} ${numByName[c.name] && numByName[c.name].tested > 0 ? ` (${(parseFloat(numByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
                 </div>
                 <p class="text-[9px] text-slate-400 mt-1">
-                    RAW: ${c.rawNext || "WAIT"} · LAST 10: ${c.recentWins}/${c.recent.length || 10} PASS
+                    RAW: ${c.rawNext || "WAIT"} · LAST 10: ${c.recentWins}/10 PASS (last 10)
                     · ${c.reversed ? "REVERSED" : c.reverseNeeded ? "NO VALID OPPOSITE" : "ORIGINAL"}
                 </p>
                 <div class="grid grid-cols-3 gap-1 mt-2 text-center">
@@ -3805,7 +3806,7 @@ function renderStrategyHistory(records, baseBet) {
                 </div>
                 <details class="mt-2">
                     <summary class="cursor-pointer text-[10px] text-cyan-300">
-                        Latest 10 history · ${c.recentWins}/${c.recent.length || 10} PASS
+                        Latest ${c.recent.length} history · ${c.recentWins}/10 PASS (last 10)
                         · ${c.reversed ? "Next signal reversed" : "Original signal"}
                     </summary>
                     <div class="overflow-x-auto mt-2">

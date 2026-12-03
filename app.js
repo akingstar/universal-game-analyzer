@@ -1836,7 +1836,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         }
 
         if (!prediction) {
-            const sample = valid.slice(0, Math.min(200, valid.length));
+            const sample = valid;
             const modelResult = selectWingoPredictionModel(sample);
             const number = modelResult.number;
 
@@ -2556,7 +2556,7 @@ function renderStrategyHistory(records, baseBet) {
     }
 
     function echo100(a) {
-        const w = a.slice(-100);
+        const w = a;
         if (w.length < 10) return majority(w);
         const pat = w.slice(-3).join("|"), f = [];
         for (let i = 0; i < w.length - 3; i++) {
@@ -3020,7 +3020,7 @@ function renderStrategyHistory(records, baseBet) {
             let wins = 0;
             const recent = [];
 
-            for (let i = Math.max(20, sequence.length - 100); i < sequence.length; i++) {
+            for (let i = 20; i < sequence.length; i++) {
                 const past = sequence.slice(Math.max(0, i - 120), i);
                 const signal = predictor(past, i);
                 const actual = sequence[i];
@@ -3670,7 +3670,7 @@ function renderDashboardNow() {
     window.__wingoPerModelNext = window.__wingoPerModelNext || {};
     window.__wingoPerModelPeriod = window.__wingoPerModelPeriod || {};
     if (curLatestPeriod && window.__wingoPerModelPeriod[tf] !== curLatestPeriod) {
-        const mergedSample = [...validLive, ...predictionHistory].slice(0, 200);
+        const mergedSample = [...validLive, ...predictionHistory];
         if (mergedSample.length >= 30) {
             selectWingoPredictionModel(mergedSample);
             if (window.__wingoLastPerModelNext) {

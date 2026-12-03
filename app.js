@@ -3864,8 +3864,9 @@ function renderStrategyHistory(records, baseBet) {
         sigEl.textContent = `${topBS.next} · ${topBS.name} strategies (≥40%)`;
         sigEl.className = "text-2xl font-black " + (topBS.next === "BIG" ? "text-emerald-400" : "text-rose-400");
     }
+    let _masterLine = "", _aiLine = "", _aiStrong = false;
     const patEl = document.getElementById("detectedPattern");
-    if (patEl && (topBS || topCol)) {
+    if (patEl) {
         const extra = [
             topBS ? `🏆 Auto Top B/S: ${topBS.next} (${topBS.name} · ${(parseFloat(topBS.rate) || 0).toFixed(1)}%)` : "",
             topCol ? `Top Col: ${topCol.next} (${topCol.name} · ${(parseFloat(topCol.rate) || 0).toFixed(1)}%)` : "",
@@ -3881,16 +3882,17 @@ function renderStrategyHistory(records, baseBet) {
         const aiRes = runOnDeviceWingoAI(valid);
         const aiMatchesTop = !topBS || topBS.next === aiRes?.bsLabel;
         const aiStrong = aiRes && aiRes.bsConfNum >= 56 && aiMatchesTop;
-        const aiLine = aiRes
+        _aiStrong = Boolean(aiStrong);
+        _aiLine = aiRes
             ? (aiStrong
                 ? `🤖 AI REAL SIGNAL: ${aiRes.bsLabel} (${aiRes.bsConf}% conf · 60r acc ${aiRes.bsAcc60}%) · ${aiRes.colLabel} · #${aiRes.digit} ✅`
                 : `🤖 AI FILTER: WAIT (Edge ${aiRes.bsConf}% ${!aiMatchesTop ? "≠ Top Strategy" : "< 56%"} · Skip weak round)`)
             : "";
         const masterRes = computeMasterCompressed(bsAll, colAll, [...numAll, ...numExtra], sizeSequence);
-        const masterLine = masterRes
+        _masterLine = masterRes
             ? `👑 MASTER COMPRESSED (${masterRes.regime} Regime): ${masterRes.bs} (${masterRes.bsPct}% weight) · Col: ${masterRes.col} · #${masterRes.num}`
             : "";
-        if (masterLine) {
+        if (_masterLine) {
             let mBox = document.getElementById("masterCompressedBanner");
             if (!mBox && patEl) {
                 mBox = document.createElement("div");
@@ -3899,10 +3901,10 @@ function renderStrategyHistory(records, baseBet) {
             }
             if (mBox) {
                 mBox.className = "mt-3 px-3 py-2.5 rounded-xl border border-cyan-500/40 bg-cyan-500/15 text-cyan-200 text-xs font-extrabold shadow-md";
-                mBox.textContent = masterLine;
+                mBox.textContent = _masterLine;
             }
         }
-        if (aiLine) renderAiSignalBanner(aiLine, aiStrong);
+        if (_aiLine) renderAiSignalBanner(_aiLine, _aiStrong);
         if (!patEl.textContent.includes("Auto Top B/S:")) {
             patEl.textContent = extra + "\n" + patEl.textContent;
         }
@@ -3931,9 +3933,9 @@ function renderStrategyHistory(records, baseBet) {
             topCol ? `Top Col: ${topCol.next} (${topCol.name} · ${(parseFloat(topCol.rate) || 0).toFixed(1)}%)` : "",
             topNum ? `Top #: ${topNum.next} (${topNum.name} · ${(parseFloat(topNum.rate) || 0).toFixed(1)}%)` : ""
         ].filter(Boolean).join("  ·  "),
-        masterLine: (typeof masterLine !== "undefined" ? masterLine : ""),
-        aiLine: (typeof aiLine !== "undefined" ? aiLine : ""),
-        aiStrong: (typeof aiStrong !== "undefined" ? aiStrong : false),
+        masterLine: _masterLine,
+        aiLine: _aiLine,
+        aiStrong: _aiStrong,
         strength: window.__wingoSignalStrength,
         actionHint: window.__wingoActionHint
     };

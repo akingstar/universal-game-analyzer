@@ -3058,9 +3058,16 @@ function renderStrategyHistory(records, baseBet) {
         (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0) ||
         (b.recentWins || 0) - (a.recentWins || 0)
     );
-    const MIN_RATE = { "BIG / SMALL": 40, "COLOUR": 40, "NUMBER (0–9)": 10 };
-    const filteredCards = allCards.filter(c => (parseFloat(c.rate) || 0) >= (MIN_RATE[c.label] ?? 40))
-        .sort((a, b) => ((b.next && b.next !== "WAIT") ? 1 : 0) - ((a.next && a.next !== "WAIT") ? 1 : 0));
+    const seenSig = new Set();
+    const uniqueCards = allCards.filter(c => {
+        const sig = `${c.label}|${c.wins}|${c.losses}|${c.next}|${c.recentWins}`;
+        if (seenSig.has(sig)) return false;
+        seenSig.add(sig);
+        return true;
+    });
+    const MIN_RATE = { "BIG / SMALL": 52, "COLOUR": 52, "NUMBER (0–9)": 12 };
+    const filteredCards = uniqueCards.filter(c => (c.tested || 0) >= 15 && (parseFloat(c.rate) || 0) >= (MIN_RATE[c.label] ?? 52))
+        .sort((a, b) => b.edge - a.edge || (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0));
     const activeDisplayCards = filteredCards.filter(c => c.next && c.next !== "WAIT");
     const waitingDisplayCards = filteredCards.filter(c => !c.next || c.next === "WAIT");
     const cards = activeDisplayCards.length ? activeDisplayCards : (filteredCards.length ? filteredCards : allCards);

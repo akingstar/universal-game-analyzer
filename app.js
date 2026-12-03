@@ -1105,9 +1105,9 @@ async function syncWingoPredictionCloud(tf) {
     };
 
     const readRemote = async path => {
-        const response = await fetch(root + path + ".json", {
+        const response = await fetchWithTimeout(root + path + ".json", {
             cache: "no-store"
-        });
+        }, 6000);
         if (!response.ok)
             throw new Error("Firebase read " + path +
                 " HTTP " + response.status);
@@ -1255,9 +1255,9 @@ async function syncWingoPredictionCloud(tf) {
 
     const pruneRemoteLocked = async (path, keepRows) => {
         if (!CLOUD_WRITES_ENABLED) return 0;
-        const response = await fetch(root + path + ".json", {
+        const response = await fetchWithTimeout(root + path + ".json", {
             cache: "no-store"
-        });
+        }, 6000);
         if (!response.ok)
             throw new Error("Firebase cleanup read HTTP " + response.status);
 
@@ -1835,7 +1835,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         }
 
         if (!prediction) {
-            const sample = valid.slice(0, Math.min(300, valid.length));
+            const sample = valid.slice(0, Math.min(200, valid.length));
             const modelResult = selectWingoPredictionModel(sample);
             const number = modelResult.number;
 
@@ -2933,7 +2933,7 @@ function renderStrategyHistory(records, baseBet) {
             let wins = 0;
             const recent = [];
 
-            for (let i = Math.max(20, sequence.length - 300); i < sequence.length; i++) {
+            for (let i = Math.max(20, sequence.length - 150); i < sequence.length; i++) {
                 const past = sequence.slice(Math.max(0, i - 120), i);
                 const signal = predictor(past);
                 const actual = sequence[i];
@@ -3572,7 +3572,7 @@ function renderDashboardNow() {
     window.__wingoPerModelNext = window.__wingoPerModelNext || {};
     window.__wingoPerModelPeriod = window.__wingoPerModelPeriod || {};
     if (curLatestPeriod && window.__wingoPerModelPeriod[tf] !== curLatestPeriod) {
-        const mergedSample = [...validLive, ...predictionHistory].slice(0, 300);
+        const mergedSample = [...validLive, ...predictionHistory].slice(0, 200);
         if (mergedSample.length >= 30) {
             selectWingoPredictionModel(mergedSample);
             if (window.__wingoLastPerModelNext) {

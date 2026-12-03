@@ -2682,7 +2682,7 @@ function renderStrategyHistory(records, baseBet) {
             const recent = [];
 
             for (let i = Math.max(20, sequence.length - 300); i < sequence.length; i++) {
-                const past = sequence.slice(Math.max(0, i - 300), i);
+                const past = sequence.slice(Math.max(0, i - 120), i);
                 const signal = predictor(past);
                 const actual = sequence[i];
                 if (signal == null) continue;

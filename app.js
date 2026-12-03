@@ -3468,7 +3468,7 @@ function renderStrategyHistory(records, baseBet) {
                     : signal === actual;
                 if (pass) wins++;
 
-                if (i >= sequence.length - 50) {
+                if (i >= sequence.length - 300) {
                     const dispActual = label === "COLOUR"
                         ? (actualNum === 0 ? "RED/VIOLET" : actualNum === 5 ? "GREEN/VIOLET" : actual)
                         : actual;
@@ -3748,7 +3748,7 @@ function renderStrategyHistory(records, baseBet) {
                                 PASS ${wins} · FAIL ${losses} · Signals ${rows.length}
                                 · <span class="whitespace-nowrap">WAIT ${Math.max(0, valid.length - 10 - rows.length)}</span>
                             </p>
-                            <div class="overflow-x-auto mt-2">
+                            <div class="overflow-x-auto max-h-60 overflow-y-auto mt-2">
                                 <table class="w-full text-left text-[9px]">
                                     <thead class="text-slate-500"><tr>
                                         <th class="px-1 py-1">Period</th>
@@ -3770,7 +3770,7 @@ function renderStrategyHistory(records, baseBet) {
             : c.next === "SMALL" || c.next === "RED"
                 ? "text-rose-400" : "text-violet-400";
 
-        const recent = c.recent.slice(-50).reverse().map(r => `
+        const recent = c.recent.slice().reverse().map(r => `
             <tr class="border-t border-slate-800">
                 <td class="px-2 py-1 font-mono">${r.period}</td>
                 <td class="px-2 py-1">${r.signal}</td>
@@ -3806,7 +3806,7 @@ function renderStrategyHistory(records, baseBet) {
                 </div>
                 <details class="mt-2">
                     <summary class="cursor-pointer text-[10px] text-cyan-300">
-                        Latest ${c.recent.length} history · ${c.recentWins}/10 PASS (last 10)
+                        Latest ${c.recent.length} history · ${c.recentWins}/10 PASS · Max Streak: ${(() => { let mw=0,ml=0,cw=0,cl=0; for(const r of c.recent){if(r.pass){cw++;cl=0;if(cw>mw)mw=cw;}else{cl++;cw=0;if(cl>ml)ml=cl;}} return mw+'W/'+ml+'L'; })()}
                         · ${c.reversed ? "Next signal reversed" : "Original signal"}
                     </summary>
                     <div class="overflow-x-auto mt-2">
@@ -4022,7 +4022,7 @@ function renderStrategyHistory(records, baseBet) {
             const base = c.label === "COLOUR" ? 48 : 50;
             return { ...c, revNext, revWins, revLosses, revRate, revEdge: revRate - base };
         })
-        .filter(c => c.revNext !== c.next)
+        .filter(c => c.revRate > 50 && c.revNext !== c.next)
         .sort((a, b) => b.revEdge - a.revEdge || b.revRate - a.revRate)
 ;
 
@@ -4042,7 +4042,7 @@ function renderStrategyHistory(records, baseBet) {
 
         host.innerHTML += `<details open class="mt-4 rounded-xl border border-amber-700/60 bg-slate-950 p-3">
             <summary class="cursor-pointer flex items-center justify-between gap-2 flex-wrap mb-2.5">
-                <strong class="text-sm text-amber-300">▼ 🔄 REVERSED STRATEGIES MIRROR (${revCards.length} ALL OPPOSITES RANKED)</strong>
+                <strong class="text-sm text-amber-300">▼ 🔄 REVERSED STRATEGIES MIRROR (${revCards.length} TOP OPPOSITES &gt;50%)</strong>
                 <span class="text-[10px] text-slate-400">Tap to minimize/expand · Exact opposite of every strategy</span>
             </summary>
             <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 mt-2">${revGrid}</div>

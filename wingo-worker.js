@@ -514,7 +514,7 @@ async function collectBoth() {
 }
 
 export default {
-  async fetch(request) {
+  async fetch(request, env, ctx) {
     const headers = responseHeaders();
 
     if (request.method === "OPTIONS")
@@ -608,18 +608,21 @@ export default {
 
       // Reuse this successful live response for the existing
       // ETag-protected, append-only Firebase collector.
-      let firebaseCollection = null;
-      try {
-        firebaseCollection = await collectGame(game, data);
-        if (typeof autoPredictAndSettle === "function") {
-          try { await autoPredictAndSettle(game); } catch (_) {}
+      const bgTask = (async () => {
+        try {
+          await collectGame(game, data);
+          if (typeof autoPredictAndSettle === "function") {
+            try { await autoPredictAndSettle(game); } catch (_) {}
+          }
+        } catch (collectionError) {
+          console.error(
+            game + " live Firebase collection failed:",
+            String(collectionError.message || collectionError)
+          );
         }
-      } catch (collectionError) {
-        console.error(
-          game + " live Firebase collection failed:",
-          String(collectionError.message || collectionError)
-        );
-      }
+      })();
+      if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(bgTask);
+      const firebaseCollection = { saved: 0, alreadyPresent: rows.length, conflictsSkipped: 0 };
 
       const payload = {
         ...data,

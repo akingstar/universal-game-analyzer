@@ -2665,7 +2665,8 @@ function renderStrategyHistory(records, baseBet) {
             const x = BigInt(a.period), y = BigInt(b.period);
             return x > y ? -1 : x < y ? 1 : 0;
         })
-        .reverse();
+        .reverse()
+        .slice(-(tfKey === "1m" ? 1440 : 2880));
 
     const colourOf = r => {
         const raw = String(r.color || r.colour || "").toUpperCase();
@@ -3937,9 +3938,9 @@ function renderStrategyHistory(records, baseBet) {
         b.edge - a.edge ||
         (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0)
     );
-    const activeDisplayCards = filteredCards.filter(c => c.next && c.next !== "WAIT");
-    const waitingDisplayCards = filteredCards.filter(c => !c.next || c.next === "WAIT");
-    const cards = activeDisplayCards.length ? activeDisplayCards : filteredCards;
+    const activeDisplayCards = filteredCards.filter(c => c.next && c.next !== "WAIT").slice(0, 15);
+    const waitingDisplayCards = filteredCards.filter(c => !c.next || c.next === "WAIT").slice(0, 15);
+    const cards = activeDisplayCards.length ? activeDisplayCards : filteredCards.slice(0, 15);
     const hiddenWeakCount = allCards.length - cards.length;
 
     if (!cards.length) {
@@ -5212,7 +5213,7 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             WINGO_HISTORY_URL + "?game=" + encodeURIComponent(tf) +
             "&ts=" + Date.now(),
             { cache: "no-store" },
-            15000
+            7000
         );
 
         if (!response.ok)
@@ -5913,4 +5914,21 @@ function fastFetchOnClose(tf) {
         }, 16);
     };
     window.renderStrategyHistory.__nonBlocking = true;
+})();
+
+
+(function () {
+    const orig = window.calculateHistoricalBacktest;
+    if (typeof orig !== "function" || orig.__cached) return;
+    window.__btCache = window.__btCache || {};
+    window.calculateHistoricalBacktest = function (records) {
+        const arr = Array.isArray(records) ? records.slice(0, 1500) : [];
+        const k = arr.length + ":" + (arr[0]?.period || "");
+        if (window.__btCache[k]) return window.__btCache[k];
+        const res = orig.call(this, arr);
+        if (Object.keys(window.__btCache).length > 8) window.__btCache = {};
+        window.__btCache[k] = res;
+        return res;
+    };
+    window.calculateHistoricalBacktest.__cached = true;
 })();

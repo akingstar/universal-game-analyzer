@@ -222,6 +222,50 @@ function exportState() {
     }
 }
 
+function limitPerformanceRowsByTimeframe(rows) {
+    const supportedTimeframes = new Set(["30s", "1m", "3m", "5m"]);
+    const groupedPerformance = new Map();
+
+    if (!Array.isArray(rows)) return [];
+
+    for (const item of rows) {
+        if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+        if (!supportedTimeframes.has(item.timeframe)) continue;
+
+        if (!Number.isInteger(item.number) ||
+            item.number < 0 || item.number > 9 ||
+            !Number.isInteger(item.actualNumber) ||
+            item.actualNumber < 0 || item.actualNumber > 9) {
+            continue;
+        }
+
+        let normalizedPeriod;
+        try {
+            const rawPeriod = String(item.period);
+            if (!/^\d+$/.test(rawPeriod)) continue;
+            normalizedPeriod = BigInt(rawPeriod).toString();
+        } catch (_) {
+            continue;
+        }
+
+        if (!groupedPerformance.has(item.timeframe)) {
+            groupedPerformance.set(item.timeframe, []);
+        }
+
+        groupedPerformance.get(item.timeframe).push({
+            ...item,
+            period: normalizedPeriod
+        });
+    }
+
+    const restoredPerformance = [];
+
+    for (const group of groupedPerformance.values()) {
+        restoredPerformance.push(...group.slice(-2000));
+    }
+
+    return restoredPerformance;
+}
 function importState(input) {
     const file = input.files && input.files[0];
     input.value = "";
@@ -294,7 +338,7 @@ function importState(input) {
                 Array.isArray(predictionBackup.performance)) {
                 localStorage.setItem(
                     "wingo_performance_history_v1",
-                    JSON.stringify(predictionBackup.performance.slice(-2000))
+                    JSON.stringify(limitPerformanceRowsByTimeframe(predictionBackup.performance))
                 );
             }
         } catch (error) {
@@ -1158,7 +1202,7 @@ function renderWingoPerformanceDashboard() {
     }
 
     lines.push("");
-    lines.push("Saved actual evaluations: " + rows.length + " · Maximum 2,000");
+    lines.push("Saved actual evaluations: " + rows.length + " · Maximum 2,000 per timeframe");
     lines.push("Top-3 accuracy uses only records with saved Top-3 predictions.");
     lines.push("Historical performance is not a guarantee of future results.");
 

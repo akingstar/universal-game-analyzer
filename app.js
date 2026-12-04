@@ -5262,19 +5262,32 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         const newTopPeriod = quickMerged?.[0]?.period ? String(quickMerged[0].period) : "";
         latestWingoRecordsByTimeframe[tf] = quickMerged;
 
-        // Firebase is optional history storage; limit its waiting time.
-        const saved = await settleWithin(
+        // Paint new live result IMMEDIATELY without waiting for Firebase
+        if (isActive() && (!__hadData || newTopPeriod !== prevTopPeriod)) {
+            latestWingoRecords = quickMerged;
+            renderWingoHistory(quickMerged);
+        }
+
+        // Only fetch full Firebase history once every 5 minutes; use memory cache in between
+        window.__fbCache = window.__fbCache || {};
+        window.__fbCacheAt = window.__fbCacheAt || {};
+        const _fbFresh = Array.isArray(window.__fbCache[tf]) && window.__fbCache[tf].length && (Date.now() - (window.__fbCacheAt[tf] || 0) < 300000);
+        const saved = _fbFresh ? window.__fbCache[tf] : await settleWithin(
             loadSavedWingoHistory(tf).catch(error => {
                 console.warn("Saved " + tf + " history:", error);
                 return [];
             }),
-            5000,
+            4000,
             []
         );
+        if (Array.isArray(saved) && saved.length) {
+            window.__fbCache[tf] = saved;
+            window.__fbCacheAt[tf] = Date.now();
+        }
 
-        const merged = mergeWingoRecords(saved, liveRecords);
+        const merged = saved.length ? mergeWingoRecords(saved, quickMerged) : quickMerged;
         latestWingoRecordsByTimeframe[tf] = merged;
-        if (isActive() && (!__hadData || newTopPeriod !== prevTopPeriod)) {
+        if (isActive() && !__hadData) {
             latestWingoRecords = merged;
             renderWingoHistory(merged);
         }
@@ -5892,8 +5905,8 @@ function fastFetchOnClose(tf) {
     const prevTop = latestLiveWingoRecordsByTimeframe?.[tf]?.[0]?.period || "";
     (window.__fastFetchTimers[tf] || []).forEach(clearTimeout);
     window.__fastFetchTimers[tf] = [];
-    fetchWingoHistory(tf);
-    [1500, 3500, 6000].forEach(delay => {
+    setTimeout(() => fetchWingoHistory(tf), 900);
+    [2600, 4800, 7500].forEach(delay => {
         const tid = setTimeout(() => {
             const curTop = latestLiveWingoRecordsByTimeframe?.[tf]?.[0]?.period || "";
             if (!curTop || curTop === prevTop) fetchWingoHistory(tf);

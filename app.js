@@ -2319,6 +2319,15 @@ function renderUnifiedPredictionHub(records, baseBet, strategy) {
 
     const tf = (typeof globalState !== "undefined" && (globalState.activeTimeframe || globalState.timeframe)) || "30s";
     const latest = __getLatestSettledResult(tf);
+    if (latest && typeof window !== "undefined" && Array.isArray(window.__wingoLastCards) && typeof __evalCardAgainstLatest === "function") {
+        for (const c of window.__wingoLastCards) {
+            if (c && typeof c === "object") {
+                c.latestVerdict = __evalCardAgainstLatest(c.label, c.next, latest);
+                c.latestPeriod = latest.period;
+                c.latestNum = latest.num;
+            }
+        }
+    }
     const perModel = (window.__wingoPerModelNext && window.__wingoPerModelNext[tf]) || window.__wingoLastPerModelNext || {};
     const primary = perModel.ensemble || perModel.strategy84 || perModel.markov2 || perModel.ngram || perModel.recency || perModel.frequency || {};
 

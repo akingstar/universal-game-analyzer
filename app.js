@@ -2320,6 +2320,24 @@ function renderUnifiedPredictionHub(records, baseBet, strategy) {
     const tf = (typeof globalState !== "undefined" && (globalState.activeTimeframe || globalState.timeframe)) || "30s";
     const latest = __getLatestSettledResult(tf);
     if (latest && typeof window !== "undefined" && Array.isArray(window.__wingoLastCards) && typeof __evalCardAgainstLatest === "function") {
+        let changedVerdicts = false;
+        for (const c of window.__wingoLastCards) {
+            if (c && typeof c === "object") {
+                const nextVerdict = __evalCardAgainstLatest(c.label, c.next, latest);
+                if (c.latestVerdict !== nextVerdict || String(c.latestPeriod || "") !== String(latest.period)) {
+                    c.latestVerdict = nextVerdict;
+                    c.latestPeriod = latest.period;
+                    c.latestNum = latest.num;
+                    changedVerdicts = true;
+                }
+            }
+        }
+        if (changedVerdicts && typeof renderStrategyHistory === "function" && !window.__reRenderingStrategyHub) {
+            window.__reRenderingStrategyHub = true;
+            try { renderStrategyHistory(); } finally { window.__reRenderingStrategyHub = false; }
+        }
+    }
+    if (latest && typeof window !== "undefined" && Array.isArray(window.__wingoLastCards) && typeof __evalCardAgainstLatest === "function") {
         for (const c of window.__wingoLastCards) {
             if (c && typeof c === "object") {
                 c.latestVerdict = __evalCardAgainstLatest(c.label, c.next, latest);

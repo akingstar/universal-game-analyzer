@@ -2334,7 +2334,15 @@ function renderUnifiedPredictionHub(records, baseBet, strategy) {
         }
         if (changedVerdicts && typeof renderStrategyHistory === "function" && !window.__reRenderingStrategyHub) {
             window.__reRenderingStrategyHub = true;
-            try { renderStrategyHistory(); } finally { window.__reRenderingStrategyHub = false; }
+            try {
+                const __recList = Array.isArray(records) && records.length
+                    ? records
+                    : ((typeof latestWingoRecordsByTimeframe !== "undefined" && Array.isArray(latestWingoRecordsByTimeframe[tf]))
+                        ? latestWingoRecordsByTimeframe[tf]
+                        : (typeof latestWingoRecords !== "undefined" ? latestWingoRecords : undefined));
+                const __betVal = baseBet !== undefined ? baseBet : (typeof globalState !== "undefined" ? globalState.baseBet : undefined);
+                renderStrategyHistory(__recList, __betVal);
+            } finally { window.__reRenderingStrategyHub = false; }
         }
     }
     if (latest && typeof window !== "undefined" && Array.isArray(window.__wingoLastCards) && typeof __evalCardAgainstLatest === "function") {

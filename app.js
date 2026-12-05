@@ -2277,9 +2277,112 @@ function setPredHistoryFilter(mode) {
     if (typeof renderDashboard === "function") renderDashboard();
 }
 
+
+function __getLatestSettledResult(tf) {
+    const useTf = tf || ((typeof globalState !== "undefined" && (globalState.activeTimeframe || globalState.timeframe)) || "30s");
+    const list = (typeof latestWingoRecordsByTimeframe !== "undefined" && Array.isArray(latestWingoRecordsByTimeframe[useTf]))
+        ? latestWingoRecordsByTimeframe[useTf]
+        : [];
+    const valid = list
+        .filter(r => r && /^\d+$/.test(String(r.period)) && /^[0-9]$/.test(String(r.number).trim()))
+        .slice()
+        .sort((a, b) => {
+            const x = BigInt(a.period), y = BigInt(b.period);
+            return x > y ? 1 : x < y ? -1 : 0;
+        });
+    if (!valid.length) return null;
+    const last = valid[valid.length - 1];
+    const num = Number(last.number);
+    const size = String(last.size || (num >= 5 ? "BIG" : "SMALL")).toUpperCase();
+    const col = String(last.color || last.colour || (num === 0 ? "RED/VIOLET" : num === 5 ? "GREEN/VIOLET" : (num % 2 === 0 ? "RED" : "GREEN"))).toUpperCase();
+    return { period: String(last.period), num, size, col };
+}
+
+function __formatPerfStats(wins, total) {
+    const t = Math.max(0, Number(total) || 0);
+    const w = Math.max(0, Number(wins) || 0);
+    const pct = t > 0 ? ((w / t) * 100).toFixed(1) : "0.0";
+    return { w, t, pct, label: `${w}/${t} (${pct}%)` };
+}
+
+function renderUnifiedPredictionHub(records, baseBet, strategy) {
+    const anchor = document.getElementById("simpleActionLine");
+    if (!anchor || !anchor.parentNode) return;
+
+    let hub = document.getElementById("unifiedPredictionHub");
+    if (!hub) {
+        hub = document.createElement("div");
+        hub.id = "unifiedPredictionHub";
+        hub.className = "mt-3 rounded-2xl border border-cyan-500/40 bg-slate-950/95 p-3.5 text-left shadow-xl";
+        anchor.parentNode.insertBefore(hub, anchor);
+    }
+
+    const tf = (typeof globalState !== "undefined" && (globalState.activeTimeframe || globalState.timeframe)) || "30s";
+    const latest = __getLatestSettledResult(tf);
+    const perModel = (window.__wingoPerModelNext && window.__wingoPerModelNext[tf]) || window.__wingoLastPerModelNext || {};
+    const primary = perModel.ensemble || perModel.strategy84 || perModel.markov2 || perModel.ngram || perModel.recency || perModel.frequency || {};
+
+    const pNum = Number.isInteger(Number(primary.number ?? primary.digit)) ? Number(primary.number ?? primary.digit) : "--";
+    const pSize = String(primary.size || (pNum !== "--" ? (Number(pNum) >= 5 ? "BIG" : "SMALL") : "WAIT")).toUpperCase();
+    const pCol = String(primary.colour || primary.color || (pNum !== "--" ? (Number(pNum) === 0 ? "RED/VIOLET" : Number(pNum) === 5 ? "GREEN/VIOLET" : (Number(pNum) % 2 === 0 ? "RED" : "GREEN")) : "WAIT")).toUpperCase();
+
+    const histList = (typeof predictionState !== "undefined" && Array.isArray(predictionState.history)) ? predictionState.history : [];
+    const settled = histList.filter(x => x && Number.isInteger(Number(x.actualNumber)));
+    let wins = 0;
+    for (const row of settled) {
+        const expSize = String(row.size || (Number(row.number) >= 5 ? "BIG" : "SMALL")).toUpperCase();
+        const actSize = String(row.actualSize || (Number(row.actualNumber) >= 5 ? "BIG" : "SMALL")).toUpperCase();
+        if (expSize === actSize) wins++;
+    }
+    const stats = __formatPerfStats(wins, settled.length);
+    const lastRow = settled[0] || null;
+    let lastStatus = "WAIT";
+    if (lastRow) {
+        const expS = String(lastRow.size || (Number(lastRow.number) >= 5 ? "BIG" : "SMALL")).toUpperCase();
+        const actS = String(lastRow.actualSize || (Number(lastRow.actualNumber) >= 5 ? "BIG" : "SMALL")).toUpperCase();
+        lastStatus = expS === actS ? "PASS" : "FAIL";
+    }
+
+    const latestHtml = latest
+        ? `Latest #${escapeHtml(latest.period)}: <b class="text-white">${latest.num}</b> · <span class="${latest.size === "BIG" ? "text-emerald-300" : "text-rose-300"} font-bold">${latest.size}</span> · <span class="text-cyan-300 font-semibold">${escapeHtml(latest.col)}</span>`
+        : `Latest Result: <span class="text-slate-400">Syncing...</span>`;
+
+    const statusBadge = lastStatus === "PASS"
+        ? `<span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">PASS</span>`
+        : lastStatus === "FAIL"
+            ? `<span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-rose-500/20 text-rose-300 border border-rose-500/40">FAIL</span>`
+            : `<span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-slate-800 text-slate-300 border border-slate-700">WAIT</span>`;
+
+    const key = [tf, pSize, pCol, pNum, stats.label, lastStatus, latest ? `${latest.period}:${latest.num}` : "none", baseBet || "", strategy || ""].join("|");
+    if (hub.dataset.hubKey === key) return;
+    hub.dataset.hubKey = key;
+
+    hub.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/90">
+            <div class="flex items-center gap-2">
+                <span class="text-[11px] font-extrabold tracking-wide text-cyan-300">COMBINED SIGNAL (${escapeHtml(tf)})</span>
+                <span data-wingo-timer class="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-200 border border-cyan-500/30">--:--</span>
+            </div>
+            <div class="flex items-center gap-2 text-[11px]">
+                ${statusBadge}
+                <span class="font-bold text-white">${stats.label}</span>
+            </div>
+        </div>
+        <div class="mt-2.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="px-3 py-1 rounded-lg text-sm font-black ${pSize === "BIG" ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40" : "bg-rose-500/20 text-rose-300 border border-rose-500/40"}">${escapeHtml(pSize)}</span>
+                <span class="px-3 py-1 rounded-lg text-sm font-extrabold ${pCol.includes("GREEN") ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" : pCol.includes("VIOLET") ? "bg-purple-500/15 text-purple-300 border border-purple-500/30" : "bg-rose-500/15 text-rose-300 border border-rose-500/30"}">${escapeHtml(pCol)}</span>
+                <span class="px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-slate-900 text-cyan-200 border border-slate-700"># ${escapeHtml(String(pNum))}</span>
+            </div>
+            <div class="text-[11px] text-slate-300">${latestHtml}</div>
+        </div>
+    `;
+}
+
 function renderPredictionHistory(history, baseBet, strategy) {
     const host = document.getElementById("predictionHistory");
     if (!host) return;
+    renderUnifiedPredictionHub(history, baseBet, strategy);
 
     const allRows = (Array.isArray(history) ? history : []).slice(0, 30);
     const filterMode = window.__predHistoryFilter || "all";
@@ -6603,3 +6706,27 @@ function renderStrategyEnsemblePanel() {
             </div>
         </details>`;
 }
+
+
+(function __installWingoTimerWatchdog() {
+    if (window.__wingoTimerWatchdogInstalled) return;
+    window.__wingoTimerWatchdogInstalled = true;
+    const tick = () => {
+        try {
+            if (typeof updateWingoTimers === "function") updateWingoTimers();
+            const tf = (typeof globalState !== "undefined" && (globalState.activeTimeframe || globalState.timeframe)) || "30s";
+            const sec = tf === "1m" ? 60 : 30;
+            const rem = sec - (Math.floor(Date.now() / 1000) % sec);
+            const mm = String(Math.floor(rem / 60)).padStart(2, "0");
+            const ss = String(rem % 60).padStart(2, "0");
+            const txt = `${mm}:${ss}`;
+            document.querySelectorAll("[data-wingo-timer]").forEach(el => {
+                if (el.textContent !== txt) el.textContent = txt;
+            });
+        } catch (_e) {}
+    };
+    setInterval(tick, 500);
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) tick();
+    });
+})();

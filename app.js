@@ -4190,6 +4190,13 @@ function renderStrategyHistory(records, baseBet) {
     const waitingDisplayCards = fallbackPool.filter(c => !c.next || c.next === "WAIT").slice(0, 20);
     const cards = activeDisplayCards.length ? activeDisplayCards : fallbackPool.slice(0, 20);
     const hiddenWeakCount = allCards.length - cards.length;
+    if (typeof window !== "undefined") {
+        window.__wingoLastCards = cards.length ? cards : allCards;
+        if (typeof renderUnifiedPredictionHub === "function" && !window.__syncingUnifiedHub && !window.__reRenderingStrategyHub) {
+            window.__syncingUnifiedHub = true;
+            try { renderUnifiedPredictionHub(records, baseBet); } finally { window.__syncingUnifiedHub = false; }
+        }
+    }
 
     if (!cards.length) {
         host.innerHTML =

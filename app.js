@@ -5744,17 +5744,40 @@ function runOnDeviceWingoAI(records) {
         return sigmoid(zNext);
     }
 
-    function trainAndBacktest(seq) {
-        const w = Array(8).fill(0);
-        let bias = 0;
-        const lr = 0.06;
+    const tfAi = (typeof globalState !== "undefined" && globalState.activeTimeframe) || "30s";
+    const lastPeriodAi = String(valid[valid.length - 1].period);
+    const brainKey = "wingo_ai_brain_" + tfAi;
+    let brain = {};
+    try { brain = JSON.parse(localStorage.getItem(brainKey) || "{}"); } catch (_) { brain = {}; }
+    if (!brain || typeof brain !== "object") brain = {};
+
+    function trainAndBacktest(seq, tag) {
+        const F = 12;
+        const saved = brain[tag] && Array.isArray(brain[tag].w) && brain[tag].w.length === F ? brain[tag] : null;
+        const w = saved ? saved.w.slice() : Array(F).fill(0);
+        let bias = saved && typeof saved.bias === "number" ? saved.bias : 0;
+        let outcomes = saved && Array.isArray(saved.outcomes) ? saved.outcomes.slice(-15) : [];
         const sigmoid = z => 1 / (1 + Math.exp(-Math.max(-10, Math.min(10, z))));
+        const patBias = (idx, k) => {
+            if (idx < k + 5) return 0;
+            let m = 0, ones = 0;
+            const winStart = Math.max(k, idx - 180);
+            for (let i = winStart; i < idx - k; i++) {
+                let ok = true;
+                for (let d = 0; d < k; d++) if (seq[i + d] !== seq[idx - k + d]) { ok = false; break; }
+                if (ok) { m++; if (seq[i + k]) ones++; }
+            }
+            return m ? ((ones / m) - 0.5) * 2 : 0;
+        };
         const featAt = idx => {
             let streak = 0;
             const last = seq[idx - 1];
             for (let k = idx - 1; k >= 0 && seq[k] === last; k--) streak++;
             const s10 = seq.slice(Math.max(0, idx - 10), idx);
             const s20 = seq.slice(Math.max(0, idx - 20), idx);
+            let flips = 0;
+            for (let i = 1; i < s10.length; i++) if (s10[i] !== s10[i - 1]) flips++;
+            const altRate = s10.length > 1 ? (flips / (s10.length - 1) - 0.5) * 2 : 0;
             return [
                 seq[idx - 1] ? 1 : -1,
                 seq[idx - 2] ? 1 : -1,
@@ -5763,32 +5786,57 @@ function runOnDeviceWingoAI(records) {
                 seq[idx - 5] ? 1 : -1,
                 Math.min(1, streak / 5) * (last ? 1 : -1),
                 (s10.reduce((a, b) => a + b, 0) / s10.length - 0.5) * 2,
-                (s20.reduce((a, b) => a + b, 0) / s20.length - 0.5) * 2
+                (s20.reduce((a, b) => a + b, 0) / s20.length - 0.5) * 2,
+                patBias(idx, 2),
+                patBias(idx, 3),
+                altRate,
+                (Number(valid[idx - 1]?.period?.slice(-1) || 0) % 2 === 1) ? 1 : -1
             ];
         };
-        const start = Math.max(20, seq.length - 400);
+
+        // Learn from own mistake on the latest settled period (2x penalty on FAIL)
+        if (saved && saved.lastPeriod && saved.lastPeriod !== lastPeriodAi && saved.lastFeat && saved.lastPred != null) {
+            const actual = seq[seq.length - 1];
+            const passed = (saved.lastPred >= 0.5 ? 1 : 0) === actual;
+            outcomes.push(passed ? 1 : 0);
+            if (outcomes.length > 15) outcomes = outcomes.slice(-15);
+            const lrErr = passed ? 0.05 : 0.14;
+            const err = actual - saved.lastPred;
+            bias += lrErr * err;
+            for (let j = 0; j < F; j++) w[j] = Math.max(-3, Math.min(3, w[j] + lrErr * err * saved.lastFeat[j]));
+        }
+
+        const start = Math.max(20, seq.length - 250);
         let hits = 0, tested = 0;
         for (let i = start; i < seq.length; i++) {
             const x = featAt(i);
             let z = bias;
-            for (let j = 0; j < 8; j++) z += w[j] * x[j];
+            for (let j = 0; j < F; j++) z += w[j] * x[j];
             const pred = sigmoid(z);
             if (i >= seq.length - 60) {
                 tested++;
                 if ((pred >= 0.5 ? 1 : 0) === seq[i]) hits++;
             }
             const err = seq[i] - pred;
+            const lr = (pred >= 0.5 ? 1 : 0) === seq[i] ? 0.04 : 0.08;
             bias += lr * err;
-            for (let j = 0; j < 8; j++) w[j] += lr * err * x[j];
+            for (let j = 0; j < F; j++) w[j] = Math.max(-3, Math.min(3, w[j] + lr * err * x[j]));
         }
         const xNext = featAt(seq.length);
         let zNext = bias;
-        for (let j = 0; j < 8; j++) zNext += w[j] * xNext[j];
-        return { prob: sigmoid(zNext), acc: tested ? (hits / tested * 100) : 50 };
+        for (let j = 0; j < F; j++) zNext += w[j] * xNext[j];
+        let rawProb = sigmoid(zNext);
+        const recent10 = outcomes.slice(-10);
+        const autoFlipped = recent10.length >= 8 && recent10.reduce((a, b) => a + b, 0) <= 4;
+        const prob = autoFlipped ? (1 - rawProb) : rawProb;
+
+        brain[tag] = { w, bias, outcomes, lastPeriod: lastPeriodAi, lastPred: rawProb, lastFeat: xNext };
+        return { prob, acc: tested ? (hits / tested * 100) : 50 };
     }
 
-    const bsRes = trainAndBacktest(bs);
-    const colRes = trainAndBacktest(col);
+    const bsRes = trainAndBacktest(bs, "bs");
+    const colRes = trainAndBacktest(col, "col");
+    try { localStorage.setItem(brainKey, JSON.stringify(brain)); } catch (_) {}
     const pBig = bsRes.prob;
     const pGreen = colRes.prob;
     const wantBig = pBig >= 0.5;

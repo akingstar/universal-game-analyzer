@@ -2,6 +2,7 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 const assert = require("assert");
+const vm = require("vm");
 const { execFileSync, spawnSync } = require("child_process");
 
 const root = path.resolve(__dirname, "..");
@@ -517,6 +518,74 @@ async function saveWingoHistory(tf, records) {
   assert.match(recovery, /number: Number\(item\.number\)/);
   assert.match(recovery, /actualNumber: Number\(/);
   assert.match(source, /const normalizePerformanceRows = rows =>/);
+  const helperStart = source.indexOf("function limitPerformanceRowsByTimeframe(");
+  const helperEnd = source.indexOf(String.fromCharCode(10) + "function importState(input)", helperStart);
+  assert.notStrictEqual(helperStart, -1, "Timeframe restore helper missing");
+  assert.notStrictEqual(helperEnd, -1, "Timeframe restore helper boundary missing");
+
+  const restoreSandbox = {};
+  vm.runInNewContext(
+    source.slice(helperStart, helperEnd) +
+      "\nthis.limitPerformanceRowsByTimeframe = limitPerformanceRowsByTimeframe;",
+    restoreSandbox
+  );
+
+  const sampleRows = [];
+  for (let i = 0; i < 2005; i++) {
+    sampleRows.push({
+      timeframe: "30s",
+      period: String(1000000 + i),
+      number: i % 10,
+      actualNumber: (i + 1) % 10
+    });
+  }
+  for (let i = 0; i < 2003; i++) {
+    sampleRows.push({
+      timeframe: "1m",
+      period: String(2000000 + i),
+      number: i % 10,
+      actualNumber: (i + 1) % 10
+    });
+  }
+  sampleRows.push(
+    null,
+    "invalid",
+    [],
+    { timeframe: "10m", period: "300", number: 1, actualNumber: 2 },
+    { timeframe: "30s", period: "bad-period", number: 1, actualNumber: 2 },
+    { timeframe: "1m", period: "300", number: 10, actualNumber: 2 },
+    { timeframe: "1m", period: "301", number: 1, actualNumber: -1 }
+  );
+
+  const restored = JSON.parse(JSON.stringify(
+    restoreSandbox.limitPerformanceRowsByTimeframe(sampleRows)
+  ));
+  const rows30s = restored.filter(row => row.timeframe === "30s");
+  const rows1m = restored.filter(row => row.timeframe === "1m");
+
+  assert.strictEqual(rows30s.length, 2000, "30s must retain 2,000 rows");
+  assert.strictEqual(rows1m.length, 2000, "1m must retain 2,000 rows");
+  assert.strictEqual(rows30s[0].period, "1000005", "30s must retain newest rows");
+  assert.strictEqual(rows1m[0].period, "2000003", "1m must retain newest rows");
+  assert.strictEqual(restored.length, 4000, "Both timeframes must be preserved");
+  assert.ok(
+    restored.every(row =>
+      ["30s", "1m", "3m", "5m"].includes(row.timeframe) &&
+      Number.isInteger(row.number) && row.number >= 0 && row.number <= 9 &&
+      Number.isInteger(row.actualNumber) &&
+      row.actualNumber >= 0 && row.actualNumber <= 9 &&
+      /^\d+$/.test(row.period)
+    ),
+    "Restore must exclude unsupported or malformed performance rows"
+  );
+  assert.ok(
+    source.includes("limitPerformanceRowsByTimeframe(predictionBackup.performance)"),
+    "Backup restore must use the tested timeframe helper"
+  );
+  assert.ok(
+    source.includes("Maximum 2,000 per timeframe"),
+    "Dashboard must show the per-timeframe evaluation limit"
+  );
   assert.ok(
     recovery.includes("/^\\d+$/.test"),
     "Locked recovery must validate numeric periods correctly"
@@ -690,6 +759,67 @@ async function saveWingoHistory(tf, records) {
   assert.ok(weakColour, "Strong B/S result should remain available");
   assert.strictEqual(weakColour.col, "—",
     "Weak colour models must not force a colour prediction");
+
+}
+
+// Strategy Ensemble + Behaviour Matrix Tests (A, B, C)
+{
+  const ensVm = require("vm");
+  const ensSrc = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  const ensStart = ensSrc.indexOf("// STRATEGY ENSEMBLE + BEHAVIOUR MATRIX");
+  assert.ok(ensStart !== -1, "Strategy Ensemble block missing in app.js");
+  const ensSandbox = { Math, Array, Object, Number, String, Boolean, Proxy, Reflect, Map, Set, console };
+  ensVm.runInNewContext(
+    ensSrc.slice(ensStart) + "\nthis.STRATEGY_REGISTRY = STRATEGY_REGISTRY; this.runStrategyEnsembleAnalyzer = runStrategyEnsembleAnalyzer;",
+    ensSandbox
+  );
+
+  function makePrng(seed) {
+    let s = seed >>> 0;
+    return () => {
+      s = (1664525 * s + 1013904223) >>> 0;
+      return s / 4294967296;
+    };
+  }
+
+  // Test A: Pure random 0/1 sequence (5000 rounds across 20 runs) -> ~50% holdout & WAIT in >=95% runs
+  let waitRuns = 0;
+  for (let run = 0; run < 20; run++) {
+    const rnd = makePrng(1000 + run * 97);
+    const seq = Array.from({ length: 5000 }, () => (rnd() < 0.5 ? 1 : 0));
+    const res = ensSandbox.runStrategyEnsembleAnalyzer(seq, "30s");
+    assert.ok(res.holdout.accuracy >= 30 && res.holdout.accuracy <= 70, "Holdout acc sane: " + res.holdout.accuracy);
+    if (res.signal === "WAIT: No statistical edge") waitRuns++;
+  }
+  assert.ok(waitRuns >= 19, "Expected >=95% WAIT on pure random runs, got " + waitRuns + "/20");
+
+  // Test B: Biased sequence P(1 | last=1) = 0.65, P(0 | last=0) = 0.65 -> significant edge detected
+  const rndB = makePrng(424242);
+  const biasedSeq = [1];
+  for (let i = 1; i < 1200; i++) {
+    const prev = biasedSeq[i - 1];
+    const pSame = 0.72;
+    biasedSeq.push(rndB() < pSame ? prev : 1 - prev);
+  }
+  const resB = ensSandbox.runStrategyEnsembleAnalyzer(biasedSeq, "30s");
+  assert.notStrictEqual(resB.signal, "WAIT: No statistical edge", "Biased sequence should detect statistical edge");
+  assert.ok(resB.holdout.z > 2, "Holdout z-score should exceed 2 on biased sequence, got " + resB.holdout.z);
+
+  // Test C: Strict no-lookahead check via Proxy
+  const baseSeq = Array.from({ length: 100 }, (_, i) => (i % 3 === 0 ? 1 : 0));
+  for (const strat of ensSandbox.STRATEGY_REGISTRY) {
+    const idx = 60;
+    const guarded = new Proxy(baseSeq, {
+      get(target, prop) {
+        if (typeof prop === "string" && /^\d+$/.test(prop) && Number(prop) >= idx) {
+          throw new Error("Look-ahead violation in " + strat.id + " at index " + prop);
+        }
+        return Reflect.get(target, prop);
+      }
+    });
+    const pOut = strat.predict(guarded, idx);
+    assert.ok(pOut >= 0 && pOut <= 1, "Probability in [0,1] for " + strat.id);
+  }
 }
 
 console.log("ALL REGRESSION TESTS PASSED");

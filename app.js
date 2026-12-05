@@ -2453,11 +2453,16 @@ function renderPredictionHistory(history, baseBet, strategy) {
         } else if (filterMode !== "all") {
             return "";
         }
+        const rowVerdict = hasActual
+            ? (okSize ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">PASS</span>` : `<span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-rose-500/20 text-rose-300 border border-rose-500/40">FAIL</span>`)
+            : `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800 text-slate-400">WAIT</span>`;
+        const runTotal = bsTotal;
+        const runPct = runTotal ? ((bsPass / runTotal) * 100).toFixed(1) + "%" : "0.0%";
         return `<tr class="border-t border-slate-800/80 hover:bg-slate-900/50">
             <td class="px-1.5 py-2 font-mono text-[9px] text-slate-300" title="${escapeHtml(item.period)}">${escapeHtml(String(item.period).slice(-6))}</td>
             <td class="px-2 py-2 text-[10px]"><b class="text-cyan-300">${escapeHtml(pNum)}</b> · ${sizeSpan(pSize)} · ${colSpan(pCol)}</td>
             <td class="px-2 py-2 text-[10px]">${actualHtml}</td>
-            <td class="px-2 py-2 text-[10px]">${resultHtml}</td>
+            <td class="px-2 py-2 text-[10px]"><div class="flex flex-col gap-1">${resultHtml}<div class="flex items-center gap-1.5 text-[9px]">${rowVerdict}<span class="font-mono text-slate-300 font-bold">${bsPass}/${runTotal} (${runPct})</span></div></div></td>
         </tr>`;
     }).join("");
 

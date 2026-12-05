@@ -666,7 +666,7 @@ function selectWingoPredictionModel(records) {
     return result;
 }
 function selectWingoPredictionModelRaw(records) {
-    const methods = ["ensemble", "markov2", "ngram", "transition", "recency", "frequency"];
+    const methods = ["ensemble", "strategy84", "markov2", "ngram", "transition", "recency", "frequency"];
 
     // Canonical period order: oldest first, independent of input ordering.
     // Conflicting duplicate periods are excluded from model training.
@@ -703,6 +703,39 @@ function selectWingoPredictionModelRaw(records) {
         })
         .map(([, number]) => number)
         .slice(-400);
+
+        function buildStrategy84Scores(hist) {
+            const base = Array(10).fill(0);
+            if (hist.length >= 3) {
+                const n1 = hist[hist.length - 1], n2 = hist[hist.length - 2], n3 = hist[hist.length - 3];
+                const w3 = (((3 * n1 + 2 * n2 + n3) % 10) + 10) % 10;
+                base[w3] += 1.3;
+                base[(w3 + 5) % 10] += 0.45;
+            }
+            const last = hist[hist.length - 1];
+            for (let i = 0; i < hist.length - 1; i++) {
+                if (hist[i] === last) {
+                    base[hist[i + 1]] += 0.35 + 0.35 * (i / Math.max(1, hist.length - 1));
+                }
+            }
+            if (!base.some(Boolean)) {
+                hist.slice(-12).forEach((n, i, arr) => { base[n] += Math.pow(0.8, arr.length - 1 - i); });
+            }
+            const ref = Array(10).fill(0);
+            hist.slice(-12).forEach((n, i, arr) => { ref[n] += Math.pow(0.8, arr.length - 1 - i); });
+            let bTop = 0, rTop = 0;
+            for (let d = 1; d < 10; d++) {
+                if (base[d] > base[bTop]) bTop = d;
+                if (ref[d] > ref[rTop]) rTop = d;
+            }
+            if (bTop === rTop && ((bTop >= 5) === (rTop >= 5))) {
+                const maxB = Math.max(...base);
+                const inv = Array(10).fill(0);
+                for (let d = 0; d < 10; d++) inv[9 - d] = Math.max(0.05, (maxB - base[d]) + 0.15);
+                return inv;
+            }
+            return base;
+        }
 
     function guess(h, method) {
         if (!h.length) return [];
@@ -768,10 +801,13 @@ function selectWingoPredictionModelRaw(records) {
             }
             if (!scores.some(Boolean)) h.slice(-12).forEach((n, i, arr) => { scores[n] += Math.pow(0.8, arr.length - 1 - i); });
         } else if (method === "ensemble") {
-            ["ngram", "transition", "recency", "markov2"].forEach(sub => {
+            ["strategy84", "ngram", "transition", "recency", "markov2"].forEach(sub => {
                 const g = guess(h, sub);
                 g.forEach((d, idx) => { scores[d] += (3 - idx); });
             });
+        } else if (method === "strategy84") {
+            const s84 = buildStrategy84Scores(h);
+            for (let d = 0; d < 10; d++) scores[d] += s84[d];
         } else {
             h.slice(-12).forEach(n => scores[n]++);
         }

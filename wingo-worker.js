@@ -332,7 +332,7 @@ async function writeCronStatus(summary) {
 
 
 function workerSelectModel(history) {
-  const methods = ["ngram", "transition", "recency", "frequency"];
+  const methods = ["strategy84", "ngram", "transition", "recency", "frequency"];
   function guess(h, method) {
     if (!h.length) return [];
     const scores = Array(10).fill(0);
@@ -369,6 +369,9 @@ function workerSelectModel(history) {
       }
     } else if (method === "recency") {
       h.slice(-15).forEach((n, i, arr) => { scores[n] += Math.pow(0.75, arr.length - 1 - i); });
+    } else if (method === "strategy84") {
+      const s84 = buildWorkerStrategy84(h);
+      for (let d = 0; d < 10; d++) scores[d] += s84[d];
     } else {
       h.slice(-30).forEach(n => scores[n]++);
     }

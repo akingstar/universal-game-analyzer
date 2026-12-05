@@ -2440,6 +2440,38 @@ function __evalHistoryRowVerdict(row) {
     return expSize === actSize ? "PASS" : "FAIL";
 }
 
+function __computeBestPlayTime(rows) {
+    const slotMap = new Map();
+    for (const r of (Array.isArray(rows) ? rows : [])) {
+        if (!Number.isInteger(Number(r && r.actualNumber))) continue;
+        const pNum = Number(r.number);
+        const pSize = String(r.size || (pNum >= 5 ? "BIG" : "SMALL")).toUpperCase();
+        const aSize = String(r.actualSize || (Number(r.actualNumber) >= 5 ? "BIG" : "SMALL")).toUpperCase();
+        const pass = pSize === aSize;
+        const rawTs = r.timestamp || r.time || r.settledAt || r.createdAt || "";
+        let slotLabel = "";
+        const dt = rawTs ? new Date(rawTs) : null;
+        if (dt && !Number.isNaN(dt.getTime())) {
+            const hh = String(dt.getHours()).padStart(2, "0");
+            const mm = dt.getMinutes() < 30 ? "00" : "30";
+            slotLabel = `${hh}:${mm}`;
+        } else {
+            const perStr = String(r.period || "");
+            const tail = perStr.slice(-2);
+            slotLabel = tail ? `Slot-${tail}` : "Live-Window";
+        }
+        const cur = slotMap.get(slotLabel) || { slot: slotLabel, wins: 0, total: 0 };
+        cur.total++;
+        if (pass) cur.wins++;
+        slotMap.set(slotLabel, cur);
+    }
+    const list = Array.from(slotMap.values()).map(s => ({
+        ...s,
+        rate: s.total ? (s.wins / s.total) * 100 : 0
+    })).sort((a, b) => b.rate - a.rate || b.wins - a.wins || b.total - a.total);
+    return list[0] || null;
+}
+
 function renderPredictionHistory(history, baseBet, strategy) {
     const host = document.getElementById("predictionHistory");
     if (!host) return;

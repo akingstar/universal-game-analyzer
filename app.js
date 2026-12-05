@@ -2419,7 +2419,12 @@ function renderUnifiedPredictionHub(records, baseBet, strategy) {
             </div>
             <div class="flex flex-col items-start sm:items-end gap-1 text-[11px] text-slate-300">
                 <div>${latestHtml}</div>
-                <div class="text-[10px] font-mono text-cyan-300/90">Strategies: ${escapeHtml(consensusLabel)}</div>
+                <div class="flex flex-wrap items-center gap-1 text-[10px] font-mono">
+                    <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">P:${cPass}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 font-bold">F:${cFail}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">W:${cWait}</span>
+                    <span class="text-cyan-300/90 ml-1">${escapeHtml(stats.label || "0/0 (0.0%)")}</span>
+                </div>
             </div>
         </div>
     `;

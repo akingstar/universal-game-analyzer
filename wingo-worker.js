@@ -623,11 +623,11 @@ export default {
     }
 
     try {
+      const liveHeaders = typeof buildUpstreamHeaderProfiles === "function"
+        ? buildUpstreamHeaderProfiles(ENDPOINTS[game])[0]
+        : { "Accept": "application/json", "User-Agent": "Mozilla/5.0" };
       const upstream = await fetch(ENDPOINTS[game], {
-        headers: {
-          "Accept": "application/json",
-          "User-Agent": "Mozilla/5.0"
-        },
+        headers: liveHeaders,
         cf: { cacheTtl: 0, cacheEverything: false }
       });
 

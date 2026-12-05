@@ -4145,6 +4145,32 @@ function renderStrategyHistory(records, baseBet) {
         return;
     }
 
+    const __cardLatest = __getLatestSettledResult(tfKey);
+    const __cardBadge = (c) => {
+        const w = Number(c.wins) || 0;
+        const t = Number(c.tested) || (w + (Number(c.losses) || 0));
+        const pct = t > 0 ? ((w / t) * 100).toFixed(1) : (parseFloat(c.rate) || 0).toFixed(1);
+        let verdict = "WAIT";
+        if (__cardLatest && c.next && c.next !== "WAIT") {
+            const nxt = String(c.next).toUpperCase();
+            if (nxt === "BIG" || nxt === "SMALL") {
+                verdict = nxt === __cardLatest.size ? "PASS" : "FAIL";
+            } else if (["RED", "GREEN", "VIOLET"].some(k => nxt.includes(k))) {
+                verdict = __cardLatest.col.includes(nxt) ? "PASS" : "FAIL";
+            } else if (/^[0-9]$/.test(nxt.trim())) {
+                verdict = Number(nxt.trim()) === __cardLatest.num ? "PASS" : "FAIL";
+            }
+        }
+        const vClass = verdict === "PASS"
+            ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+            : verdict === "FAIL"
+                ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
+                : "bg-slate-800 text-slate-300 border-slate-700";
+        const latestTag = __cardLatest
+            ? `<span class="text-[9px] font-mono text-slate-400">#${escapeHtml(String(__cardLatest.period).slice(-4))}=${__cardLatest.num}(${__cardLatest.size[0]})</span>`
+            : "";
+        return `<div class="mt-1.5 pt-1.5 border-t border-slate-800/80 flex items-center justify-between gap-1 text-[9px]"><span class="px-1.5 py-0.5 rounded border font-extrabold ${vClass}">${verdict}</span><span class="font-mono font-bold text-cyan-200">${w}/${t} (${pct}%)</span>${latestTag}</div>`;
+    };
     const latestPeriod = valid.length ? String(valid[valid.length - 1].period) : "";
     const period = latestPeriod
         ? (BigInt(latestPeriod) + 1n)

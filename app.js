@@ -272,7 +272,13 @@ function importState(input) {
     if (!file) return;
 
     file.text().then(text => {
-        const data = JSON.parse(text);
+        let data = null;
+        try {
+            data = JSON.parse(text);
+        } catch (error) {
+            console.warn("Backup file JSON invalid:", error);
+            return;
+        }
         const tfs = ["30s", "1m", "3m", "5m"];
 
         const valid = data &&
@@ -4472,9 +4478,13 @@ function renderDashboard() {
         __rdPending = false;
         const __t0 = performance.now();
         try { renderDashboardNow(); } catch (e) { console.error("renderDashboard failed:", e); }
-        setTimeout(() => { try { renderLcgCard(); } catch (e) { console.warn("LCG card:", e); } }, 30);
-        setTimeout(() => { try { renderHardcorePatternCard(); } catch (e) { console.warn("Hardcore card:", e); } }, 35);
-        setTimeout(() => { try { renderStrategyEnsemblePanel(); } catch (e) { console.warn("Ensemble panel:", e); } }, 45);
+        clearTimeout(window.__subCardTimer);
+        window.__subCardTimer = setTimeout(() => {
+            if (document.hidden) return;
+            try { renderLcgCard(); } catch (e) { console.warn("LCG card:", e); }
+            try { renderHardcorePatternCard(); } catch (e) { console.warn("Hardcore card:", e); }
+            try { renderStrategyEnsemblePanel(); } catch (e) { console.warn("Ensemble panel:", e); }
+        }, 60);
         try {
             let b = document.getElementById("__perf");
             if (!b) {
@@ -5084,7 +5094,7 @@ async function syncFirebaseState() {
 }
 
 async function loadFirebaseState() {
-    if (!FIREBASE_STATE_SYNC_ENABLED) { setIntegrationStatus("firebaseStatus", "Cloud history sync enabled", true); return; }
+    if (!FIREBASE_STATE_SYNC_ENABLED) { setIntegrationStatus("firebaseStatus", CLOUD_WRITES_ENABLED ? "Cloud history sync enabled" : "Local persistence mode (cloud writes off)", true); return; }
     try {
         const response = await fetchWithTimeout(FIREBASE_STATE_URL, {
             cache: "no-store"
@@ -5340,8 +5350,11 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         // Automatic PASS/FAIL uses only fresh live results and exact period matches.
 
         if (isActive()) {
+            const topAfter = merged?.[0]?.period ? String(merged[0].period) : "";
             latestWingoRecords = merged;
-            renderWingoHistory(merged);
+            if (!__hadData || topAfter !== newTopPeriod || saved.length > 0) {
+                renderWingoHistory(merged);
+            }
 
             setIntegrationStatus(
                 "apiStatus",
@@ -5353,7 +5366,9 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
                         : " · PREDICTION CLOUD ERROR: " + String(cloudSyncResult.error || "Unknown error").slice(0, 180) + ""),
                 cloudSyncResult.ok
             );
-            renderDashboard();
+            if (!__hadData || topAfter !== prevTopPeriod || saved.length > 0) {
+                renderDashboard();
+            }
         }
 
         // Saving to Firebase is also time-limited and cannot block refreshes.

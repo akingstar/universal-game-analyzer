@@ -456,18 +456,18 @@ async function autoPredictAndSettle(game) {
   }
 
   if (Object.keys(lockPatch).length) {
-    await fetch(FIREBASE + "/universal-game-analyzer/predictions/locked/" + game + "/byPeriod.json", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(lockPatch)
-    });
+    const lockRes = await fetch(
+      FIREBASE + "/universal-game-analyzer/predictions/locked/" + game + "/byPeriod.json",
+      { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(lockPatch) }
+    );
+    if (!lockRes.ok) throw new Error("Firebase lock PATCH HTTP " + lockRes.status);
   }
   if (Object.keys(perfPatch).length) {
-    await fetch(FIREBASE + "/universal-game-analyzer/predictions/performance/" + game + "/byPeriod.json", {
-      method: "PATCH",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(perfPatch)
-    });
+    const perfRes = await fetch(
+      FIREBASE + "/universal-game-analyzer/predictions/performance/" + game + "/byPeriod.json",
+      { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(perfPatch) }
+    );
+    if (!perfRes.ok) throw new Error("Firebase perf PATCH HTTP " + perfRes.status);
   }
   return { ok: true, lockedPatched: Object.keys(lockPatch).length, perfPatched: Object.keys(perfPatch).length, nextPeriod };
 }

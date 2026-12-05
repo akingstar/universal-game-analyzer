@@ -6709,6 +6709,7 @@ function renderStrategyEnsemblePanel() {
 
 
 (function __installWingoTimerWatchdog() {
+    if (typeof window === "undefined" || typeof document === "undefined") return;
     if (window.__wingoTimerWatchdogInstalled) return;
     window.__wingoTimerWatchdogInstalled = true;
     const tick = () => {

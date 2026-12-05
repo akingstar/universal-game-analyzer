@@ -2353,7 +2353,15 @@ function renderUnifiedPredictionHub(records, baseBet, strategy) {
             ? `<span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-rose-500/20 text-rose-300 border border-rose-500/40">FAIL</span>`
             : `<span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-slate-800 text-slate-300 border border-slate-700">WAIT</span>`;
 
-    const key = [tf, pSize, pCol, pNum, stats.label, lastStatus, latest ? `${latest.period}:${latest.num}` : "none", baseBet || "", strategy || ""].join("|");
+    const cardPool = Array.isArray(window.__wingoLastCards) ? window.__wingoLastCards : [];
+    let cPass = 0, cFail = 0, cWait = 0;
+    for (const c of cardPool) {
+        if (!c || !c.latestVerdict || c.latestVerdict === "WAIT") cWait++;
+        else if (c.latestVerdict === "PASS") cPass++;
+        else if (c.latestVerdict === "FAIL") cFail++;
+    }
+    const consensusLabel = (cPass + cFail) > 0 ? `P:${cPass} F:${cFail} W:${cWait}` : "No card verdicts yet";
+    const key = [tf, pSize, pCol, pNum, stats.label, lastStatus, consensusLabel, latest ? `${latest.period}:${latest.num}` : "none", baseBet || "", strategy || ""].join("|");
     if (hub.dataset.hubKey === key) return;
     hub.dataset.hubKey = key;
 
@@ -2374,7 +2382,10 @@ function renderUnifiedPredictionHub(records, baseBet, strategy) {
                 <span class="px-3 py-1 rounded-lg text-sm font-extrabold ${pCol.includes("GREEN") ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" : pCol.includes("VIOLET") ? "bg-purple-500/15 text-purple-300 border border-purple-500/30" : "bg-rose-500/15 text-rose-300 border border-rose-500/30"}">${escapeHtml(pCol)}</span>
                 <span class="px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-slate-900 text-cyan-200 border border-slate-700"># ${escapeHtml(String(pNum))}</span>
             </div>
-            <div class="text-[11px] text-slate-300">${latestHtml}</div>
+            <div class="flex flex-col items-start sm:items-end gap-1 text-[11px] text-slate-300">
+                <div>${latestHtml}</div>
+                <div class="text-[10px] font-mono text-cyan-300/90">Strategies: ${escapeHtml(consensusLabel)}</div>
+            </div>
         </div>
     `;
 }

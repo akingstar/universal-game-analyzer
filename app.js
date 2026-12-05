@@ -2882,6 +2882,26 @@ function turnStratPage(uid, delta) {
     if (lbl) lbl.textContent = `Page ${info.cur + 1}/${info.totalPages} (${info.start}-${info.end})`;
 }
 
+function __renderStrategyCardPerf(c, latest) {
+    const w = Number(c && c.wins) || 0;
+    const t = Number(c && c.tested) || (w + (Number(c && c.losses) || 0));
+    const pct = t > 0 ? ((w / t) * 100).toFixed(1) : (parseFloat(c && c.rate) || 0).toFixed(1);
+    const verdict = (c && c.latestVerdict)
+        ? String(c.latestVerdict).toUpperCase()
+        : ((typeof __evalCardAgainstLatest === "function" && latest)
+            ? __evalCardAgainstLatest(c.label, c.next, latest)
+            : "WAIT");
+    const badgeCls = verdict === "PASS"
+        ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+        : verdict === "FAIL"
+            ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
+            : "bg-slate-800 text-slate-300 border-slate-700";
+    const latTag = latest
+        ? `<span class="text-[9px] font-mono text-slate-400">#${escapeHtml(String(latest.period).slice(-4))}=${latest.num}(${latest.size[0]})</span>`
+        : "";
+    return `<div class="mt-1.5 pt-1.5 border-t border-slate-800/80 flex items-center justify-between gap-1 text-[9px]"><span class="px-1.5 py-0.5 rounded border font-extrabold ${badgeCls}">${escapeHtml(verdict)}</span><span class="font-mono font-bold text-cyan-200">${w}/${t} (${pct}%)</span>${latTag}</div>`;
+}
+
 function renderStrategyHistory(records, baseBet) {
     const host = document.getElementById("strategyHistory");
     if (!host) return;

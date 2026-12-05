@@ -2430,12 +2430,39 @@ function renderUnifiedPredictionHub(records, baseBet, strategy) {
     `;
 }
 
+function __evalHistoryRowVerdict(row) {
+    if (!row || typeof row !== "object") return "WAIT";
+    const actNum = Number(row.actualNumber);
+    if (!Number.isInteger(actNum)) return "WAIT";
+    const expSize = String(row.size || (Number(row.number) >= 5 ? "BIG" : "SMALL")).toUpperCase();
+    const actSize = String(row.actualSize || (actNum >= 5 ? "BIG" : "SMALL")).toUpperCase();
+    if (!expSize || expSize === "WAIT") return "WAIT";
+    return expSize === actSize ? "PASS" : "FAIL";
+}
+
 function renderPredictionHistory(history, baseBet, strategy) {
     const host = document.getElementById("predictionHistory");
     if (!host) return;
     renderUnifiedPredictionHub(history, baseBet, strategy);
 
     const allRows = (Array.isArray(history) ? history : []).slice(0, 30);
+    let runWins = 0;
+    let runTested = 0;
+    const enrichedRows = allRows.map((row) => {
+        const verdict = __evalHistoryRowVerdict(row);
+        if (verdict === "PASS" || verdict === "FAIL") {
+            runTested++;
+            if (verdict === "PASS") runWins++;
+        }
+        const pct = runTested > 0 ? ((runWins / runTested) * 100).toFixed(1) : "0.0";
+        return Object.assign({}, row, {
+            __rowVerdict: verdict,
+            __runningStats: `${runWins}/${runTested} (${pct}%)`
+        });
+    });
+    if (typeof window !== "undefined") {
+        window.__wingoEnrichedHistory = enrichedRows;
+    }
     const filterMode = window.__predHistoryFilter || "all";
     const rows = allRows;
     if (!rows.length) {

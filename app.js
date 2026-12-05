@@ -1149,7 +1149,52 @@ function recordWingoPerformance(tf, history) {
     // Cache only after a successful read and, when needed, verified save.
     if (!changed || _cacheSaveSucceeded) {
         window.__rwpCacheKey[tf] = _k;
+    try { refreshQuickSignalSummary(); } catch (_) {}
     }
+}
+
+function refreshQuickSignalSummary() {
+    try {
+        const el = document.getElementById("simpleActionLine");
+        if (!el) return;
+
+        const tf = (typeof globalState !== "undefined" && globalState.timeframe) || "30s";
+        const perModel = (window.__wingoPerModelNext && window.__wingoPerModelNext[tf]) || window.__wingoLastPerModelNext || {};
+        const primary = perModel.ensemble || perModel.strategy84 || perModel.markov2 || perModel.ngram || perModel.recency || perModel.frequency;
+        if (!primary) return;
+
+        const num = Number(primary.number ?? primary.digit);
+        const size = primary.size || (!Number.isNaN(num) ? (num >= 5 ? "BIG" : "SMALL") : "--");
+        const colour = primary.colour || primary.color || (!Number.isNaN(num) ? ([0, 2, 4, 6, 8].includes(num) ? "RED" : "GREEN") : "--");
+
+        let hitText = "";
+        const perfStore = window.__wingoPerfByTf && window.__wingoPerfByTf[tf];
+        const rows = Array.isArray(perfStore)
+            ? perfStore
+            : (Array.isArray(perfStore && perfStore.rows) ? perfStore.rows : []);
+
+        const settled = rows
+            .filter(r => r && (r.pass !== undefined || r.hit !== undefined || r.won !== undefined || r.result !== undefined))
+            .slice(-20);
+
+        if (settled.length > 0) {
+            let wins = 0;
+            for (const r of settled) {
+                const ok = Boolean(
+                    r.pass === true ||
+                    r.hit === true ||
+                    r.won === true ||
+                    String(r.result || r.status || "").toUpperCase() === "PASS" ||
+                    String(r.result || r.status || "").toUpperCase() === "WIN"
+                );
+                if (ok) wins++;
+            }
+            const pct = Math.round((wins / settled.length) * 100);
+            hitText = ` · Last ${settled.length}: ${wins}/${settled.length} (${pct}%)`;
+        }
+
+        el.textContent = "Action: " + size + " · " + colour + hitText;
+    } catch (_) {}
 }
 
 function renderWingoPerformanceDashboard() {

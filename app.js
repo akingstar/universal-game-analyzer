@@ -2485,7 +2485,19 @@ function renderPredictionHistory(history, baseBet, strategy) {
 
     let bsPass = 0, bsTotal = 0, colPass = 0, colTotal = 0, numPass = 0, numTotal = 0, t3Pass = 0, t3Total = 0;
 
-    const body = rows.map(item => {
+    const renderRows = Array.isArray(window.__wingoEnrichedHistory) && window.__wingoEnrichedHistory.length === rows.length
+        ? window.__wingoEnrichedHistory
+        : rows;
+    const body = renderRows.map(item => {
+        const rowVerdict = item.__rowVerdict || (typeof __evalHistoryRowVerdict === "function" ? __evalHistoryRowVerdict(item) : "WAIT");
+        const runBadge = item.__runningStats
+            ? `<span class="ml-1 px-1 py-0.5 rounded bg-slate-800/90 text-cyan-200 border border-slate-700 font-mono text-[8px]">${escapeHtml(item.__runningStats)}</span>`
+            : "";
+        const verdictBadge = rowVerdict === "PASS"
+            ? `<span class="px-1 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold text-[8px]">PASS</span>`
+            : rowVerdict === "FAIL"
+                ? `<span class="px-1 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 font-bold text-[8px]">FAIL</span>`
+                : `<span class="px-1 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 font-bold text-[8px]">WAIT</span>`;
         const pNum = Number(item.number);
         const pSize = String(item.size || sizeFromNum(pNum)).toUpperCase();
         const pCol = String(item.colour || item.color || colFromNum(pNum)).toUpperCase();
@@ -2519,7 +2531,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
                         : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
                 }">${label} ${ok ? "✓" : "✗"}</span>`;
 
-            actualHtml = `<b class="text-white">${escapeHtml(aNum)}</b> · ${sizeSpan(aSize)} · ${colSpan(aCol)}`;
+            actualHtml = `<b class="text-white">${escapeHtml(aNum)}</b> · ${sizeSpan(aSize)} · ${colSpan(aCol)} ${verdictBadge}${runBadge}`;
             resultHtml = `<div class="flex flex-wrap gap-1">${pill("B/S", okSize)}${pill("Col", okCol)}${pill("T3", okT3)}${pill("#", okNum)}</div>`;
         }
 
@@ -2531,7 +2543,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
         } else if (filterMode !== "all") {
             return "";
         }
-        const rowVerdict = hasActual
+        const rowVerdictBadge = hasActual
             ? (okSize ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">PASS</span>` : `<span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-rose-500/20 text-rose-300 border border-rose-500/40">FAIL</span>`)
             : `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800 text-slate-400">WAIT</span>`;
         const runTotal = bsTotal;
@@ -2540,7 +2552,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
             <td class="px-1.5 py-2 font-mono text-[9px] text-slate-300" title="${escapeHtml(item.period)}">${escapeHtml(String(item.period).slice(-6))}</td>
             <td class="px-2 py-2 text-[10px]"><b class="text-cyan-300">${escapeHtml(pNum)}</b> · ${sizeSpan(pSize)} · ${colSpan(pCol)}</td>
             <td class="px-2 py-2 text-[10px]">${actualHtml}</td>
-            <td class="px-2 py-2 text-[10px]"><div class="flex flex-col gap-1">${resultHtml}<div class="flex items-center gap-1.5 text-[9px]">${rowVerdict}<span class="font-mono text-slate-300 font-bold">${bsPass}/${runTotal} (${runPct})</span></div></div></td>
+            <td class="px-2 py-2 text-[10px]"><div class="flex flex-col gap-1">${resultHtml}<div class="flex items-center gap-1.5 text-[9px]">${rowVerdictBadge}<span class="font-mono text-slate-300 font-bold">${bsPass}/${runTotal} (${runPct})</span></div></div></td>
         </tr>`;
     }).join("");
 

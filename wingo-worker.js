@@ -52,17 +52,48 @@ function normalize(row) {
   };
 }
 
+function buildUpstreamHeaderProfiles(targetUrl) {
+  let origin = "";
+  try {
+    origin = new URL(targetUrl).origin;
+  } catch (_) {
+    origin = "";
+  }
+  const ref = origin ? origin + "/" : "";
+
+  return [
+    {
+      "Accept": "application/json, text/plain, */*",
+      "Accept-Language": "en-US,en;q=0.9,hi;q=0.8",
+      "Cache-Control": "no-cache",
+      "Pragma": "no-cache",
+      ...(origin ? { "Origin": origin, "Referer": ref } : {}),
+      "User-Agent": "Mozilla/5.0 (Linux; Android 13; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Mobile Safari/537.36"
+    },
+    {
+      "Accept": "application/json, text/plain, */*",
+      "Accept-Language": "en-GB,en-US;q=0.9,en;q=0.8",
+      "Cache-Control": "no-cache",
+      ...(origin ? { "Origin": origin, "Referer": ref } : {}),
+      "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0.0.0 Safari/537.36"
+    },
+    {
+      "Accept": "application/json",
+      "User-Agent": "Mozilla/5.0"
+    }
+  ];
+}
+
 async function fetchUpstreamWithRetry(game) {
   const retryable = new Set([429, 500, 502, 503, 504]);
+  const profiles = buildUpstreamHeaderProfiles(ENDPOINTS[game]);
   let lastError;
 
   for (let attempt = 1; attempt <= 3; attempt++) {
+    const headers = profiles[(attempt - 1) % profiles.length];
     try {
       const response = await fetch(ENDPOINTS[game], {
-        headers: {
-          "Accept": "application/json",
-          "User-Agent": "Mozilla/5.0"
-        },
+        headers,
         cf: { cacheTtl: 0, cacheEverything: false }
       });
 

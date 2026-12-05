@@ -4231,13 +4231,24 @@ function renderStrategyHistory(records, baseBet) {
         const pct = t > 0 ? ((w / t) * 100).toFixed(1) : (parseFloat(c.rate) || 0).toFixed(1);
         let verdict = "WAIT";
         if (__cardLatest && c.next && c.next !== "WAIT") {
-            const nxt = String(c.next).toUpperCase();
-            if (nxt === "BIG" || nxt === "SMALL") {
-                verdict = nxt === __cardLatest.size ? "PASS" : "FAIL";
-            } else if (["RED", "GREEN", "VIOLET"].some(k => nxt.includes(k))) {
-                verdict = __cardLatest.col.includes(nxt) ? "PASS" : "FAIL";
-            } else if (/^[0-9]$/.test(nxt.trim())) {
-                verdict = Number(nxt.trim()) === __cardLatest.num ? "PASS" : "FAIL";
+            if (typeof __evalCardAgainstLatest === "function") {
+                verdict = __evalCardAgainstLatest(c.label, c.next, __cardLatest);
+            } else {
+                const nxt = String(c.next).toUpperCase();
+                if (nxt === "BIG" || nxt === "SMALL") {
+                    verdict = nxt === __cardLatest.size ? "PASS" : "FAIL";
+                } else if (["RED", "GREEN", "VIOLET"].some(k => nxt.includes(k))) {
+                    verdict = __cardLatest.col.includes(nxt) ? "PASS" : "FAIL";
+                } else if (/^[0-9]$/.test(nxt.trim())) {
+                    verdict = Number(nxt.trim()) === __cardLatest.num ? "PASS" : "FAIL";
+                }
+            }
+        }
+        if (c && typeof c === "object") {
+            c.latestVerdict = verdict;
+            if (__cardLatest) {
+                c.latestPeriod = __cardLatest.period;
+                c.latestNum = __cardLatest.num;
             }
         }
         const vClass = verdict === "PASS"

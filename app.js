@@ -4007,7 +4007,13 @@ function renderStrategyHistory(records, baseBet) {
             const recentRate = last10Recent.length
                 ? recentWins / last10Recent.length * 100 : null;
 
+            const __lat = __getLatestSettledResult(tfKey);
+            const __pctVal = tested > 0 ? ((wins / tested) * 100).toFixed(1) : "0.0";
             return {
+                latestVerdict: __evalCardAgainstLatest(label, next, __lat),
+                latestPeriod: __lat ? __lat.period : "",
+                latestNum: __lat ? __lat.num : null,
+                perfLabel: `${wins}/${tested} (${__pctVal}%)`,
                 label,
                 name,
                 next,

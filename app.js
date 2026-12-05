@@ -1158,7 +1158,7 @@ function refreshQuickSignalSummary() {
         const el = document.getElementById("simpleActionLine");
         if (!el) return;
 
-        const tf = (typeof globalState !== "undefined" && globalState.timeframe) || "30s";
+        const tf = (typeof globalState !== "undefined" && (globalState.activeTimeframe || globalState.timeframe)) || "30s";
         const perModel = (window.__wingoPerModelNext && window.__wingoPerModelNext[tf]) || window.__wingoLastPerModelNext || {};
         const primary = perModel.ensemble || perModel.strategy84 || perModel.markov2 || perModel.ngram || perModel.recency || perModel.frequency;
         if (!primary) return;
@@ -4025,9 +4025,10 @@ function renderStrategyHistory(records, baseBet) {
         b.edge - a.edge ||
         (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0)
     );
-    const activeDisplayCards = filteredCards.filter(c => c.next && c.next !== "WAIT").slice(0, 15);
-    const waitingDisplayCards = filteredCards.filter(c => !c.next || c.next === "WAIT").slice(0, 15);
-    const cards = activeDisplayCards.length ? activeDisplayCards : filteredCards.slice(0, 15);
+    const fallbackPool = filteredCards.length ? filteredCards : allCards;
+    const activeDisplayCards = fallbackPool.filter(c => c.next && c.next !== "WAIT").slice(0, 40);
+    const waitingDisplayCards = fallbackPool.filter(c => !c.next || c.next === "WAIT").slice(0, 20);
+    const cards = activeDisplayCards.length ? activeDisplayCards : fallbackPool.slice(0, 20);
     const hiddenWeakCount = allCards.length - cards.length;
 
     if (!cards.length) {

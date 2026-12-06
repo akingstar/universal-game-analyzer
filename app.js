@@ -4899,6 +4899,24 @@ function renderDashboard() {
 }
 
 function renderDashboardNow() {
+    if (typeof document !== "undefined" && typeof requestAnimationFrame === "function") {
+        if (window.__skipRafRenderOnce) {
+            window.__skipRafRenderOnce = false;
+        } else if (!window.__rafRenderScheduled) {
+            window.__rafRenderScheduled = true;
+            const __args = arguments;
+            requestAnimationFrame(() => {
+                window.__rafRenderScheduled = false;
+                window.__skipRafRenderOnce = true;
+                try {
+                    renderDashboardNow.apply(null, __args);
+                } finally {
+                    window.__skipRafRenderOnce = false;
+                }
+            });
+            return;
+        }
+    }
     const tf = globalState.activeTimeframe || "30s";
 
     // Normalize Worker records: API sends issueNumber and number as strings.

@@ -4489,6 +4489,7 @@ function renderStrategyHistory(records, baseBet) {
             </div>
         </div>`;
 
+    cards.forEach(__sanitizeCardMetrics);
     const html = cards.map((c, index) => {
         const signalClass = c.next === "BIG" || c.next === "GREEN"
             ? "text-emerald-400"
@@ -4711,7 +4712,7 @@ function renderStrategyHistory(records, baseBet) {
             <strong class="text-sm text-cyan-300">${cards.length} STRATEGY ANALYSES</strong>
             <p class="text-[10px] text-slate-400 mt-1">
                 Period ${period} · Historical records ${valid.length} ·
-                ${cards.length} shown (50+ tests; B/S & Colour ≥52%, Number ≥12%) · ${hiddenWeakCount} hidden
+                All ${cards.length} evaluated strategies shown (no threshold cutoff) · ${hiddenWeakCount} duplicate/untracked
             </p>
             <p class="text-[9px] text-slate-500 mt-2">
                 Har strategy ka walk-forward historical test alag hai.

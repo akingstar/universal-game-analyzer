@@ -2938,13 +2938,22 @@ function renderStratPageHtml(rows, page) {
     const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
     const cur = Math.max(0, Math.min(page, totalPages - 1));
     const slice = rows.slice(cur * pageSize, (cur + 1) * pageSize);
-    const body = slice.map(r => `
+    const body = slice.map(r => {
+        const __row = r && typeof r === "object" ? r : {};
+        const __period = (__row.period !== undefined && __row.period !== null && String(__row.period).trim() !== "") ? String(__row.period).trim() : "—";
+        const __sigRaw = (__row.signal !== undefined && __row.signal !== null && String(__row.signal).trim() !== "")
+            ? String(__row.signal).trim()
+            : ((__row.pred !== undefined && __row.pred !== null && String(__row.pred).trim() !== "") ? String(__row.pred).trim() : "—");
+        const __actRaw = (__row.actual !== undefined && __row.actual !== null && String(__row.actual).trim() !== "") ? String(__row.actual).trim() : "—";
+        const __isPass = __row.pass === true;
+        return `
         <tr class="border-t border-slate-800">
-            <td class="px-2 py-1 font-mono">${r.period}</td>
-            <td class="px-2 py-1">${r.signal}</td>
-            <td class="px-2 py-1">${r.actual}</td>
-            <td class="px-2 py-1 font-bold ${r.pass ? "text-emerald-400" : "text-rose-400"}">${r.pass ? "PASS" : "FAIL"}</td>
-        </tr>`).join("");
+            <td class="px-2 py-1 font-mono">${__period}</td>
+            <td class="px-2 py-1">${__sigRaw}</td>
+            <td class="px-2 py-1">${__actRaw}</td>
+            <td class="px-2 py-1 font-bold ${__isPass ? "text-emerald-400" : "text-rose-400"}">${__isPass ? "PASS" : "FAIL"}</td>
+        </tr>`;
+    }).join("");
     return { body, cur, totalPages, start: cur * pageSize + 1, end: Math.min(rows.length, (cur + 1) * pageSize) };
 }
 function turnStratPage(uid, delta) {

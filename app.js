@@ -2284,8 +2284,90 @@ function renderPredictionHistory(history, baseBet, strategy) {
     const allRows = (Array.isArray(history) ? history : []).slice(0, 30);
     const filterMode = window.__predHistoryFilter || "all";
     const rows = allRows;
+
+    // Best historical play window: 2-hour slots using India Standard Time.
+    // Only settled BIG/SMALL outcomes count; pending and expired rows are ignored.
+    const bestTimeCard = (() => {
+        const unique = new Map();
+
+        for (const item of (Array.isArray(history) ? history : [])) {
+            if (!item || !["MATCH", "MISS"].includes(item.status)) continue;
+
+            const actual = Number(item.actualNumber);
+            const predicted = String(item.size || "").toUpperCase();
+            const created = Date.parse(item.createdAt || "");
+
+            if (!Number.isInteger(actual) || actual < 0 || actual > 9) continue;
+            if (!["BIG", "SMALL"].includes(predicted)) continue;
+            if (!Number.isFinite(created) || created > Date.now()) continue;
+
+            const key = String(item.period || item.auditId || created);
+            unique.set(key, { created, predicted, actual });
+        }
+
+        const buckets = new Map();
+        const hourFmt = new Intl.DateTimeFormat("en-GB", {
+            timeZone: "Asia/Kolkata",
+            hour: "2-digit",
+            hourCycle: "h23"
+        });
+
+        for (const item of unique.values()) {
+            const hourPart = hourFmt.formatToParts(new Date(item.created))
+                .find(x => x.type === "hour");
+            if (!hourPart) continue;
+
+            const hour = Number(hourPart.value);
+            const slot = Math.floor(hour / 2) * 2;
+            if (!buckets.has(slot)) buckets.set(slot, { wins: 0, total: 0 });
+
+            const bucket = buckets.get(slot);
+            bucket.total++;
+            if (item.predicted === (item.actual >= 5 ? "BIG" : "SMALL")) {
+                bucket.wins++;
+            }
+        }
+
+        const settledTotal = [...buckets.values()]
+            .reduce((sum, b) => sum + b.total, 0);
+
+        const formatHour = hour => new Date(Date.UTC(2020, 0, 1, hour, 0))
+            .toLocaleTimeString("en-IN", {
+                timeZone: "UTC",
+                hour: "numeric",
+                minute: "2-digit",
+                hour12: true
+            });
+
+        const best = [...buckets.entries()]
+            .filter(([, b]) => b.total >= 15)
+            .map(([slot, b]) => ({ slot, ...b, rate: b.wins / b.total }))
+            .sort((a, b) => b.rate - a.rate || b.total - a.total)[0];
+
+        if (settledTotal < 30 || !best || best.rate <= 0.52) {
+            return `<div class="mb-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
+                <div class="text-xs font-extrabold text-amber-300">BEST TIME TO PLAY · IST</div>
+                <div class="mt-1 text-sm font-bold text-slate-200">INSUFFICIENT DATA / NO CLEAR EDGE</div>
+                <p class="mt-1 text-[9px] text-slate-400">Settled BIG/SMALL records: ${settledTotal}. Need at least 30 overall and 15 in a time slot with historical accuracy above 52%.</p>
+            </div>`;
+        }
+
+        const from = formatHour(best.slot);
+        const to = formatHour((best.slot + 2) % 24);
+        const accuracy = (best.rate * 100).toFixed(1);
+
+        return `<div class="mb-3 rounded-xl border border-cyan-500/30 bg-cyan-500/5 p-3">
+            <div class="text-xs font-extrabold tracking-wide text-cyan-300">BEST TIME TO PLAY · INDIA (IST)</div>
+            <div class="mt-1 text-lg font-extrabold text-white">${from} – ${to}</div>
+            <div class="mt-1 flex flex-wrap gap-2 text-[10px]">
+                <span class="rounded-lg bg-emerald-500/15 px-2 py-1 font-bold text-emerald-300">Historical B/S accuracy ${accuracy}%</span>
+                <span class="rounded-lg bg-slate-800 px-2 py-1 text-slate-300">${best.wins}/${best.total} correct</span>
+            </div>
+            <p class="mt-2 text-[9px] text-slate-400">Based on settled historical predictions created in this IST time window. Not a guarantee of future results.</p>
+        </div>`;
+    })();
     if (!rows.length) {
-        host.innerHTML = '<p class="text-xs text-slate-400">No locked prediction records yet.</p>';
+        host.innerHTML = bestTimeCard + '<p class="text-xs text-slate-400 mt-2">No locked prediction records yet.</p>';
         return;
     }
 
@@ -2362,7 +2444,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
     const expired = rows.filter(x => x.status === "EXPIRED").length;
     const pct = (w, t) => t ? (w / t * 100).toFixed(1) + "%" : "0.0%";
 
-    host.innerHTML = `
+    host.innerHTML = `${bestTimeCard}
         <div class="flex flex-wrap gap-1.5 text-[10px] mb-2.5">
             <span class="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">B/S ${bsPass}/${bsTotal} (${pct(bsPass, bsTotal)})</span>
             <span class="px-2 py-0.5 rounded-lg bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-bold">Col ${colPass}/${colTotal} (${pct(colPass, colTotal)})</span>

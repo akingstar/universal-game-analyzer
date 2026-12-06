@@ -7017,6 +7017,9 @@ function __sanitizeCardMetrics(card) {
     const __rawEdge = Number(card.edge);
     const __fallbackEdge = card.rate > 0 ? Number((card.rate - 50).toFixed(2)) : 0;
     card.edge = Number.isFinite(__rawEdge) ? __rawEdge : __fallbackEdge;
+        card.edge = Math.min(100, Math.max(-100, Number(card.edge)));
+        const __validNextSet = new Set(["BIG", "SMALL", "RED", "GREEN", "VIOLET", "WAIT"]);
+        if (!__validNextSet.has(card.next)) card.next = "WAIT";
 
     const rawNext = typeof card.next === "string" ? card.next.trim().toUpperCase() : "";
     card.next = rawNext || "WAIT";

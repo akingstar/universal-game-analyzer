@@ -3011,6 +3011,11 @@ function renderStrategyHistory(records, baseBet) {
         valid.length = 0;
         valid.push(...__dedupedValidPeriods.values());
     }
+    const __settledDigitFiltered = valid.filter(r => r && __isSettledDigit(r.number));
+    if (__settledDigitFiltered.length > 0) {
+        valid.length = 0;
+        valid.push(...__settledDigitFiltered);
+    }
             const n = Number(r.number);
             if (!Number.isInteger(n) || n < 0 || n > 9) return false;
             const key = String(r.period);
@@ -4605,7 +4610,7 @@ function renderStrategyHistory(records, baseBet) {
             return best;
         };
 
-        const rChoppy = findBestFor((st) => st === 1);
+        if (__hasMinPlaySample(sizeSequence, 3)) { const rChoppy = findBestFor((st) => st === 1); }
         const rTrend = findBestFor((st) => st >= 2 && st <= 3);
         const rExtreme = findBestFor((st) => st >= 4);
         const curBest = curRegime === "Streak 4+" ? rExtreme : curRegime === "Streak 2-3" ? rTrend : rChoppy;

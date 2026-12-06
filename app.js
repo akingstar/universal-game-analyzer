@@ -4278,7 +4278,7 @@ function renderStrategyHistory(records, baseBet) {
     );
     const seenSig = new Set();
     const uniqueCards = allCards.filter(c => {
-        const sig = `${c.label}|${c.wins}|${c.losses}|${c.next}|${c.recentWins}`;
+        const sig = `${c.name || ""}|${c.label || ""}|${c.wins}|${c.losses}|${c.next}|${c.recentWins}|${c.rate}`;
         if (seenSig.has(sig)) return false;
         seenSig.add(sig);
         return true;

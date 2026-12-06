@@ -4,8 +4,8 @@ const FIREBASE =
   "https://fuck-u-1fd9c-default-rtdb.firebaseio.com";
 
 const ENDPOINTS = {
-  "30s": "https://draw.ar-lottery01.com/WinGo/WinGo_30S/GetHistoryIssuePage.json",
-  "1m": "https://draw.ar-lottery01.com/WinGo/WinGo_1M/GetHistoryIssuePage.json"
+  "30s": "https://draw.ar-lottery06.com/WinGo/WinGo_30S/GetHistoryIssuePage.json",
+  "1m": "https://draw.ar-lottery06.com/WinGo/WinGo_1M/GetHistoryIssuePage.json"
 };
 
 function responseHeaders() {

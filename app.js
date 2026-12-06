@@ -2717,6 +2717,7 @@ window.__strategyHtmlCache = window.__strategyHtmlCache || {};
 window.__strategyMetaCache = window.__strategyMetaCache || {};
 
 function makeStrategyHistoryCacheKey(records, timeframe) {
+    const __tfCachePart = (typeof globalState !== "undefined" && globalState && globalState.activeTimeframe) ? String(globalState.activeTimeframe) : "default";
     const rows = (Array.isArray(records) ? records : []).map(r => [
         String(r?.period ?? ""),
         String(r?.number ?? ""),
@@ -2734,7 +2735,7 @@ function makeStrategyHistoryCacheKey(records, timeframe) {
     }
 
     return String(timeframe || "30s") + ":" + rows.length + ":" +
-        (hashA >>> 0).toString(36) + ":" + hashB.toString(36);
+        (hashA >>> 0).toString(36) + ":" + hashB.toString(36) + "|" + __tfCachePart;
 }
 
 
@@ -3001,6 +3002,15 @@ function renderStrategyHistory(records, baseBet) {
     const valid = (Array.isArray(records) ? records : [])
         .filter(r => {
             if (!r || !/^\d+$/.test(String(r.period))) return false;
+    const __dedupedValidPeriods = new Map();
+    for (const __rec of valid) {
+        if (!__rec || __rec.period === undefined || __rec.period === null) continue;
+        __dedupedValidPeriods.set(String(__rec.period), __rec);
+    }
+    if (__dedupedValidPeriods.size > 0) {
+        valid.length = 0;
+        valid.push(...__dedupedValidPeriods.values());
+    }
             const n = Number(r.number);
             if (!Number.isInteger(n) || n < 0 || n > 9) return false;
             const key = String(r.period);

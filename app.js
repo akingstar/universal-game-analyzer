@@ -6994,6 +6994,7 @@ function __sanitizeCardMetrics(card) {
             : __entry.number;
         const __normPred = typeof __entry.pred === "string" && __entry.pred.trim() ? __entry.pred.trim() : "—";
         const __normActual = typeof __entry.actual === "string" && __entry.actual.trim() ? __entry.actual.trim() : "—";
+        if (__seenRecentPeriods.has(__pKey)) __seenRecentPeriods.delete(__pKey);
         __seenRecentPeriods.set(__pKey, {
             ...__entry,
             period: __pKey,

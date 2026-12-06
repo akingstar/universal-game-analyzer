@@ -4911,10 +4911,13 @@ function renderDashboardNow() {
     const liveSource = rawLive.length ? rawLive : savedFallback;
 
     const liveByPeriod = new Map();
+    const __tfTag = String(tf || "30s").toLowerCase();
 
     for (const record of liveSource) {
         if (!record || typeof record !== "object") continue;
 
+        const __recTf = record.timeframe || record.tf || record.timeFrame;
+        if (__recTf && String(__recTf).toLowerCase() !== __tfTag) continue;
         const period = String(
             record.period !== undefined && record.period !== null
                 ? record.period

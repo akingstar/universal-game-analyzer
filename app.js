@@ -850,21 +850,12 @@ function selectWingoPredictionModelRaw(records) {
         validationStats[method] = evaluate(method, splitAt, history.length);
     }
 
-    // Weighted model selection: training data only.
-    // Held-out validation remains independent and is never used for selection.
-    function selectionScore(stats) {
-        return (
-            stats.sizeAccuracy * 0.50 +
-            stats.top3Accuracy * 0.30 +
-            stats.top1Accuracy * 0.20
-        );
-    }
-
     const selected = methods
         .filter(m => trainingStats[m].tested > 0)
         .sort((a, b) =>
-            selectionScore(trainingStats[b]) -
-            selectionScore(trainingStats[a])
+            trainingStats[b].sizeAccuracy - trainingStats[a].sizeAccuracy ||
+            trainingStats[b].top3Accuracy - trainingStats[a].top3Accuracy ||
+            trainingStats[b].top1Accuracy - trainingStats[a].top1Accuracy
         )[0] || "frequency";
 
     const validation = validationStats[selected];
@@ -933,7 +924,6 @@ function selectWingoPredictionModelRaw(records) {
         top3Accuracy: validation.top3Accuracy,
         trainingSizeAccuracy: trainingStats[selected].sizeAccuracy,
         trainingTestCount: trainingStats[selected].tested,
-        modelSelectionScore: selectionScore(trainingStats[selected]),
         modelStats: validationStats,
         confidence,
         confidenceReason,
@@ -5805,16 +5795,19 @@ function settleMainPredictorCalls(tf, records) {
 
         if (!Number.isInteger(actual) || actual < 0 || actual > 9) continue;
 
-        const actualSize = actual >= 5 ? "BIG" : "SMALL";
-        const predicted = Number(item.predictedNumber);
-        const predictedSize = Number.isInteger(predicted) && predicted >= 0 && predicted <= 9
-            ? (predicted >= 5 ? "BIG" : "SMALL")
-            : null;
-        const nextNumberStatus = predictedSize
-            ? (predictedSize === actualSize ? "WIN" : "LOSS")
+        const rawPredicted = item.predictedNumber;
+        const predicted = rawPredicted === null ||
+            rawPredicted === undefined || rawPredicted === ""
+            ? NaN : Number(rawPredicted);
+
+        // Number result requires an exact digit match, not BIG/SMALL category.
+        const validPredicted = Number.isInteger(predicted) &&
+            predicted >= 0 && predicted <= 9;
+        const nextNumberStatus = validPredicted
+            ? (predicted === actual ? "WIN" : "LOSS")
             : "UNAVAILABLE";
 
-        // Recalculate old settled rows too, so historical totals use B/S categories.
+        // Recalculate old settled rows using exact predicted-number matching.
         if (item.numberStatus !== nextNumberStatus) {
             item.numberStatus = nextNumberStatus;
             changed = true;

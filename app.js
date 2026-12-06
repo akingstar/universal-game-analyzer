@@ -5816,7 +5816,7 @@ function renderWingoHistory(records) {
         const stats = document.createElement("div");
         stats.className = "sticky top-0 z-10 grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2 p-2 rounded-xl border border-cyan-800/60 bg-slate-950";
         [
-            ["B/S WIN RATE", pct(bsWins, bsDone.length), "text-cyan-300"],
+            ["BIG/SMALL: WIN RATE", pct(bsWins, bsDone.length), "text-cyan-300"],
             ["B/S W/L", bsWins + "/" + bsLoss, "text-emerald-300"],
             ["NUMBER WIN RATE", pct(numWins, numDone.length), "text-amber-300"],
             ["NUMBER W/L", numWins + "/" + (numDone.length - numWins), "text-purple-300"]

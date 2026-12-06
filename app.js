@@ -2981,6 +2981,12 @@ function __renderStrategyCardPerf(c, latest) {
 function renderStrategyHistory(records, baseBet) {
     const host = document.getElementById("strategyHistory");
     if (!host) return;
+    if (!Array.isArray(records) || records.length === 0) {
+        if (/Strategy history loading/i.test(host.innerHTML)) {
+            host.innerHTML = '<p class="text-xs text-slate-400">Waiting for live/historical draws to render strategy cards...</p>';
+        }
+        return;
+    }
     const tfKey = globalState?.activeTimeframe || "30s";
     const cacheKey = makeStrategyHistoryCacheKey(records, tfKey);
     if (window.__strategyHtmlCache[cacheKey]) {
@@ -2991,12 +2997,17 @@ function renderStrategyHistory(records, baseBet) {
         return;
     }
 
+    const __seenPeriods = new Set();
     const valid = (Array.isArray(records) ? records : [])
-        .filter(r =>
-            r && /^\d+$/.test(String(r.period)) &&
-            Number.isInteger(Number(r.number)) &&
-            Number(r.number) >= 0 && Number(r.number) <= 9
-        )
+        .filter(r => {
+            if (!r || !/^\d+$/.test(String(r.period))) return false;
+            const n = Number(r.number);
+            if (!Number.isInteger(n) || n < 0 || n > 9) return false;
+            const key = String(r.period);
+            if (__seenPeriods.has(key)) return false;
+            __seenPeriods.add(key);
+            return true;
+        })
         .slice()
         .sort((a, b) => {
             const x = BigInt(a.period), y = BigInt(b.period);

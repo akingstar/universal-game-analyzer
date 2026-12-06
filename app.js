@@ -4283,20 +4283,17 @@ function renderStrategyHistory(records, baseBet) {
         seenSig.add(sig);
         return true;
     });
-    const MIN_RATE = { "BIG / SMALL": 52, "COLOUR": 52, "NUMBER (0–9)": 12 };
-    const filteredCards = uniqueCards.filter(c =>
-        (c.tested || 0) >= 50 &&
-        Number.isFinite(Number(c.rate)) &&
-        Number(c.rate) >= (MIN_RATE[c.label] ?? 52)
-    ).sort((a, b) =>
-        b.edge - a.edge ||
-        (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0)
+    const sortedUniqueCards = uniqueCards.slice().sort((a, b) =>
+        (Number(b.edge) || 0) - (Number(a.edge) || 0) ||
+        (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0) ||
+        String(a.name || "").localeCompare(String(b.name || ""))
     );
-    const fallbackPool = filteredCards.length ? filteredCards : allCards;
-    const activeDisplayCards = fallbackPool.filter(c => c.next && c.next !== "WAIT").slice(0, 40);
-    const waitingDisplayCards = fallbackPool.filter(c => !c.next || c.next === "WAIT").slice(0, 20);
-    const cards = activeDisplayCards.length ? activeDisplayCards : fallbackPool.slice(0, 20);
-    const hiddenWeakCount = allCards.length - cards.length;
+    const filteredCards = sortedUniqueCards;
+    const fallbackPool = sortedUniqueCards.length ? sortedUniqueCards : allCards;
+    const activeDisplayCards = fallbackPool.filter(c => c.next && c.next !== "WAIT");
+    const waitingDisplayCards = fallbackPool.filter(c => !c.next || c.next === "WAIT");
+    const cards = fallbackPool.length ? fallbackPool : allCards;
+    const hiddenWeakCount = Math.max(0, allCards.length - cards.length);
     if (typeof window !== "undefined") {
         window.__wingoLastCards = cards.length ? cards : allCards;
         if (typeof renderUnifiedPredictionHub === "function" && !window.__syncingUnifiedHub && !window.__reRenderingStrategyHub) {

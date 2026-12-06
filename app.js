@@ -5614,33 +5614,100 @@ function renderWingoHistory(records) {
     const box = document.getElementById("wingoHistory");
     if (!box) return;
 
+    const tf = globalState.activeTimeframe || "30s";
+    const canonical = value => {
+        try { return BigInt(String(value)).toString(); }
+        catch (_) { return ""; }
+    };
+
+    // Read existing locked prediction settlements; never modify storage.
+    let predictions = [];
+    try {
+        const saved = JSON.parse(
+            localStorage.getItem("wingo_locked_predictions_v1") || "{}"
+        );
+        predictions = Array.isArray(saved[tf]) ? saved[tf] : [];
+    } catch (error) {
+        console.warn("Wingo result summary read failed:", error);
+    }
+
+    const settledByPeriod = new Map();
+    for (const item of predictions) {
+        if (!item || !["MATCH", "MISS"].includes(item.status)) continue;
+        if (!Number.isInteger(item.actualNumber) ||
+            item.actualNumber < 0 || item.actualNumber > 9) continue;
+
+        const period = canonical(item.period);
+        if (period) settledByPeriod.set(period, item.status);
+    }
+
+    const wins = [...settledByPeriod.values()].filter(x => x === "MATCH").length;
+    const losses = [...settledByPeriod.values()].filter(x => x === "MISS").length;
+    const total = wins + losses;
+    const percent = total ? (wins / total * 100).toFixed(1) : "0.0";
+
     box.replaceChildren();
 
-    records.slice(0, 50).forEach(record => {
+    const stats = document.createElement("div");
+    stats.className = "sticky top-0 z-10 grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2 p-2 rounded-xl border border-cyan-800/60 bg-slate-950";
+    [
+        ["TOTAL", total, "text-cyan-300"],
+        ["WIN", wins, "text-emerald-400"],
+        ["LOSS", losses, "text-rose-400"],
+        ["WIN RATE", percent + "%", "text-amber-300"]
+    ].forEach(([label, value, color]) => {
+        const cell = document.createElement("div");
+        cell.className = "rounded-lg bg-slate-900 px-2 py-2 text-center";
+        const heading = document.createElement("div");
+        heading.className = "text-[9px] text-slate-400 font-bold";
+        heading.textContent = label;
+        const number = document.createElement("div");
+        number.className = "text-base font-extrabold " + color;
+        number.textContent = String(value);
+        cell.append(heading, number);
+        stats.appendChild(cell);
+    });
+    box.appendChild(stats);
+
+    (Array.isArray(records) ? records : []).slice(0, 50).forEach(record => {
+        if (!record) return;
+
+        const period = canonical(record.period);
+        const status = period ? settledByPeriod.get(period) : null;
+        const label = status === "MATCH" ? "WIN" :
+            status === "MISS" ? "LOSS" : "WAIT";
+
         const row = document.createElement("div");
-        row.className =
-            "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 sm:gap-3 bg-slate-950/80 rounded-xl px-2.5 sm:px-3 py-3 border border-slate-800";
+        row.className = "grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-2 sm:gap-3 bg-slate-950/80 rounded-xl px-2.5 sm:px-3 py-3 border border-slate-800";
 
         const issue = document.createElement("span");
         issue.className = "min-w-0 truncate font-mono text-[10px] sm:text-xs text-slate-400";
-        issue.textContent = record.period;
-        issue.title = record.period;
+        issue.textContent = String(record.period ?? "—");
+        issue.title = issue.textContent;
 
         const result = document.createElement("span");
         result.className = "whitespace-nowrap font-bold text-xs sm:text-sm text-slate-100";
-        result.textContent = record.number + " · " + record.size;
+        result.textContent = String(record.number ?? "—") + " · " + String(record.size ?? "—");
 
         const color = document.createElement("span");
+        const colorValue = String(record.color || record.colour || "");
         color.className = "whitespace-nowrap text-[10px] sm:text-xs font-bold " +
-            (record.color.includes("GREEN") ? "text-emerald-400" :
-             record.color.includes("RED") && !record.color.includes("VIOLET") ? "text-rose-400" :
+            (colorValue.includes("GREEN") ? "text-emerald-400" :
+             colorValue.includes("RED") && !colorValue.includes("VIOLET") ? "text-rose-400" :
              "text-purple-400");
-        color.textContent = record.color;
+        color.textContent = colorValue || "—";
+
+        const badge = document.createElement("span");
+        badge.className = "whitespace-nowrap rounded-lg px-2 py-1 text-[9px] font-extrabold " +
+            (label === "WIN" ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" :
+             label === "LOSS" ? "bg-rose-500/15 text-rose-300 border border-rose-500/30" :
+             "bg-amber-500/15 text-amber-300 border border-amber-500/30");
+        badge.textContent = label;
 
         row.setAttribute("aria-label",
-            "Issue " + record.period + ", number " + record.number +
-            ", " + record.size + ", color " + record.color);
-        row.append(issue, result, color);
+            "Issue " + issue.textContent + ", number " + record.number +
+            ", " + record.size + ", " + colorValue + ", " + label);
+        row.append(issue, result, color, badge);
         box.appendChild(row);
     });
 }

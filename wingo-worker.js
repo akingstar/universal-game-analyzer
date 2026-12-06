@@ -331,6 +331,54 @@ async function writeCronStatus(summary) {
 }
 
 
+function buildWorkerStrategy84(hist) {
+  const base = Array(10).fill(0);
+
+  if (hist.length >= 3) {
+    const n1 = hist[hist.length - 1];
+    const n2 = hist[hist.length - 2];
+    const n3 = hist[hist.length - 3];
+    const w3 = (((3 * n1 + 2 * n2 + n3) % 10) + 10) % 10;
+    base[w3] += 1.3;
+    base[(w3 + 5) % 10] += 0.45;
+  }
+
+  const last = hist[hist.length - 1];
+  for (let i = 0; i < hist.length - 1; i++) {
+    if (hist[i] === last) {
+      base[hist[i + 1]] += 0.35 + 0.35 * (i / Math.max(1, hist.length - 1));
+    }
+  }
+
+  if (!base.some(Boolean)) {
+    hist.slice(-12).forEach((n, i, arr) => {
+      base[n] += Math.pow(0.8, arr.length - 1 - i);
+    });
+  }
+
+  const ref = Array(10).fill(0);
+  hist.slice(-12).forEach((n, i, arr) => {
+    ref[n] += Math.pow(0.8, arr.length - 1 - i);
+  });
+
+  let bTop = 0, rTop = 0;
+  for (let d = 1; d < 10; d++) {
+    if (base[d] > base[bTop]) bTop = d;
+    if (ref[d] > ref[rTop]) rTop = d;
+  }
+
+  if (bTop === rTop && ((bTop >= 5) === (rTop >= 5))) {
+    const maxB = Math.max(...base);
+    const inv = Array(10).fill(0);
+    for (let d = 0; d < 10; d++) {
+      inv[9 - d] = Math.max(0.05, (maxB - base[d]) + 0.15);
+    }
+    return inv;
+  }
+
+  return base;
+}
+
 function workerSelectModel(history) {
   const methods = ["strategy84", "ngram", "transition", "recency", "frequency"];
   function guess(h, method) {
@@ -394,8 +442,13 @@ function workerSelectModel(history) {
     return tested ? ((sizeHits / tested) * 50 + (top3 / tested) * 30 + (top1 / tested) * 20) : 0;
   }
 
-  const splitAt = Math.max(30, Math.floor(history.length * 0.8));
-  const best = methods.sort((a, b) => evalMethod(b, 30, splitAt) - evalMethod(a, 30, splitAt))[0] || "frequency";
+  // Validate only the latest 60 points; each test uses all earlier history.
+  const validationStart = Math.max(30, history.length - 60);
+  const best = methods.sort(
+    (a, b) =>
+      evalMethod(b, validationStart, history.length) -
+      evalMethod(a, validationStart, history.length)
+  )[0] || "frequency";
   const top3 = guess(history, best);
   const num = top3[0] ?? 0;
   return { method: best, number: num, top3 };
@@ -468,7 +521,7 @@ async function autoPredictAndSettle(game) {
 
   // 2. Lock nextPeriod prediction if not already present
   if (!lockObj[nextPeriod] && !lockPatch[nextPeriod]) {
-    const sampleNums = sortedPeriods.slice(-300).map(pk => histMap.get(pk));
+    const sampleNums = sortedPeriods.map(pk => histMap.get(pk));
     const res = workerSelectModel(sampleNums);
     lockPatch[nextPeriod] = {
       period: nextPeriod,

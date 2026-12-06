@@ -4517,7 +4517,7 @@ function renderStrategyHistory(records, baseBet) {
         window.__stratTablePage[mainUid] = 0;
         const mainPg = renderStratPageHtml(mainRevRows, 0);
         const recent = mainPg.body;
-        const last50Wins = c.recent.slice(-50).filter(r => r.pass).length;
+        const last50Wins = c.recent.slice(-50).filter(r => r && r.pass === true).length;
         const last50Len = Math.min(50, c.recent.length);
 
         return `
@@ -4550,7 +4550,7 @@ function renderStrategyHistory(records, baseBet) {
                 </div>
                 <details class="mt-2">
                     <summary class="cursor-pointer text-[10px] text-cyan-300">
-                        Latest ${c.recent.length} history · ${c.recent.slice(-50).filter(r => r.pass).length}/${Math.min(50, c.recent.length)} PASS (last 50) · ${c.recentWins}/10 (last 10) · Max Streak: ${(() => { let mw=0,ml=0,cw=0,cl=0; for(const r of c.recent){if(r.pass){cw++;cl=0;if(cw>mw)mw=cw;}else{cl++;cw=0;if(cl>ml)ml=cl;}} return mw+'W/'+ml+'L'; })()}
+                        Latest ${c.recent.length} history · ${c.recent.slice(-50).filter(r => r && r.pass === true).length}/${Math.min(50, c.recent.length)} PASS (last 50) · ${c.recentWins}/10 (last 10) · Max Streak: ${(() => { let mw=0,ml=0,cw=0,cl=0; for(const r of c.recent){if(r&&r.pass===true){cw++;cl=0;if(cw>mw)mw=cw;}else{cl++;cw=0;if(cl>ml)ml=cl;}} return mw+'W/'+ml+'L'; })()}
                         · ${c.reversed ? "Next signal reversed" : "Original signal"}
                     </summary>
                     <div class="overflow-x-auto mt-2">

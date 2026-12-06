@@ -7012,7 +7012,7 @@ function __sanitizeCardMetrics(card) {
     const __rawRate = Number(card.rate);
     const __fallbackRate = totalWL > 0 ? (card.wins / totalWL) * 100 : 0;
     const __safeRate = Number.isFinite(__rawRate) ? __rawRate : __fallbackRate;
-    card.rate = Math.min(100, Math.max(0, __safeRate));
+    card.rate = Number(Math.min(100, Math.max(0, __safeRate)).toFixed(2));
 
     const __rawEdge = Number(card.edge);
     const __fallbackEdge = card.rate > 0 ? Number((card.rate - 50).toFixed(2)) : 0;
@@ -7023,8 +7023,8 @@ function __sanitizeCardMetrics(card) {
 
     const rawNext = typeof card.next === "string" ? card.next.trim().toUpperCase() : "";
     card.next = rawNext || "WAIT";
-    card.label = typeof card.label === "string" && card.label.trim() ? card.label.trim() : "STRATEGY";
-    card.name = typeof card.name === "string" && card.name.trim() ? card.name.trim() : "Unnamed Strategy";
+    card.label = typeof card.label === "string" && card.label.trim() ? card.label.trim().replace(/\s+/g, " ") : "STRATEGY";
+    card.name = typeof card.name === "string" && card.name.trim() ? card.name.trim().replace(/\s+/g, " ") : "Unnamed Strategy";
 
     const __dedupRecentWins = card.recent.filter(r => r && r.pass === true).length;
     card.recentWins = card.recent.length > 0

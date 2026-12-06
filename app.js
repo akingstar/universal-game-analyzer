@@ -5805,16 +5805,19 @@ function settleMainPredictorCalls(tf, records) {
 
         if (!Number.isInteger(actual) || actual < 0 || actual > 9) continue;
 
-        const actualSize = actual >= 5 ? "BIG" : "SMALL";
-        const predicted = Number(item.predictedNumber);
-        const predictedSize = Number.isInteger(predicted) && predicted >= 0 && predicted <= 9
-            ? (predicted >= 5 ? "BIG" : "SMALL")
-            : null;
-        const nextNumberStatus = predictedSize
-            ? (predictedSize === actualSize ? "WIN" : "LOSS")
+        const rawPredicted = item.predictedNumber;
+        const predicted = rawPredicted === null ||
+            rawPredicted === undefined || rawPredicted === ""
+            ? NaN : Number(rawPredicted);
+
+        // Number result requires an exact digit match, not BIG/SMALL category.
+        const validPredicted = Number.isInteger(predicted) &&
+            predicted >= 0 && predicted <= 9;
+        const nextNumberStatus = validPredicted
+            ? (predicted === actual ? "WIN" : "LOSS")
             : "UNAVAILABLE";
 
-        // Recalculate old settled rows too, so historical totals use B/S categories.
+        // Recalculate old settled rows using exact predicted-number matching.
         if (item.numberStatus !== nextNumberStatus) {
             item.numberStatus = nextNumberStatus;
             changed = true;

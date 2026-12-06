@@ -4284,8 +4284,8 @@ function renderStrategyHistory(records, baseBet) {
                 <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2">
                     <div class="rounded-lg border border-emerald-900/70 bg-emerald-950/30 p-2 min-w-0">
                         <p class="text-[9px] uppercase tracking-wider font-bold text-emerald-300">BIG / SMALL</p>
-                        <p class="text-sm font-black text-emerald-200 mt-0.5">${bsByName[c.name] ? (bsByName[c.name].next || "WAIT") : "N/A"}</p>
-                        <p class="text-[9px] text-emerald-100/70 mt-0.5">${bsByName[c.name] && bsByName[c.name].tested > 0 ? `${(parseFloat(bsByName[c.name].rate) || 0).toFixed(1)}% WIN RATE` : bsByName[c.name] ? "NO HISTORY YET" : "NO SEPARATE SIGNAL"}</p>
+                        <p class="text-sm font-black text-emerald-200 mt-0.5">${(bsByName[c.name]?.next) || (c.label === "NUMBER (0–9)" && /^[0-9]$/.test(String(c.next)) ? (Number(c.next) >= 5 ? "BIG" : "SMALL") : (c.label === "BIG / SMALL" ? (c.next || "WAIT") : "—"))}</p>
+                        <p class="text-[9px] text-emerald-100/70 mt-0.5">${bsByName[c.name] && bsByName[c.name].tested > 0 ? `(${(parseFloat(bsByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</p>
                     </div>
                     <div class="rounded-lg border border-cyan-900/70 bg-cyan-950/30 p-2 min-w-0">
                         <p class="text-[9px] uppercase tracking-wider font-bold text-cyan-300">COLOUR</p>

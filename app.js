@@ -4312,7 +4312,7 @@ function renderStrategyHistory(records, baseBet) {
     if (typeof window !== "undefined") {
         const __cleanCardsSnapshot = cards.length ? cards : allCards;
     __cleanCardsSnapshot.forEach(__sanitizeCardMetrics);
-    window.__wingoLastCards = __cleanCardsSnapshot;
+    window.__wingoLastCards = Array.isArray(__cleanCardsSnapshot) ? __cleanCardsSnapshot : [];
         if (typeof renderUnifiedPredictionHub === "function" && !window.__syncingUnifiedHub && !window.__reRenderingStrategyHub) {
             window.__syncingUnifiedHub = true;
             try { renderUnifiedPredictionHub(records, baseBet); } finally { window.__syncingUnifiedHub = false; }

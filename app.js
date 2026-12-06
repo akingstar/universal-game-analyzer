@@ -6978,3 +6978,57 @@ function renderStrategyEnsemblePanel() {
         if (!document.hidden) tick();
     });
 })();
+
+
+function __sanitizeCardMetrics(card) {
+    if (!card || typeof card !== "object") return;
+    if (!Array.isArray(card.recent)) card.recent = [];
+
+    const __seenRecentPeriods = new Map();
+    for (const __entry of card.recent) {
+        if (!__entry || typeof __entry !== "object" || __entry.period === undefined || __entry.period === null) continue;
+        const __pKey = String(__entry.period).trim();
+        if (!__pKey) continue;
+        const __normNum = (typeof __isSettledDigit === "function" && __isSettledDigit(__entry.number))
+            ? Number(String(__entry.number).trim())
+            : __entry.number;
+        const __normPred = typeof __entry.pred === "string" && __entry.pred.trim() ? __entry.pred.trim() : "—";
+        const __normActual = typeof __entry.actual === "string" && __entry.actual.trim() ? __entry.actual.trim() : "—";
+        __seenRecentPeriods.set(__pKey, {
+            ...__entry,
+            period: __pKey,
+            number: __normNum,
+            pred: __normPred,
+            actual: __normActual,
+            pass: __entry.pass === true
+        });
+    }
+    card.recent = Array.from(__seenRecentPeriods.values());
+
+    card.wins = Math.max(0, Math.floor(Number(card.wins) || 0));
+    card.losses = Math.max(0, Math.floor(Number(card.losses) || 0));
+    const totalWL = card.wins + card.losses;
+
+    const __rawRate = Number(card.rate);
+    const __fallbackRate = totalWL > 0 ? (card.wins / totalWL) * 100 : 0;
+    const __safeRate = Number.isFinite(__rawRate) ? __rawRate : __fallbackRate;
+    card.rate = Math.min(100, Math.max(0, __safeRate));
+
+    const __rawEdge = Number(card.edge);
+    const __fallbackEdge = card.rate > 0 ? Number((card.rate - 50).toFixed(2)) : 0;
+    card.edge = Number.isFinite(__rawEdge) ? __rawEdge : __fallbackEdge;
+
+    const rawNext = typeof card.next === "string" ? card.next.trim().toUpperCase() : "";
+    card.next = rawNext || "WAIT";
+    card.label = typeof card.label === "string" && card.label.trim() ? card.label.trim() : "STRATEGY";
+    card.name = typeof card.name === "string" && card.name.trim() ? card.name.trim() : "Unnamed Strategy";
+
+    const __dedupRecentWins = card.recent.filter(r => r && r.pass === true).length;
+    card.recentWins = card.recent.length > 0
+        ? Math.max(0, __dedupRecentWins)
+        : Math.max(0, Math.floor(Number(card.recentWins) || 0));
+    const maxRecentCap = Math.max(10, card.recent.length);
+    if (card.recentWins > maxRecentCap) card.recentWins = maxRecentCap;
+
+    card.tested = Math.max(0, Math.floor(Number(card.tested) || 0), card.recent.length, totalWL);
+}

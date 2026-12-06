@@ -4310,7 +4310,9 @@ function renderStrategyHistory(records, baseBet) {
     const cards = fallbackPool.length ? fallbackPool : allCards;
     const hiddenWeakCount = Math.max(0, allCards.length - cards.length);
     if (typeof window !== "undefined") {
-        window.__wingoLastCards = cards.length ? cards : allCards;
+        const __cleanCardsSnapshot = cards.length ? cards : allCards;
+    __cleanCardsSnapshot.forEach(__sanitizeCardMetrics);
+    window.__wingoLastCards = __cleanCardsSnapshot;
         if (typeof renderUnifiedPredictionHub === "function" && !window.__syncingUnifiedHub && !window.__reRenderingStrategyHub) {
             window.__syncingUnifiedHub = true;
             try { renderUnifiedPredictionHub(records, baseBet); } finally { window.__syncingUnifiedHub = false; }

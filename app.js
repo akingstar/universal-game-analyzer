@@ -4281,10 +4281,22 @@ function renderStrategyHistory(records, baseBet) {
                 </div>
                 <p class="text-[10px] text-slate-500 mt-1">NEXT · ${period}</p>
                 <p class="font-black text-lg ${signalClass} mt-1">${(c.next && c.next !== "WAIT") ? c.next : "NO SIGNAL · SKIP"}</p>
-                <div class="flex flex-wrap gap-1.5 mt-1.5 text-[9px]">
-                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 font-bold">B/S: ${(bsByName[c.name]?.next) || (c.label === "NUMBER (0–9)" && /^[0-9]$/.test(String(c.next)) ? (Number(c.next) >= 5 ? "BIG" : "SMALL") : (c.label === "BIG / SMALL" ? (c.next || "WAIT") : "—"))} ${bsByName[c.name] && bsByName[c.name].tested > 0 ? ` (${(parseFloat(bsByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
-                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-bold">Col: ${(colByName[c.name]?.next) || (c.label === "NUMBER (0–9)" && /^[0-9]$/.test(String(c.next)) ? (Number(c.next) === 0 ? "RED/VIOLET" : Number(c.next) === 5 ? "GREEN/VIOLET" : Number(c.next) % 2 === 0 ? "RED" : "GREEN") : (c.label === "COLOUR" ? (c.next || "WAIT") : "—"))} ${colByName[c.name] && colByName[c.name].tested > 0 ? ` (${(parseFloat(colByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
-                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300 font-bold">#: ${(numByName[c.name]?.next) || (c.label === "NUMBER (0–9)" ? (c.next || "—") : "—")} ${numByName[c.name] && numByName[c.name].tested > 0 ? ` (${(parseFloat(numByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2">
+                    <div class="rounded-lg border border-emerald-900/70 bg-emerald-950/30 p-2 min-w-0">
+                        <p class="text-[9px] uppercase tracking-wider font-bold text-emerald-300">BIG / SMALL</p>
+                        <p class="text-sm font-black text-emerald-200 mt-0.5">${bsByName[c.name] ? (bsByName[c.name].next || "WAIT") : "N/A"}</p>
+                        <p class="text-[9px] text-emerald-100/70 mt-0.5">${bsByName[c.name] && bsByName[c.name].tested > 0 ? `${(parseFloat(bsByName[c.name].rate) || 0).toFixed(1)}% WIN RATE` : bsByName[c.name] ? "NO HISTORY YET" : "NO SEPARATE SIGNAL"}</p>
+                    </div>
+                    <div class="rounded-lg border border-cyan-900/70 bg-cyan-950/30 p-2 min-w-0">
+                        <p class="text-[9px] uppercase tracking-wider font-bold text-cyan-300">COLOUR</p>
+                        <p class="text-sm font-black text-cyan-200 mt-0.5">${(colByName[c.name]?.next) || (c.label === "NUMBER (0–9)" && /^[0-9]$/.test(String(c.next)) ? (Number(c.next) === 0 ? "RED/VIOLET" : Number(c.next) === 5 ? "GREEN/VIOLET" : Number(c.next) % 2 === 0 ? "RED" : "GREEN") : (c.label === "COLOUR" ? (c.next || "WAIT") : "N/A"))}</p>
+                        <p class="text-[9px] text-cyan-100/70 mt-0.5">${colByName[c.name] && colByName[c.name].tested > 0 ? `${(parseFloat(colByName[c.name].rate) || 0).toFixed(1)}% WIN RATE` : colByName[c.name] ? "NO HISTORY YET" : "DERIVED / NO HISTORY"}</p>
+                    </div>
+                    <div class="rounded-lg border border-violet-900/70 bg-violet-950/30 p-2 min-w-0">
+                        <p class="text-[9px] uppercase tracking-wider font-bold text-violet-300">NUMBER (0–9)</p>
+                        <p class="text-sm font-black text-violet-200 mt-0.5">${numByName[c.name] ? (numByName[c.name].next || "WAIT") : "N/A"}</p>
+                        <p class="text-[9px] text-violet-100/70 mt-0.5">${numByName[c.name] && numByName[c.name].tested > 0 ? `${(parseFloat(numByName[c.name].rate) || 0).toFixed(1)}% WIN RATE` : numByName[c.name] ? "NO HISTORY YET" : "NO SEPARATE SIGNAL"}</p>
+                    </div>
                 </div>
                 <p class="text-[9px] text-slate-400 mt-1">
                     RAW: ${c.rawNext || "WAIT"} · LAST 50: ${last50Wins}/${last50Len} PASS (last 10)

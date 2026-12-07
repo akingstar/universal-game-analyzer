@@ -5646,6 +5646,54 @@ function renderWingoHistory(records) {
     const total = wins + losses;
     const percent = total ? (wins / total * 100).toFixed(1) : "0.0";
 
+    // Separate BIG/SMALL display-only results; prediction logic/storage untouched.
+    const bsByPeriod = new Map();
+    for (const item of predictions) {
+        if (!item || !/^\\d+$/.test(String(item.period))) continue;
+        const period = canonical(item.period);
+        if (!period || !["BIG", "SMALL"].includes(
+            String(item.size || "").trim().toUpperCase()
+        )) continue;
+
+        const previous = bsByPeriod.get(period);
+        if (!previous || ["MATCH", "MISS", "EXPIRED"].includes(item.status)) {
+            bsByPeriod.set(period, item);
+        }
+    }
+
+    let bsWins = 0;
+    let bsLosses = 0;
+    let bsPasses = 0;
+    let bsWaiting = 0;
+
+    for (const record of Array.isArray(records) ? records : []) {
+        const period = canonical(record && record.period);
+        const prediction = period ? bsByPeriod.get(period) : null;
+
+        if (!prediction || prediction.status === "EXPIRED") {
+            bsPasses++;
+            continue;
+        }
+        if (prediction.status === "PENDING") {
+            bsWaiting++;
+            continue;
+        }
+
+        const predictedSize = String(prediction.size || "").toUpperCase();
+        const actualSize = String(prediction.actualSize || "").toUpperCase();
+        if (!["BIG", "SMALL"].includes(predictedSize) ||
+            !["BIG", "SMALL"].includes(actualSize)) {
+            bsPasses++;
+        } else if (predictedSize === actualSize) {
+            bsWins++;
+        } else {
+            bsLosses++;
+        }
+    }
+
+    const bsTotal = bsWins + bsLosses;
+    const bsPercent = bsTotal ? (bsWins / bsTotal * 100).toFixed(1) : "0.0";
+
     box.replaceChildren();
 
     const stats = document.createElement("div");
@@ -5667,6 +5715,28 @@ function renderWingoHistory(records) {
         cell.append(heading, number);
         stats.appendChild(cell);
     });
+
+    const bsStats = document.createElement("div");
+    bsStats.className = "col-span-2 sm:col-span-4 grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-slate-700";
+    [
+        ["B/S TOTAL", bsTotal + bsLosses * 0 + bsPasses, "text-cyan-300"],
+        ["B/S WIN", bsWins, "text-emerald-400"],
+        ["B/S LOSS", bsLosses, "text-rose-400"],
+        ["B/S PASS", bsPasses, "text-slate-300"],
+        ["B/S WIN RATE", bsPercent + "%", "text-amber-300"]
+    ].forEach(([label, value, color]) => {
+        const cell = document.createElement("div");
+        cell.className = "rounded-lg bg-slate-900 px-2 py-2 text-center";
+        const heading = document.createElement("div");
+        heading.className = "text-[9px] text-slate-400 font-bold";
+        heading.textContent = label;
+        const number = document.createElement("div");
+        number.className = "text-base font-extrabold " + color;
+        number.textContent = String(value);
+        cell.append(heading, number);
+        bsStats.appendChild(cell);
+    });
+    stats.appendChild(bsStats);
     box.appendChild(stats);
 
     (Array.isArray(records) ? records : []).slice(0, 50).forEach(record => {
@@ -5677,8 +5747,20 @@ function renderWingoHistory(records) {
         const label = status === "MATCH" ? "WIN" :
             status === "MISS" ? "LOSS" : "WAIT";
 
+        const bsPrediction = period ? bsByPeriod.get(period) : null;
+        const bsPredictedSize = String(bsPrediction?.size || "").toUpperCase();
+        const bsActualSize = String(bsPrediction?.actualSize || "").toUpperCase();
+        const bsLabel = !bsPrediction || bsPrediction.status === "EXPIRED"
+            ? "PASS"
+            : bsPrediction.status === "PENDING"
+                ? "WAIT"
+                : !["BIG", "SMALL"].includes(bsPredictedSize) ||
+                  !["BIG", "SMALL"].includes(bsActualSize)
+                    ? "PASS"
+                    : bsPredictedSize === bsActualSize ? "WIN" : "LOSS";
+
         const row = document.createElement("div");
-        row.className = "grid grid-cols-[minmax(0,1fr)_auto_auto_auto] items-center gap-2 sm:gap-3 bg-slate-950/80 rounded-xl px-2.5 sm:px-3 py-3 border border-slate-800";
+        row.className = "grid grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] items-center gap-2 sm:gap-3 bg-slate-950/80 rounded-xl px-2.5 sm:px-3 py-3 border border-slate-800";
 
         const issue = document.createElement("span");
         issue.className = "min-w-0 truncate font-mono text-[10px] sm:text-xs text-slate-400";
@@ -5704,10 +5786,22 @@ function renderWingoHistory(records) {
              "bg-amber-500/15 text-amber-300 border border-amber-500/30");
         badge.textContent = label;
 
+        const bsBadge = document.createElement("span");
+        bsBadge.className = "whitespace-nowrap rounded-lg px-2 py-1 text-[9px] font-extrabold " +
+            (bsLabel === "WIN" ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" :
+             bsLabel === "LOSS" ? "bg-rose-500/15 text-rose-300 border border-rose-500/30" :
+             bsLabel === "PASS" ? "bg-slate-500/15 text-slate-300 border border-slate-500/30" :
+             "bg-amber-500/15 text-amber-300 border border-amber-500/30");
+        bsBadge.textContent = "B/S " + bsLabel;
+        bsBadge.title = bsPredictedSize
+            ? "Predicted: " + bsPredictedSize + (bsActualSize ? " · Actual: " + bsActualSize : "")
+            : "No recorded BIG/SMALL prediction";
+
         row.setAttribute("aria-label",
             "Issue " + issue.textContent + ", number " + record.number +
-            ", " + record.size + ", " + colorValue + ", " + label);
-        row.append(issue, result, color, badge);
+            ", " + record.size + ", " + colorValue + ", Number " + label +
+            ", Big Small " + bsLabel);
+        row.append(issue, result, color, badge, bsBadge);
         box.appendChild(row);
     });
 }

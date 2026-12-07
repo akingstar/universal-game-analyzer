@@ -853,9 +853,8 @@ function selectWingoPredictionModelRaw(records) {
     const selected = methods
         .filter(m => trainingStats[m].tested > 0)
         .sort((a, b) =>
-            trainingStats[b].sizeAccuracy - trainingStats[a].sizeAccuracy ||
-            trainingStats[b].top3Accuracy - trainingStats[a].top3Accuracy ||
-            trainingStats[b].top1Accuracy - trainingStats[a].top1Accuracy
+            trainingStats[b].top1Accuracy - trainingStats[a].top1Accuracy ||
+            trainingStats[b].top3Accuracy - trainingStats[a].top3Accuracy
         )[0] || "frequency";
 
     const validation = validationStats[selected];
@@ -875,11 +874,11 @@ function selectWingoPredictionModelRaw(records) {
     }
     window.__wingoLastPerModelNext = perModelNext;
 
-    // Confidence uses independent walk-forward validation results.
+    // Number confidence uses digit-only walk-forward validation.
+    // BIG/SMALL accuracy is reported separately and never affects this score.
     const validationScore =
-        validation.sizeAccuracy * 0.50 +
-        validation.top3Accuracy * 0.30 +
-        validation.top1Accuracy * 0.20;
+        validation.top1Accuracy * 0.60 +
+        validation.top3Accuracy * 0.40;
 
     // Historical backtests do not establish future probability.
     const confidence = "UNVERIFIED";
@@ -893,10 +892,8 @@ function selectWingoPredictionModelRaw(records) {
         Number.isInteger(validation.tested) &&
         validation.tested >= 0 &&
         Number.isFinite(validationScore) &&
-        Number.isFinite(validation.sizeAccuracy) &&
         Number.isFinite(validation.top3Accuracy) &&
         Number.isFinite(validation.top1Accuracy) &&
-        validation.sizeAccuracy >= 0 && validation.sizeAccuracy <= 100 &&
         validation.top3Accuracy >= 0 && validation.top3Accuracy <= 100 &&
         validation.top1Accuracy >= 0 && validation.top1Accuracy <= 100 &&
         validation.tested >= 0;

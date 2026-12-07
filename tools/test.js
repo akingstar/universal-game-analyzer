@@ -167,6 +167,32 @@ async function saveWingoHistory(tf, records) {
   }));
 
   const result = sandbox.selectWingoPredictionModel(records);
+  const rawStart = source.indexOf("function selectWingoPredictionModelRaw");
+  const rawEnd = source.indexOf("\nfunction getWingoColourPass", rawStart);
+  assert.ok(rawStart >= 0 && rawEnd > rawStart, "Number model function boundaries missing");
+  const numberModelSource = source.slice(rawStart, rawEnd);
+  assert.match(numberModelSource, /trainingStats\[b\]\.top1Accuracy - trainingStats\[a\]\.top1Accuracy/);
+  assert.match(numberModelSource, /trainingStats\[b\]\.top3Accuracy - trainingStats\[a\]\.top3Accuracy/);
+  assert.doesNotMatch(numberModelSource, /trainingStats\[[ab]\]\.sizeAccuracy/,
+    "BIG/SMALL accuracy must not select the Number model");
+  assert.match(numberModelSource, /validation\.top1Accuracy \* 0\.60/);
+  assert.match(numberModelSource, /validation\.top3Accuracy \* 0\.40/);
+  assert.doesNotMatch(numberModelSource, /validation\.sizeAccuracy\s*\*/,
+    "BIG/SMALL accuracy must not affect Number validation score");
+
+  const settleStart = source.indexOf("function settleMainPredictorCalls(");
+  const settleEnd = source.indexOf("\nfunction renderWingoHistory(", settleStart);
+  assert.ok(settleStart >= 0 && settleEnd > settleStart,
+    "Main Predictor settlement boundaries missing");
+  const settlementSource = source.slice(settleStart, settleEnd);
+  assert.match(settlementSource,
+    /item\.bsStatus = item\.call === actualSize \? "WIN" : "LOSS"/);
+  assert.match(settlementSource,
+    /item\.predictedNumber === actual \? "WIN" : "LOSS"/);
+  assert.match(settlementSource,
+    /item\.numberStatus = Number\.isInteger\(item\.predictedNumber\)/);
+  assert.match(settlementSource, /item\.actualNumber = actual/);
+
   assert.strictEqual(result.tested, 60);
   assert.strictEqual(result.modelStats[result.method].tested, 60);
   assert.match(source, /Math\.floor\(history\.length \* 0\.8\)/);

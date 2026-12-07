@@ -2671,23 +2671,12 @@ function computeMasterCompressed(bsAll, colAll, numAll, sequence) {
     const colMaster = scoreModels(colAll, 0.48);
     if (!bsMaster) return null;
 
-    const wantBig = bsMaster.pick === "BIG";
-    const wantCol = colMaster ? colMaster.pick : null;
-
-    const allowedDigits = [0,1,2,3,4,5,6,7,8,9].filter(d => {
-        if ((d >= 5) !== wantBig) return false;
-        if (!wantCol) return true;
-        if (wantCol === "VIOLET") return d === 0 || d === 5;
-        if (wantCol === "RED") return d % 2 === 0;
-        return d % 2 === 1;
-    });
-
     const numVotes = Object.create(null);
     const numSupport = Object.create(null);
 
     for (const c of (numAll || [])) {
         const d = Number(c.next);
-        if (!Number.isInteger(d) || !allowedDigits.includes(d)) continue;
+        if (!Number.isInteger(d) || d < 0 || d > 9) continue;
 
         const pSeq = Array.isArray(c.passSeq) ? c.passSeq : [];
         const from = Math.max(0, pSeq.length - 120);

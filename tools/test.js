@@ -696,7 +696,7 @@ async function saveWingoHistory(tf, records) {
   assert.strictEqual(insufficient, null,
     "Insufficient history must return null");
 
-  // RED colour permits even digits; two models must support the same digit.
+  // Number ensemble is independent; B/S and colour do not filter digits.
   const colourAndNumber = sandbox.computeMasterCompressed(
     [
       card("BIG / SMALL", "size-a", "BIG"),
@@ -717,8 +717,32 @@ async function saveWingoHistory(tf, records) {
 
   assert.ok(colourAndNumber, "Valid colour/number ensemble should return a result");
   assert.strictEqual(colourAndNumber.col, "RED");
-  assert.strictEqual(colourAndNumber.num, "8",
-    "RED + BIG must select an even BIG digit with two-model support");
+  assert.strictEqual(colourAndNumber.num, "7",
+    "Number selection must not filter candidates using RED or BIG");
+
+  // Number predictions must remain independent of B/S and colour picks.
+  // BIG + RED must not prevent the independently supported digit 2.
+  const independentNumber = sandbox.computeMasterCompressed(
+    [
+      card("BIG / SMALL", "size-a", "BIG"),
+      card("BIG / SMALL", "size-b", "BIG")
+    ],
+    [
+      card("COLOUR", "colour-a", "RED"),
+      card("COLOUR", "colour-b", "RED")
+    ],
+    [
+      card("NUMBER (0–9)", "number-a", "2"),
+      card("NUMBER (0–9)", "number-b", "2")
+    ],
+    sequence
+  );
+
+  assert.ok(independentNumber, "Independent number ensemble should return a result");
+  assert.strictEqual(independentNumber.bs, "BIG");
+  assert.strictEqual(independentNumber.col, "RED");
+  assert.strictEqual(independentNumber.num, "2",
+    "Number 2 must not be filtered by BIG or RED master picks");
 
   // Current 4+ streak must only use historical 4+ regime results.
   // Successes in 2-3 streaks must not leak into the 4+ score.

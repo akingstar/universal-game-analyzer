@@ -6226,9 +6226,9 @@ function runOnDeviceWingoAI(records) {
     nums.slice(-40).forEach((n, i, arr) => {
         dScores[n] += Math.pow(0.92, arr.length - 1 - i);
     });
+    // Number prediction is independent of BIG/SMALL and colour.
     const bestDigit = [0,1,2,3,4,5,6,7,8,9]
-        .filter(d => (d >= 5) === wantBig && (d % 2 === 1) === wantGreen)
-        .sort((a, b) => dScores[b] - dScores[a])[0] ?? (wantBig ? (wantGreen ? 7 : 6) : (wantGreen ? 3 : 2));
+        .sort((a, b) => dScores[b] - dScores[a])[0] ?? 0;
 
     return {
         bsLabel: wantBig ? "BIG" : "SMALL",

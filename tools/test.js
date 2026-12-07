@@ -334,6 +334,18 @@ async function saveWingoHistory(tf, records) {
   assert.notStrictEqual(start, -1, "On-device AI function missing");
   assert.notStrictEqual(end, -1, "On-device AI function boundary missing");
 
+  const aiSource = source.slice(start, end);
+  assert.doesNotMatch(
+    aiSource,
+    /\.filter\(d\s*=>\s*\(d\s*>=\s*5\)\s*===\s*wantBig/,
+    "Number candidates must not be restricted by BIG/SMALL"
+  );
+  assert.match(
+    aiSource,
+    /const bestDigit = \[0,1,2,3,4,5,6,7,8,9\][\s\S]*?\.sort\(/,
+    "On-device Number model must rank all ten digits independently"
+  );
+
   const sandbox = {};
   vm.runInNewContext(
     source.slice(start, end) +

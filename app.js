@@ -5719,7 +5719,7 @@ function renderWingoHistory(records) {
     const bsStats = document.createElement("div");
     bsStats.className = "col-span-2 sm:col-span-4 grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-slate-700";
     [
-        ["B/S TOTAL", bsTotal + bsLosses * 0 + bsPasses, "text-cyan-300"],
+        ["B/S TOTAL", bsTotal, "text-cyan-300"],
         ["B/S WIN", bsWins, "text-emerald-400"],
         ["B/S LOSS", bsLosses, "text-rose-400"],
         ["B/S PASS", bsPasses, "text-slate-300"],

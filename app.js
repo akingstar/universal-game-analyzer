@@ -4517,7 +4517,7 @@ function renderStrategyHistory(records, baseBet) {
         sigEl.textContent = `${topBS.next} · ${topBS.name} strategies (≥40%)`;
         sigEl.className = "text-2xl font-black " + (topBS.next === "BIG" ? "text-emerald-400" : "text-rose-400");
     }
-    let _masterLine = "", _aiLine = "", _aiStrong = false;
+    let _masterLine = "", _aiLine = "";
     const patEl = document.getElementById("detectedPattern");
     if (patEl) {
         const extra = [
@@ -4533,13 +4533,8 @@ function renderStrategyHistory(records, baseBet) {
             })()
         ].filter(Boolean).join("  ·  ");
         const aiRes = runOnDeviceWingoAI(valid);
-        const aiMatchesTop = Boolean(topBS && topBS.next === aiRes?.bsLabel);
-        const aiStrong = aiRes && aiRes.bsConfNum >= 56 && aiMatchesTop;
-        _aiStrong = Boolean(aiStrong);
         _aiLine = aiRes
-            ? (aiStrong
-                ? `🤖 AI REAL SIGNAL: ${aiRes.bsLabel} (${aiRes.bsConf}% conf · 60r acc ${aiRes.bsAcc60}%) · ${aiRes.colLabel} · #${aiRes.digit} ✅`
-                : `🤖 AI FILTER: WAIT (Edge ${aiRes.bsConf}% ${!aiMatchesTop ? "≠ Top Strategy" : "< 56%"} · Skip weak round)`)
+            ? `🤖 AI NUMBER (independent): #${aiRes.digit} · B/S: ${aiRes.bsLabel} (${aiRes.bsConf}% conf · 60r acc ${aiRes.bsAcc60}%) · Colour: ${aiRes.colLabel}`
             : "";
         const masterRes = computeMasterCompressed(
             activeDisplayCards.filter(c => c.label === "BIG / SMALL"),
@@ -4562,7 +4557,7 @@ function renderStrategyHistory(records, baseBet) {
                 mBox.textContent = _masterLine;
             }
         }
-        if (_aiLine) renderAiSignalBanner(_aiLine, _aiStrong);
+        if (_aiLine) renderAiSignalBanner(_aiLine, false);
         if (!patEl.textContent.includes("Auto Top B/S:")) {
             patEl.textContent = extra + "\n" + patEl.textContent;
         }

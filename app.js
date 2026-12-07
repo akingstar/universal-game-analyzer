@@ -850,21 +850,12 @@ function selectWingoPredictionModelRaw(records) {
         validationStats[method] = evaluate(method, splitAt, history.length);
     }
 
-    // Weighted model selection: training data only.
-    // Held-out validation remains independent and is never used for selection.
-    function selectionScore(stats) {
-        return (
-            stats.sizeAccuracy * 0.50 +
-            stats.top3Accuracy * 0.30 +
-            stats.top1Accuracy * 0.20
-        );
-    }
-
     const selected = methods
         .filter(m => trainingStats[m].tested > 0)
         .sort((a, b) =>
-            selectionScore(trainingStats[b]) -
-            selectionScore(trainingStats[a])
+            trainingStats[b].sizeAccuracy - trainingStats[a].sizeAccuracy ||
+            trainingStats[b].top3Accuracy - trainingStats[a].top3Accuracy ||
+            trainingStats[b].top1Accuracy - trainingStats[a].top1Accuracy
         )[0] || "frequency";
 
     const validation = validationStats[selected];
@@ -933,7 +924,6 @@ function selectWingoPredictionModelRaw(records) {
         top3Accuracy: validation.top3Accuracy,
         trainingSizeAccuracy: trainingStats[selected].sizeAccuracy,
         trainingTestCount: trainingStats[selected].tested,
-        modelSelectionScore: selectionScore(trainingStats[selected]),
         modelStats: validationStats,
         confidence,
         confidenceReason,

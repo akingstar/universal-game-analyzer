@@ -5759,7 +5759,6 @@ function upsertMainPredictorCall(tf, prediction) {
 function settleMainPredictorCalls(tf, records) {
     if (tf !== "30s") return;
     const actualByPeriod = new Map();
-
     for (const record of Array.isArray(records) ? records : []) {
         if (!record) continue;
         let period = "";
@@ -5772,43 +5771,21 @@ function settleMainPredictorCalls(tf, records) {
 
     const rows = readMainPredictorCalls();
     let changed = false;
-
     for (const item of rows) {
-        if (!item) continue;
-
-        let actual = Number.isInteger(item.actualNumber) ? item.actualNumber : null;
-
-        if (item.bsStatus === "PENDING") {
-            const found = actualByPeriod.get(String(item.period));
-            if (!Number.isInteger(found)) continue;
-            actual = found;
-
-            const actualSize = actual >= 5 ? "BIG" : "SMALL";
-            item.actualNumber = actual;
-            item.actualSize = actualSize;
-            item.bsStatus = item.call === actualSize ? "WIN" : "LOSS";
-            item.settledAt = Date.now();
-            changed = true;
-        }
-
-        if (!Number.isInteger(actual) || actual < 0 || actual > 9) continue;
+        if (!item || item.bsStatus !== "PENDING") continue;
+        const actual = actualByPeriod.get(String(item.period));
+        if (!Number.isInteger(actual)) continue;
 
         const actualSize = actual >= 5 ? "BIG" : "SMALL";
-        const predicted = Number(item.predictedNumber);
-        const predictedSize = Number.isInteger(predicted) && predicted >= 0 && predicted <= 9
-            ? (predicted >= 5 ? "BIG" : "SMALL")
-            : null;
-        const nextNumberStatus = predictedSize
-            ? (predictedSize === actualSize ? "WIN" : "LOSS")
+        item.actualNumber = actual;
+        item.actualSize = actualSize;
+        item.bsStatus = item.call === actualSize ? "WIN" : "LOSS";
+        item.numberStatus = Number.isInteger(item.predictedNumber)
+            ? (item.predictedNumber === actual ? "WIN" : "LOSS")
             : "UNAVAILABLE";
-
-        // Recalculate old settled rows too, so historical totals use B/S categories.
-        if (item.numberStatus !== nextNumberStatus) {
-            item.numberStatus = nextNumberStatus;
-            changed = true;
-        }
+        item.settledAt = Date.now();
+        changed = true;
     }
-
     if (changed) {
         saveMainPredictorCalls(rows);
         updateMainRestLossLock(rows);

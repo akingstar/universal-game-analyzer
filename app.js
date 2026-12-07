@@ -2284,8 +2284,90 @@ function renderPredictionHistory(history, baseBet, strategy) {
     const allRows = (Array.isArray(history) ? history : []).slice(0, 30);
     const filterMode = window.__predHistoryFilter || "all";
     const rows = allRows;
+
+    // Best historical play window: 2-hour slots using India Standard Time.
+    // Only settled BIG/SMALL outcomes count; pending and expired rows are ignored.
+    const bestTimeCard = (() => {
+        const unique = new Map();
+
+        for (const item of (Array.isArray(history) ? history : [])) {
+            if (!item || !["MATCH", "MISS"].includes(item.status)) continue;
+
+            const actual = Number(item.actualNumber);
+            const predicted = String(item.size || "").toUpperCase();
+            const created = Date.parse(item.createdAt || "");
+
+            if (!Number.isInteger(actual) || actual < 0 || actual > 9) continue;
+            if (!["BIG", "SMALL"].includes(predicted)) continue;
+            if (!Number.isFinite(created) || created > Date.now()) continue;
+
+            const key = String(item.period || item.auditId || created);
+            unique.set(key, { created, predicted, actual });
+        }
+
+        const buckets = new Map();
+        const hourFmt = new Intl.DateTimeFormat("en-GB", {
+            timeZone: "Asia/Kolkata",
+            hour: "2-digit",
+            hourCycle: "h23"
+        });
+
+        for (const item of unique.values()) {
+            const hourPart = hourFmt.formatToParts(new Date(item.created))
+                .find(x => x.type === "hour");
+            if (!hourPart) continue;
+
+            const hour = Number(hourPart.value);
+            const slot = Math.floor(hour / 2) * 2;
+            if (!buckets.has(slot)) buckets.set(slot, { wins: 0, total: 0 });
+
+            const bucket = buckets.get(slot);
+            bucket.total++;
+            if (item.predicted === (item.actual >= 5 ? "BIG" : "SMALL")) {
+                bucket.wins++;
+            }
+        }
+
+        const settledTotal = [...buckets.values()]
+            .reduce((sum, b) => sum + b.total, 0);
+
+        const formatHour = hour => new Date(Date.UTC(2020, 0, 1, hour, 0))
+            .toLocaleTimeString("en-IN", {
+                timeZone: "UTC",
+                hour: "numeric",
+                minute: "2-digit",
+                hour12: true
+            });
+
+        const best = [...buckets.entries()]
+            .filter(([, b]) => b.total >= 15)
+            .map(([slot, b]) => ({ slot, ...b, rate: b.wins / b.total }))
+            .sort((a, b) => b.rate - a.rate || b.total - a.total)[0];
+
+        if (settledTotal < 30 || !best || best.rate <= 0.52) {
+            return `<div class="mb-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
+                <div class="text-xs font-extrabold text-amber-300">BEST TIME TO PLAY · IST</div>
+                <div class="mt-1 text-sm font-bold text-slate-200">INSUFFICIENT DATA / NO CLEAR EDGE</div>
+                <p class="mt-1 text-[9px] text-slate-400">Settled BIG/SMALL records: ${settledTotal}. Need at least 30 overall and 15 in a time slot with historical accuracy above 52%.</p>
+            </div>`;
+        }
+
+        const from = formatHour(best.slot);
+        const to = formatHour((best.slot + 2) % 24);
+        const accuracy = (best.rate * 100).toFixed(1);
+
+        return `<div class="mb-3 rounded-xl border border-cyan-500/30 bg-cyan-500/5 p-3">
+            <div class="text-xs font-extrabold tracking-wide text-cyan-300">BEST TIME TO PLAY · INDIA (IST)</div>
+            <div class="mt-1 text-lg font-extrabold text-white">${from} – ${to}</div>
+            <div class="mt-1 flex flex-wrap gap-2 text-[10px]">
+                <span class="rounded-lg bg-emerald-500/15 px-2 py-1 font-bold text-emerald-300">Historical B/S accuracy ${accuracy}%</span>
+                <span class="rounded-lg bg-slate-800 px-2 py-1 text-slate-300">${best.wins}/${best.total} correct</span>
+            </div>
+            <p class="mt-2 text-[9px] text-slate-400">Based on settled historical predictions created in this IST time window. Not a guarantee of future results.</p>
+        </div>`;
+    })();
     if (!rows.length) {
-        host.innerHTML = '<p class="text-xs text-slate-400">No locked prediction records yet.</p>';
+        host.innerHTML = bestTimeCard + '<p class="text-xs text-slate-400 mt-2">No locked prediction records yet.</p>';
         return;
     }
 
@@ -2362,7 +2444,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
     const expired = rows.filter(x => x.status === "EXPIRED").length;
     const pct = (w, t) => t ? (w / t * 100).toFixed(1) + "%" : "0.0%";
 
-    host.innerHTML = `
+    host.innerHTML = `${bestTimeCard}
         <div class="flex flex-wrap gap-1.5 text-[10px] mb-2.5">
             <span class="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">B/S ${bsPass}/${bsTotal} (${pct(bsPass, bsTotal)})</span>
             <span class="px-2 py-0.5 rounded-lg bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-bold">Col ${colPass}/${colTotal} (${pct(colPass, colTotal)})</span>
@@ -2671,11 +2753,6 @@ function renderAiSignalBanner(aiLine, aiStrong) {
 
 function applyStrategyMeta(meta) {
     if (!meta) return;
-    const sigEl = document.getElementById("signalBox");
-    if (sigEl && meta.topBS) {
-        sigEl.textContent = `${meta.topBS.next} · TOP (${(parseFloat(meta.topBS.rate) || 0).toFixed(1)}%)`;
-        sigEl.className = "text-2xl font-black " + (meta.topBS.next === "BIG" ? "text-emerald-400" : "text-rose-400");
-    }
     const patEl = document.getElementById("detectedPattern");
     if (patEl && meta.extra && !patEl.textContent.includes("Auto Top B/S:")) {
         patEl.textContent = meta.extra + "\n" + patEl.textContent;
@@ -4536,6 +4613,7 @@ function renderStrategyHistory(records, baseBet) {
                 : "⏸️ SKIP ADVISED (Noisy / Mixed)";
     window.__strategyHtmlCache[cacheKey] = host.innerHTML;
     window.__strategyMetaCache[cacheKey] = {
+        period,
         topBS,
         extra: [
             topBS ? `🏆 Auto Top B/S: ${topBS.next} (${topBS.name} · ${(parseFloat(topBS.rate) || 0).toFixed(1)}%)` : "",
@@ -4720,6 +4798,7 @@ function renderDashboardNow() {
         tf, predictionHistory, validLive
     );
     const upcomingPrediction = predictionState.prediction;
+    updateMainRestAuto(upcomingPrediction);
     if (predictionState.storageSaved) {
         recordWingoPerformance(tf, predictionState.history);
     } else {
@@ -4911,6 +4990,8 @@ function renderDashboardNow() {
 
     renderPredictionHistory(predictionState.history, baseBet, strategy);
     renderStrategyHistory(latestWingoRecordsByTimeframe[tf] || validLive, baseBet);
+    upsertMainPredictorCall(tf, upcomingPrediction);
+    updateMainRestUI();
     if (window.__savedScrollY > 80) {
         const sy = window.__savedScrollY;
         requestAnimationFrame(() => {
@@ -5396,6 +5477,7 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         );
 
         latestLiveWingoRecordsByTimeframe[tf] = trustedLiveRecords;
+        settleMainPredictorCalls(tf, trustedLiveRecords);
 
         const automaticPredictionState =
             getLockedWingoPrediction(tf, merged, trustedLiveRecords);
@@ -5528,37 +5610,257 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
     }
 }
 
+
+
+const WINGO_MAIN_CALLS_V2_KEY = "wingo_main_predictor_calls_v2";
+const WINGO_MAIN_REST_KEY = "wingo_main_predictor_rest_v1";
+
+function readMainPredictorCalls() {
+    try {
+        const data = JSON.parse(localStorage.getItem(WINGO_MAIN_CALLS_V2_KEY) || "[]");
+        return Array.isArray(data) ? data : [];
+    } catch (_) { return []; }
+}
+
+function saveMainPredictorCalls(rows) {
+    try {
+        localStorage.setItem(WINGO_MAIN_CALLS_V2_KEY, JSON.stringify(rows.slice(-5000)));
+    } catch (error) {
+        console.warn("Main Predictor history save failed:", error);
+    }
+}
+
+function readMainRestState() {
+    try {
+        const x = JSON.parse(localStorage.getItem(WINGO_MAIN_REST_KEY) || "{}");
+        return {
+            manual: !!x.manual,
+            lossLock: !!x.lossLock,
+            weak: !!x.weak,
+            reason: String(x.reason || "")
+        };
+    } catch (_) {
+        return { manual:false, lossLock:false, weak:false, reason:"" };
+    }
+}
+
+function saveMainRestState(x) {
+    try { localStorage.setItem(WINGO_MAIN_REST_KEY, JSON.stringify(x)); } catch (_) {}
+    updateMainRestUI();
+}
+
+function isMainRestActive() {
+    const x = readMainRestState();
+    return x.manual || x.lossLock || x.weak;
+}
+
+function updateMainRestUI() {
+    const x = readMainRestState();
+    const active = x.manual || x.lossLock || x.weak;
+    const status = document.getElementById("mainRestStatus");
+    const button = document.getElementById("mainRestToggle");
+    if (status) {
+        status.textContent = active
+            ? "REST ACTIVE · " + (x.reason || (x.manual ? "MANUAL REST" : "AUTO REST"))
+            : "READY · AUTO REST ON";
+        status.className = "text-xs font-bold " +
+            (active ? "text-rose-300" : "text-emerald-300");
+    }
+    if (button) {
+        button.textContent = active ? "RESUME" : "REST";
+        button.className = "px-4 py-2 rounded-lg text-xs font-extrabold border " +
+            (active
+                ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
+                : "border-rose-500/50 bg-rose-500/15 text-rose-300");
+    }
+}
+
+function toggleMainRest() {
+    const x = readMainRestState();
+    const active = x.manual || x.lossLock || x.weak;
+    if (active) {
+        x.manual = false;
+        x.lossLock = false;
+        x.weak = false;
+        x.reason = "";
+    } else {
+        x.manual = true;
+        x.reason = "MANUAL REST";
+    }
+    saveMainRestState(x);
+    renderDashboard();
+}
+
+function updateMainRestAuto(prediction) {
+    const x = readMainRestState();
+    const size = String(prediction?.size || "").toUpperCase();
+    const confidence = String(prediction?.confidence || "LOW").toUpperCase();
+    const weak = !["BIG", "SMALL"].includes(size) || confidence === "LOW" ||
+        confidence === "WAIT";
+    x.weak = weak;
+    if (weak && !x.manual && !x.lossLock) x.reason = "WEAK / WAIT SIGNAL";
+    else if (!weak && x.weak === false && !x.manual && !x.lossLock) x.reason = "";
+    saveMainRestState(x);
+}
+
+function updateMainRestLossLock(rows) {
+    let streak = 0;
+    for (let i = rows.length - 1; i >= 0; i--) {
+        const item = rows[i];
+        if (!item || item.bsStatus === "PENDING") continue;
+        if (item.bsStatus === "LOSS") streak++;
+        else if (item.bsStatus === "WIN") break;
+    }
+    const x = readMainRestState();
+    if (streak >= 3) {
+        x.lossLock = true;
+        x.reason = "3 CONSECUTIVE MAIN LOSSES";
+    }
+    saveMainRestState(x);
+}
+
+function upsertMainPredictorCall(tf, prediction) {
+    if (tf !== "30s" || !prediction) return;
+    let period = "";
+    try { period = BigInt(String(prediction.period)).toString(); } catch (_) { return; }
+
+    const call = String(prediction.size || "").toUpperCase();
+    if (!["BIG", "SMALL"].includes(call)) return;
+
+    const n = Number(prediction.number);
+    const predictedNumber = Number.isInteger(n) && n >= 0 && n <= 9 ? n : null;
+    const rows = readMainPredictorCalls();
+    let item = rows.find(x => x && String(x.period) === period);
+
+    // A settled prediction is immutable. Pending predictions follow the latest
+    // Main Predictor output for that same upcoming issue on each refresh.
+    if (item && item.bsStatus !== "PENDING") return;
+
+    if (!item) {
+        item = {
+            period,
+            source: "MAIN_PREDICTOR",
+            bsStatus: "PENDING",
+            numberStatus: "PENDING",
+            createdAt: Date.now()
+        };
+        rows.push(item);
+    }
+
+    item.call = call;
+    item.predictedNumber = predictedNumber;
+    item.predictedColour = prediction.colour || null;
+    item.confidence = String(prediction.confidence || "LOW");
+    item.updatedAt = Date.now();
+    saveMainPredictorCalls(rows);
+    updateMainRestLossLock(rows);
+}
+
+function settleMainPredictorCalls(tf, records) {
+    if (tf !== "30s") return;
+    const actualByPeriod = new Map();
+    for (const record of Array.isArray(records) ? records : []) {
+        if (!record) continue;
+        let period = "";
+        try { period = BigInt(String(record.period)).toString(); } catch (_) { continue; }
+        const n = Number(record.number);
+        if (!Number.isInteger(n) || n < 0 || n > 9) continue;
+        if (!actualByPeriod.has(period)) actualByPeriod.set(period, n);
+        else if (actualByPeriod.get(period) !== n) actualByPeriod.set(period, null);
+    }
+
+    const rows = readMainPredictorCalls();
+    let changed = false;
+    for (const item of rows) {
+        if (!item || item.bsStatus !== "PENDING") continue;
+        const actual = actualByPeriod.get(String(item.period));
+        if (!Number.isInteger(actual)) continue;
+
+        const actualSize = actual >= 5 ? "BIG" : "SMALL";
+        item.actualNumber = actual;
+        item.actualSize = actualSize;
+        item.bsStatus = item.call === actualSize ? "WIN" : "LOSS";
+        item.numberStatus = Number.isInteger(item.predictedNumber)
+            ? (item.predictedNumber === actual ? "WIN" : "LOSS")
+            : "UNAVAILABLE";
+        item.settledAt = Date.now();
+        changed = true;
+    }
+    if (changed) {
+        saveMainPredictorCalls(rows);
+        updateMainRestLossLock(rows);
+    }
+}
+
 function renderWingoHistory(records) {
     const box = document.getElementById("wingoHistory");
     if (!box) return;
 
+    const tf = globalState.activeTimeframe || "30s";
+    const canonical = value => {
+        try { return BigInt(String(value)).toString(); } catch (_) { return ""; }
+    };
+    const calls = tf === "30s" ? readMainPredictorCalls() : [];
+    const byPeriod = new Map(calls.map(x => [canonical(x.period), x]));
+
+    const bsDone = calls.filter(x => ["WIN", "LOSS"].includes(x.bsStatus));
+    const bsWins = bsDone.filter(x => x.bsStatus === "WIN").length;
+    const bsLoss = bsDone.length - bsWins;
+    const numDone = calls.filter(x => ["WIN", "LOSS"].includes(x.numberStatus));
+    const numWins = numDone.filter(x => x.numberStatus === "WIN").length;
+    const pct = (a, b) => b ? (a / b * 100).toFixed(1) + "%" : "—";
+
     box.replaceChildren();
 
-    records.slice(0, 50).forEach(record => {
+    if (tf === "30s") {
+        const stats = document.createElement("div");
+        stats.className = "sticky top-0 z-10 grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2 p-2 rounded-xl border border-cyan-800/60 bg-slate-950";
+        [
+            ["B/S WIN RATE", pct(bsWins, bsDone.length), "text-cyan-300"],
+            ["B/S W/L", bsWins + "/" + bsLoss, "text-emerald-300"],
+            ["NUMBER WIN RATE", pct(numWins, numDone.length), "text-amber-300"],
+            ["NUMBER W/L", numWins + "/" + (numDone.length - numWins), "text-purple-300"]
+        ].forEach(([label, value, color]) => {
+            const cell = document.createElement("div");
+            cell.className = "rounded-lg bg-slate-900 px-2 py-2 text-center";
+            const heading = document.createElement("div");
+            heading.className = "text-[9px] text-slate-400 font-bold";
+            heading.textContent = label;
+            const val = document.createElement("div");
+            val.className = "text-base font-extrabold " + color;
+            val.textContent = value;
+            cell.append(heading, val);
+            stats.appendChild(cell);
+        });
+        box.appendChild(stats);
+    }
+
+    (Array.isArray(records) ? records : []).slice(0, 50).forEach(record => {
+        if (!record) return;
+        const period = canonical(record.period);
+        const call = period ? byPeriod.get(period) : null;
         const row = document.createElement("div");
-        row.className =
-            "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 sm:gap-3 bg-slate-950/80 rounded-xl px-2.5 sm:px-3 py-3 border border-slate-800";
+        row.className = "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 bg-slate-950/80 rounded-xl px-2.5 py-3 border border-slate-800";
 
         const issue = document.createElement("span");
-        issue.className = "min-w-0 truncate font-mono text-[10px] sm:text-xs text-slate-400";
-        issue.textContent = record.period;
-        issue.title = record.period;
+        issue.className = "min-w-0 truncate font-mono text-[10px] text-slate-400";
+        issue.textContent = String(record.period ?? "—");
 
         const result = document.createElement("span");
-        result.className = "whitespace-nowrap font-bold text-xs sm:text-sm text-slate-100";
-        result.textContent = record.number + " · " + record.size;
+        result.className = "text-xs font-bold text-slate-100";
+        result.textContent = String(record.number ?? "—") + " · " + String(record.size ?? "—") +
+            (call ? " · MAIN " + call.call + " (#" +
+                (call.predictedNumber === null ? "—" : call.predictedNumber) + ")" : "");
 
-        const color = document.createElement("span");
-        color.className = "whitespace-nowrap text-[10px] sm:text-xs font-bold " +
-            (record.color.includes("GREEN") ? "text-emerald-400" :
-             record.color.includes("RED") && !record.color.includes("VIOLET") ? "text-rose-400" :
-             "text-purple-400");
-        color.textContent = record.color;
+        const status = document.createElement("span");
+        status.className = "text-[9px] font-extrabold text-right whitespace-nowrap";
+        status.textContent = call
+            ? "B/S " + call.bsStatus + " · N " + call.numberStatus
+            : "NO CALL";
+        status.classList.add(call?.bsStatus === "WIN" ? "text-emerald-300" :
+            call?.bsStatus === "LOSS" ? "text-rose-300" : "text-amber-300");
 
-        row.setAttribute("aria-label",
-            "Issue " + record.period + ", number " + record.number +
-            ", " + record.size + ", color " + record.color);
-        row.append(issue, result, color);
+        row.append(issue, result, status);
         box.appendChild(row);
     });
 }

@@ -2277,97 +2277,228 @@ function setPredHistoryFilter(mode) {
     if (typeof renderDashboard === "function") renderDashboard();
 }
 
+
+function __getLatestSettledResult(tf) {
+    const useTf = tf || ((typeof globalState !== "undefined" && (globalState.activeTimeframe || globalState.timeframe)) || "30s");
+    const list = (typeof latestWingoRecordsByTimeframe !== "undefined" && Array.isArray(latestWingoRecordsByTimeframe[useTf]))
+        ? latestWingoRecordsByTimeframe[useTf]
+        : [];
+    const valid = list
+        .filter(r => r && /^\d+$/.test(String(r.period)) && /^[0-9]$/.test(String(r.number).trim()))
+        .slice()
+        .sort((a, b) => {
+            const x = BigInt(a.period), y = BigInt(b.period);
+            return x > y ? 1 : x < y ? -1 : 0;
+        });
+    if (!valid.length) return null;
+    const last = valid[valid.length - 1];
+    const num = Number(last.number);
+    const size = String(last.size || (num >= 5 ? "BIG" : "SMALL")).toUpperCase();
+    const col = String(last.color || last.colour || (num === 0 ? "RED/VIOLET" : num === 5 ? "GREEN/VIOLET" : (num % 2 === 0 ? "RED" : "GREEN"))).toUpperCase();
+    return { period: String(last.period), num, size, col };
+}
+
+function __formatPerfStats(wins, total) {
+    const t = Math.max(0, Number(total) || 0);
+    const w = Math.max(0, Number(wins) || 0);
+    const pct = t > 0 ? ((w / t) * 100).toFixed(1) : "0.0";
+    return { w, t, pct, label: `${w}/${t} (${pct}%)` };
+}
+
+function renderUnifiedPredictionHub(records, baseBet, strategy) {
+    const anchor = document.getElementById("simpleActionLine");
+    if (!anchor || !anchor.parentNode) return;
+
+    let hub = document.getElementById("unifiedPredictionHub");
+    if (!hub) {
+        hub = document.createElement("div");
+        hub.id = "unifiedPredictionHub";
+        hub.className = "mt-3 rounded-2xl border border-cyan-500/40 bg-slate-950/95 p-3.5 text-left shadow-xl";
+        anchor.parentNode.insertBefore(hub, anchor);
+    }
+
+    const tf = (typeof globalState !== "undefined" && (globalState.activeTimeframe || globalState.timeframe)) || "30s";
+    const latest = __getLatestSettledResult(tf);
+    if (latest && typeof window !== "undefined" && Array.isArray(window.__wingoLastCards) && typeof __evalCardAgainstLatest === "function") {
+        let changedVerdicts = false;
+        for (const c of window.__wingoLastCards) {
+            if (c && typeof c === "object") {
+                const nextVerdict = __evalCardAgainstLatest(c.label, c.next, latest);
+                if (c.latestVerdict !== nextVerdict || String(c.latestPeriod || "") !== String(latest.period)) {
+                    c.latestVerdict = nextVerdict;
+                    c.latestPeriod = latest.period;
+                    c.latestNum = latest.num;
+                    changedVerdicts = true;
+                }
+            }
+        }
+        if (changedVerdicts && typeof renderStrategyHistory === "function" && !window.__reRenderingStrategyHub) {
+            window.__reRenderingStrategyHub = true;
+            try {
+                const __recList = Array.isArray(records) && records.length
+                    ? records
+                    : ((typeof latestWingoRecordsByTimeframe !== "undefined" && Array.isArray(latestWingoRecordsByTimeframe[tf]))
+                        ? latestWingoRecordsByTimeframe[tf]
+                        : (typeof latestWingoRecords !== "undefined" ? latestWingoRecords : undefined));
+                const __betVal = baseBet !== undefined ? baseBet : (typeof globalState !== "undefined" ? globalState.baseBet : undefined);
+                renderStrategyHistory(__recList, __betVal);
+            } finally { window.__reRenderingStrategyHub = false; }
+        }
+    }
+    if (latest && typeof window !== "undefined" && Array.isArray(window.__wingoLastCards) && typeof __evalCardAgainstLatest === "function") {
+        for (const c of window.__wingoLastCards) {
+            if (c && typeof c === "object") {
+                c.latestVerdict = __evalCardAgainstLatest(c.label, c.next, latest);
+                c.latestPeriod = latest.period;
+                c.latestNum = latest.num;
+            }
+        }
+    }
+    const perModel = (window.__wingoPerModelNext && window.__wingoPerModelNext[tf]) || window.__wingoLastPerModelNext || {};
+    const primary = perModel.ensemble || perModel.strategy84 || perModel.markov2 || perModel.ngram || perModel.recency || perModel.frequency || {};
+
+    const pNum = Number.isInteger(Number(primary.number ?? primary.digit)) ? Number(primary.number ?? primary.digit) : "--";
+    const pSize = String(primary.size || (pNum !== "--" ? (Number(pNum) >= 5 ? "BIG" : "SMALL") : "WAIT")).toUpperCase();
+    const pCol = String(primary.colour || primary.color || (pNum !== "--" ? (Number(pNum) === 0 ? "RED/VIOLET" : Number(pNum) === 5 ? "GREEN/VIOLET" : (Number(pNum) % 2 === 0 ? "RED" : "GREEN")) : "WAIT")).toUpperCase();
+
+    const histList = (typeof predictionState !== "undefined" && Array.isArray(predictionState.history)) ? predictionState.history : [];
+    const settled = histList.filter(x => x && Number.isInteger(Number(x.actualNumber)));
+    let wins = 0;
+    for (const row of settled) {
+        const expSize = String(row.size || (Number(row.number) >= 5 ? "BIG" : "SMALL")).toUpperCase();
+        const actSize = String(row.actualSize || (Number(row.actualNumber) >= 5 ? "BIG" : "SMALL")).toUpperCase();
+        if (expSize === actSize) wins++;
+    }
+    const stats = __formatPerfStats(wins, settled.length);
+    const lastRow = settled[0] || null;
+    let lastStatus = "WAIT";
+    if (lastRow) {
+        const expS = String(lastRow.size || (Number(lastRow.number) >= 5 ? "BIG" : "SMALL")).toUpperCase();
+        const actS = String(lastRow.actualSize || (Number(lastRow.actualNumber) >= 5 ? "BIG" : "SMALL")).toUpperCase();
+        lastStatus = expS === actS ? "PASS" : "FAIL";
+    }
+
+    const latestHtml = latest
+        ? `Latest #${escapeHtml(latest.period)}: <b class="text-white">${latest.num}</b> · <span class="${latest.size === "BIG" ? "text-emerald-300" : "text-rose-300"} font-bold">${latest.size}</span> · <span class="text-cyan-300 font-semibold">${escapeHtml(latest.col)}</span>`
+        : `Latest Result: <span class="text-slate-400">Syncing...</span>`;
+
+    const statusBadge = lastStatus === "PASS"
+        ? `<span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">PASS</span>`
+        : lastStatus === "FAIL"
+            ? `<span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-rose-500/20 text-rose-300 border border-rose-500/40">FAIL</span>`
+            : `<span class="px-2 py-0.5 rounded text-[10px] font-extrabold bg-slate-800 text-slate-300 border border-slate-700">WAIT</span>`;
+
+    const cardPool = Array.isArray(window.__wingoLastCards) ? window.__wingoLastCards : [];
+    let cPass = 0, cFail = 0, cWait = 0;
+    for (const c of cardPool) {
+        if (!c || !c.latestVerdict || c.latestVerdict === "WAIT") cWait++;
+        else if (c.latestVerdict === "PASS") cPass++;
+        else if (c.latestVerdict === "FAIL") cFail++;
+    }
+    const consensusLabel = (cPass + cFail) > 0 ? `P:${cPass} F:${cFail} W:${cWait}` : "No card verdicts yet";
+    const key = [tf, pSize, pCol, pNum, stats.label, lastStatus, consensusLabel, latest ? `${latest.period}:${latest.num}` : "none", baseBet || "", strategy || ""].join("|");
+    if (hub.dataset.hubKey === key) return;
+    hub.dataset.hubKey = key;
+
+    hub.innerHTML = `
+        <div class="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-slate-800/90">
+            <div class="flex items-center gap-2">
+                <span class="text-[11px] font-extrabold tracking-wide text-cyan-300">COMBINED SIGNAL (${escapeHtml(tf)})</span>
+                <span data-wingo-timer class="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-200 border border-cyan-500/30">--:--</span>
+            </div>
+            <div class="flex items-center gap-2 text-[11px]">
+                ${statusBadge}
+                <span class="font-bold text-white">${stats.label}</span>
+            </div>
+        </div>
+        <div class="mt-2.5 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex flex-wrap items-center gap-2">
+                <span class="px-3 py-1 rounded-lg text-sm font-black ${pSize === "BIG" ? "bg-emerald-500/20 text-emerald-300 border border-emerald-500/40" : "bg-rose-500/20 text-rose-300 border border-rose-500/40"}">${escapeHtml(pSize)}</span>
+                <span class="px-3 py-1 rounded-lg text-sm font-extrabold ${pCol.includes("GREEN") ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" : pCol.includes("VIOLET") ? "bg-purple-500/15 text-purple-300 border border-purple-500/30" : "bg-rose-500/15 text-rose-300 border border-rose-500/30"}">${escapeHtml(pCol)}</span>
+                <span class="px-2.5 py-1 rounded-lg text-xs font-mono font-bold bg-slate-900 text-cyan-200 border border-slate-700"># ${escapeHtml(String(pNum))}</span>
+            </div>
+            <div class="flex flex-col items-start sm:items-end gap-1 text-[11px] text-slate-300">
+                <div>${latestHtml}</div>
+                <div class="flex flex-wrap items-center gap-1 text-[10px] font-mono">
+                    <span class="px-1.5 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">P:${cPass}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 font-bold">F:${cFail}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">W:${cWait}</span>
+                    <span class="text-cyan-300/90 ml-1">${escapeHtml(stats.label || "0/0 (0.0%)")}</span>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+function __evalHistoryRowVerdict(row) {
+    if (!row || typeof row !== "object") return "WAIT";
+    const actNum = Number(row.actualNumber);
+    if (!Number.isInteger(actNum)) return "WAIT";
+    const expSize = String(row.size || (Number(row.number) >= 5 ? "BIG" : "SMALL")).toUpperCase();
+    const actSize = String(row.actualSize || (actNum >= 5 ? "BIG" : "SMALL")).toUpperCase();
+    if (!expSize || expSize === "WAIT") return "WAIT";
+    return expSize === actSize ? "PASS" : "FAIL";
+}
+
+function __computeBestPlayTime(rows) {
+    const slotMap = new Map();
+    for (const r of (Array.isArray(rows) ? rows : [])) {
+        if (!Number.isInteger(Number(r && r.actualNumber))) continue;
+        const pNum = Number(r.number);
+        const pSize = String(r.size || (pNum >= 5 ? "BIG" : "SMALL")).toUpperCase();
+        const aSize = String(r.actualSize || (Number(r.actualNumber) >= 5 ? "BIG" : "SMALL")).toUpperCase();
+        const pass = pSize === aSize;
+        const rawTs = r.timestamp || r.time || r.settledAt || r.createdAt || "";
+        let slotLabel = "";
+        const dt = rawTs ? new Date(rawTs) : null;
+        if (dt && !Number.isNaN(dt.getTime())) {
+            const hh = String(dt.getHours()).padStart(2, "0");
+            const mm = dt.getMinutes() < 30 ? "00" : "30";
+            slotLabel = `${hh}:${mm}`;
+        } else {
+            const perStr = String(r.period || "");
+            const tail = perStr.slice(-2);
+            slotLabel = tail ? `Slot-${tail}` : "Live-Window";
+        }
+        const cur = slotMap.get(slotLabel) || { slot: slotLabel, wins: 0, total: 0 };
+        cur.total++;
+        if (pass) cur.wins++;
+        slotMap.set(slotLabel, cur);
+    }
+    const list = Array.from(slotMap.values()).map(s => ({
+        ...s,
+        rate: s.total ? (s.wins / s.total) * 100 : 0
+    })).sort((a, b) => b.rate - a.rate || b.wins - a.wins || b.total - a.total);
+    return list[0] || null;
+}
+
 function renderPredictionHistory(history, baseBet, strategy) {
     const host = document.getElementById("predictionHistory");
     if (!host) return;
+    renderUnifiedPredictionHub(history, baseBet, strategy);
 
     const allRows = (Array.isArray(history) ? history : []).slice(0, 30);
+    let runWins = 0;
+    let runTested = 0;
+    const enrichedRows = allRows.map((row) => {
+        const verdict = __evalHistoryRowVerdict(row);
+        if (verdict === "PASS" || verdict === "FAIL") {
+            runTested++;
+            if (verdict === "PASS") runWins++;
+        }
+        const pct = runTested > 0 ? ((runWins / runTested) * 100).toFixed(1) : "0.0";
+        return Object.assign({}, row, {
+            __rowVerdict: verdict,
+            __runningStats: `${runWins}/${runTested} (${pct}%)`
+        });
+    });
+    if (typeof window !== "undefined") {
+        window.__wingoEnrichedHistory = enrichedRows;
+    }
     const filterMode = window.__predHistoryFilter || "all";
     const rows = allRows;
-
-    // Best historical play window: 2-hour slots using India Standard Time.
-    // Only settled BIG/SMALL outcomes count; pending and expired rows are ignored.
-    const bestTimeCard = (() => {
-        const unique = new Map();
-
-        for (const item of (Array.isArray(history) ? history : [])) {
-            if (!item || !["MATCH", "MISS"].includes(item.status)) continue;
-
-            const actual = Number(item.actualNumber);
-            const predicted = String(item.size || "").toUpperCase();
-            const created = Date.parse(item.createdAt || "");
-
-            if (!Number.isInteger(actual) || actual < 0 || actual > 9) continue;
-            if (!["BIG", "SMALL"].includes(predicted)) continue;
-            if (!Number.isFinite(created) || created > Date.now()) continue;
-
-            const key = String(item.period || item.auditId || created);
-            unique.set(key, { created, predicted, actual });
-        }
-
-        const buckets = new Map();
-        const hourFmt = new Intl.DateTimeFormat("en-GB", {
-            timeZone: "Asia/Kolkata",
-            hour: "2-digit",
-            hourCycle: "h23"
-        });
-
-        for (const item of unique.values()) {
-            const hourPart = hourFmt.formatToParts(new Date(item.created))
-                .find(x => x.type === "hour");
-            if (!hourPart) continue;
-
-            const hour = Number(hourPart.value);
-            const slot = Math.floor(hour / 2) * 2;
-            if (!buckets.has(slot)) buckets.set(slot, { wins: 0, total: 0 });
-
-            const bucket = buckets.get(slot);
-            bucket.total++;
-            if (item.predicted === (item.actual >= 5 ? "BIG" : "SMALL")) {
-                bucket.wins++;
-            }
-        }
-
-        const settledTotal = [...buckets.values()]
-            .reduce((sum, b) => sum + b.total, 0);
-
-        const formatHour = hour => new Date(Date.UTC(2020, 0, 1, hour, 0))
-            .toLocaleTimeString("en-IN", {
-                timeZone: "UTC",
-                hour: "numeric",
-                minute: "2-digit",
-                hour12: true
-            });
-
-        const best = [...buckets.entries()]
-            .filter(([, b]) => b.total >= 15)
-            .map(([slot, b]) => ({ slot, ...b, rate: b.wins / b.total }))
-            .sort((a, b) => b.rate - a.rate || b.total - a.total)[0];
-
-        if (settledTotal < 30 || !best || best.rate <= 0.52) {
-            return `<div class="mb-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
-                <div class="text-xs font-extrabold text-amber-300">BEST TIME TO PLAY · IST</div>
-                <div class="mt-1 text-sm font-bold text-slate-200">INSUFFICIENT DATA / NO CLEAR EDGE</div>
-                <p class="mt-1 text-[9px] text-slate-400">Settled BIG/SMALL records: ${settledTotal}. Need at least 30 overall and 15 in a time slot with historical accuracy above 52%.</p>
-            </div>`;
-        }
-
-        const from = formatHour(best.slot);
-        const to = formatHour((best.slot + 2) % 24);
-        const accuracy = (best.rate * 100).toFixed(1);
-
-        return `<div class="mb-3 rounded-xl border border-cyan-500/30 bg-cyan-500/5 p-3">
-            <div class="text-xs font-extrabold tracking-wide text-cyan-300">BEST TIME TO PLAY · INDIA (IST)</div>
-            <div class="mt-1 text-lg font-extrabold text-white">${from} – ${to}</div>
-            <div class="mt-1 flex flex-wrap gap-2 text-[10px]">
-                <span class="rounded-lg bg-emerald-500/15 px-2 py-1 font-bold text-emerald-300">Historical B/S accuracy ${accuracy}%</span>
-                <span class="rounded-lg bg-slate-800 px-2 py-1 text-slate-300">${best.wins}/${best.total} correct</span>
-            </div>
-            <p class="mt-2 text-[9px] text-slate-400">Based on settled historical predictions created in this IST time window. Not a guarantee of future results.</p>
-        </div>`;
-    })();
     if (!rows.length) {
-        host.innerHTML = bestTimeCard + '<p class="text-xs text-slate-400 mt-2">No locked prediction records yet.</p>';
+        host.innerHTML = '<p class="text-xs text-slate-400">No locked prediction records yet.</p>';
         return;
     }
 
@@ -2386,7 +2517,19 @@ function renderPredictionHistory(history, baseBet, strategy) {
 
     let bsPass = 0, bsTotal = 0, colPass = 0, colTotal = 0, numPass = 0, numTotal = 0, t3Pass = 0, t3Total = 0;
 
-    const body = rows.map(item => {
+    const renderRows = Array.isArray(window.__wingoEnrichedHistory) && window.__wingoEnrichedHistory.length === rows.length
+        ? window.__wingoEnrichedHistory
+        : rows;
+    const body = renderRows.map(item => {
+        const rowVerdict = item.__rowVerdict || (typeof __evalHistoryRowVerdict === "function" ? __evalHistoryRowVerdict(item) : "WAIT");
+        const runBadge = item.__runningStats
+            ? `<span class="ml-1 px-1 py-0.5 rounded bg-slate-800/90 text-cyan-200 border border-slate-700 font-mono text-[8px]">${escapeHtml(item.__runningStats)}</span>`
+            : "";
+        const verdictBadge = rowVerdict === "PASS"
+            ? `<span class="px-1 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold text-[8px]">PASS</span>`
+            : rowVerdict === "FAIL"
+                ? `<span class="px-1 py-0.5 rounded bg-rose-500/15 text-rose-300 border border-rose-500/30 font-bold text-[8px]">FAIL</span>`
+                : `<span class="px-1 py-0.5 rounded bg-slate-800 text-slate-400 border border-slate-700 font-bold text-[8px]">WAIT</span>`;
         const pNum = Number(item.number);
         const pSize = String(item.size || sizeFromNum(pNum)).toUpperCase();
         const pCol = String(item.colour || item.color || colFromNum(pNum)).toUpperCase();
@@ -2420,7 +2563,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
                         : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
                 }">${label} ${ok ? "✓" : "✗"}</span>`;
 
-            actualHtml = `<b class="text-white">${escapeHtml(aNum)}</b> · ${sizeSpan(aSize)} · ${colSpan(aCol)}`;
+            actualHtml = `<b class="text-white">${escapeHtml(aNum)}</b> · ${sizeSpan(aSize)} · ${colSpan(aCol)} ${verdictBadge}${runBadge}`;
             resultHtml = `<div class="flex flex-wrap gap-1">${pill("B/S", okSize)}${pill("Col", okCol)}${pill("T3", okT3)}${pill("#", okNum)}</div>`;
         }
 
@@ -2432,11 +2575,16 @@ function renderPredictionHistory(history, baseBet, strategy) {
         } else if (filterMode !== "all") {
             return "";
         }
+        const rowVerdictBadge = hasActual
+            ? (okSize ? `<span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40">PASS</span>` : `<span class="px-1.5 py-0.5 rounded text-[9px] font-extrabold bg-rose-500/20 text-rose-300 border border-rose-500/40">FAIL</span>`)
+            : `<span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-slate-800 text-slate-400">WAIT</span>`;
+        const runTotal = bsTotal;
+        const runPct = runTotal ? ((bsPass / runTotal) * 100).toFixed(1) + "%" : "0.0%";
         return `<tr class="border-t border-slate-800/80 hover:bg-slate-900/50">
             <td class="px-1.5 py-2 font-mono text-[9px] text-slate-300" title="${escapeHtml(item.period)}">${escapeHtml(String(item.period).slice(-6))}</td>
             <td class="px-2 py-2 text-[10px]"><b class="text-cyan-300">${escapeHtml(pNum)}</b> · ${sizeSpan(pSize)} · ${colSpan(pCol)}</td>
             <td class="px-2 py-2 text-[10px]">${actualHtml}</td>
-            <td class="px-2 py-2 text-[10px]">${resultHtml}</td>
+            <td class="px-2 py-2 text-[10px]"><div class="flex flex-col gap-1">${resultHtml}<div class="flex items-center gap-1.5 text-[9px]">${rowVerdictBadge}<span class="font-mono text-slate-300 font-bold">${bsPass}/${runTotal} (${runPct})</span></div></div></td>
         </tr>`;
     }).join("");
 
@@ -2444,7 +2592,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
     const expired = rows.filter(x => x.status === "EXPIRED").length;
     const pct = (w, t) => t ? (w / t * 100).toFixed(1) + "%" : "0.0%";
 
-    host.innerHTML = `${bestTimeCard}
+    host.innerHTML = `
         <div class="flex flex-wrap gap-1.5 text-[10px] mb-2.5">
             <span class="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">B/S ${bsPass}/${bsTotal} (${pct(bsPass, bsTotal)})</span>
             <span class="px-2 py-0.5 rounded-lg bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-bold">Col ${colPass}/${colTotal} (${pct(colPass, colTotal)})</span>
@@ -2569,6 +2717,7 @@ window.__strategyHtmlCache = window.__strategyHtmlCache || {};
 window.__strategyMetaCache = window.__strategyMetaCache || {};
 
 function makeStrategyHistoryCacheKey(records, timeframe) {
+    const __tfCachePart = (typeof globalState !== "undefined" && globalState && globalState.activeTimeframe) ? String(globalState.activeTimeframe) : "default";
     const rows = (Array.isArray(records) ? records : []).map(r => [
         String(r?.period ?? ""),
         String(r?.number ?? ""),
@@ -2586,7 +2735,7 @@ function makeStrategyHistoryCacheKey(records, timeframe) {
     }
 
     return String(timeframe || "30s") + ":" + rows.length + ":" +
-        (hashA >>> 0).toString(36) + ":" + hashB.toString(36);
+        (hashA >>> 0).toString(36) + ":" + hashB.toString(36) + "|" + __tfCachePart;
 }
 
 
@@ -2753,6 +2902,11 @@ function renderAiSignalBanner(aiLine, aiStrong) {
 
 function applyStrategyMeta(meta) {
     if (!meta) return;
+    const sigEl = document.getElementById("signalBox");
+    if (sigEl && meta.topBS) {
+        sigEl.textContent = `${meta.topBS.next} · TOP (${(parseFloat(meta.topBS.rate) || 0).toFixed(1)}%)`;
+        sigEl.className = "text-2xl font-black " + (meta.topBS.next === "BIG" ? "text-emerald-400" : "text-rose-400");
+    }
     const patEl = document.getElementById("detectedPattern");
     if (patEl && meta.extra && !patEl.textContent.includes("Auto Top B/S:")) {
         patEl.textContent = meta.extra + "\n" + patEl.textContent;
@@ -2784,13 +2938,22 @@ function renderStratPageHtml(rows, page) {
     const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
     const cur = Math.max(0, Math.min(page, totalPages - 1));
     const slice = rows.slice(cur * pageSize, (cur + 1) * pageSize);
-    const body = slice.map(r => `
+    const body = slice.map(r => {
+        const __row = r && typeof r === "object" ? r : {};
+        const __period = (__row.period !== undefined && __row.period !== null && String(__row.period).trim() !== "") ? String(__row.period).trim() : "—";
+        const __sigRaw = (__row.signal !== undefined && __row.signal !== null && String(__row.signal).trim() !== "")
+            ? String(__row.signal).trim()
+            : ((__row.pred !== undefined && __row.pred !== null && String(__row.pred).trim() !== "") ? String(__row.pred).trim() : "—");
+        const __actRaw = (__row.actual !== undefined && __row.actual !== null && String(__row.actual).trim() !== "") ? String(__row.actual).trim() : "—";
+        const __isPass = __row.pass === true;
+        return `
         <tr class="border-t border-slate-800">
-            <td class="px-2 py-1 font-mono">${r.period}</td>
-            <td class="px-2 py-1">${r.signal}</td>
-            <td class="px-2 py-1">${r.actual}</td>
-            <td class="px-2 py-1 font-bold ${r.pass ? "text-emerald-400" : "text-rose-400"}">${r.pass ? "PASS" : "FAIL"}</td>
-        </tr>`).join("");
+            <td class="px-2 py-1 font-mono">${__period}</td>
+            <td class="px-2 py-1">${__sigRaw}</td>
+            <td class="px-2 py-1">${__actRaw}</td>
+            <td class="px-2 py-1 font-bold ${__isPass ? "text-emerald-400" : "text-rose-400"}">${__isPass ? "PASS" : "FAIL"}</td>
+        </tr>`;
+    }).join("");
     return { body, cur, totalPages, start: cur * pageSize + 1, end: Math.min(rows.length, (cur + 1) * pageSize) };
 }
 function turnStratPage(uid, delta) {
@@ -2805,9 +2968,35 @@ function turnStratPage(uid, delta) {
     if (lbl) lbl.textContent = `Page ${info.cur + 1}/${info.totalPages} (${info.start}-${info.end})`;
 }
 
+function __renderStrategyCardPerf(c, latest) {
+    const w = Number(c && c.wins) || 0;
+    const t = Number(c && c.tested) || (w + (Number(c && c.losses) || 0));
+    const pct = t > 0 ? ((w / t) * 100).toFixed(1) : (parseFloat(c && c.rate) || 0).toFixed(1);
+    const verdict = (c && c.latestVerdict)
+        ? String(c.latestVerdict).toUpperCase()
+        : ((typeof __evalCardAgainstLatest === "function" && latest)
+            ? __evalCardAgainstLatest(c.label, c.next, latest)
+            : "WAIT");
+    const badgeCls = verdict === "PASS"
+        ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+        : verdict === "FAIL"
+            ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
+            : "bg-slate-800 text-slate-300 border-slate-700";
+    const latTag = latest
+        ? `<span class="text-[9px] font-mono text-slate-400">#${escapeHtml(String(latest.period).slice(-4))}=${latest.num}(${latest.size[0]})</span>`
+        : "";
+    return `<div class="mt-1.5 pt-1.5 border-t border-slate-800/80 flex items-center justify-between gap-1 text-[9px]"><span class="px-1.5 py-0.5 rounded border font-extrabold ${badgeCls}">${escapeHtml(verdict)}</span><span class="font-mono font-bold text-cyan-200">${w}/${t} (${pct}%)</span>${latTag}</div>`;
+}
+
 function renderStrategyHistory(records, baseBet) {
     const host = document.getElementById("strategyHistory");
     if (!host) return;
+    if (!Array.isArray(records) || records.length === 0) {
+        if (/Strategy history loading/i.test(host.innerHTML)) {
+            host.innerHTML = '<p class="text-xs text-slate-400">Waiting for live/historical draws to render strategy cards...</p>';
+        }
+        return;
+    }
     const tfKey = globalState?.activeTimeframe || "30s";
     const cacheKey = makeStrategyHistoryCacheKey(records, tfKey);
     if (window.__strategyHtmlCache[cacheKey]) {
@@ -2818,12 +3007,31 @@ function renderStrategyHistory(records, baseBet) {
         return;
     }
 
+    const __seenPeriods = new Set();
     const valid = (Array.isArray(records) ? records : [])
-        .filter(r =>
-            r && /^\d+$/.test(String(r.period)) &&
-            Number.isInteger(Number(r.number)) &&
-            Number(r.number) >= 0 && Number(r.number) <= 9
-        )
+        .filter(r => {
+            if (!r || !/^\d+$/.test(String(r.period))) return false;
+    const __dedupedValidPeriods = new Map();
+    for (const __rec of valid) {
+        if (!__rec || __rec.period === undefined || __rec.period === null) continue;
+        __dedupedValidPeriods.set(String(__rec.period), __rec);
+    }
+    if (__dedupedValidPeriods.size > 0) {
+        valid.length = 0;
+        valid.push(...__dedupedValidPeriods.values());
+    }
+    const __settledDigitFiltered = valid.filter(r => r && __isSettledDigit(r.number));
+    if (__settledDigitFiltered.length > 0) {
+        valid.length = 0;
+        valid.push(...__settledDigitFiltered);
+    }
+            const n = Number(r.number);
+            if (!Number.isInteger(n) || n < 0 || n > 9) return false;
+            const key = String(r.period);
+            if (__seenPeriods.has(key)) return false;
+            __seenPeriods.add(key);
+            return true;
+        })
         .slice()
         .sort((a, b) => {
             const x = BigInt(a.period), y = BigInt(b.period);
@@ -3976,7 +4184,13 @@ function renderStrategyHistory(records, baseBet) {
             const recentRate = last10Recent.length
                 ? recentWins / last10Recent.length * 100 : null;
 
+            const __lat = __getLatestSettledResult(tfKey);
+            const __pctVal = tested > 0 ? ((wins / tested) * 100).toFixed(1) : "0.0";
             return {
+                latestVerdict: __evalCardAgainstLatest(label, next, __lat),
+                latestPeriod: __lat ? __lat.period : "",
+                latestNum: __lat ? __lat.num : null,
+                perfLabel: `${wins}/${tested} (${__pctVal}%)`,
                 label,
                 name,
                 next,
@@ -4088,25 +4302,31 @@ function renderStrategyHistory(records, baseBet) {
     );
     const seenSig = new Set();
     const uniqueCards = allCards.filter(c => {
-        const sig = `${c.label}|${c.wins}|${c.losses}|${c.next}|${c.recentWins}`;
+        const sig = `${c.name || ""}|${c.label || ""}|${c.wins}|${c.losses}|${c.next}|${c.recentWins}|${c.rate}`;
         if (seenSig.has(sig)) return false;
         seenSig.add(sig);
         return true;
     });
-    const MIN_RATE = { "BIG / SMALL": 52, "COLOUR": 52, "NUMBER (0–9)": 12 };
-    const filteredCards = uniqueCards.filter(c =>
-        (c.tested || 0) >= 50 &&
-        Number.isFinite(Number(c.rate)) &&
-        Number(c.rate) >= (MIN_RATE[c.label] ?? 52)
-    ).sort((a, b) =>
-        b.edge - a.edge ||
-        (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0)
+    const sortedUniqueCards = uniqueCards.slice().sort((a, b) =>
+        (Number(b.edge) || 0) - (Number(a.edge) || 0) ||
+        (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0) ||
+        String(a.name || "").localeCompare(String(b.name || ""))
     );
-    const fallbackPool = filteredCards.length ? filteredCards : allCards;
-    const activeDisplayCards = fallbackPool.filter(c => c.next && c.next !== "WAIT").slice(0, 40);
-    const waitingDisplayCards = fallbackPool.filter(c => !c.next || c.next === "WAIT").slice(0, 20);
-    const cards = activeDisplayCards.length ? activeDisplayCards : fallbackPool.slice(0, 20);
-    const hiddenWeakCount = allCards.length - cards.length;
+    const filteredCards = sortedUniqueCards;
+    const fallbackPool = sortedUniqueCards.length ? sortedUniqueCards : allCards;
+    const activeDisplayCards = fallbackPool.filter(c => c.next && c.next !== "WAIT");
+    const waitingDisplayCards = fallbackPool.filter(c => !c.next || c.next === "WAIT");
+    const cards = fallbackPool.length ? fallbackPool : allCards;
+    const hiddenWeakCount = Math.max(0, allCards.length - cards.length);
+    if (typeof window !== "undefined") {
+        const __cleanCardsSnapshot = cards.length ? cards : allCards;
+    __cleanCardsSnapshot.forEach(__sanitizeCardMetrics);
+    window.__wingoLastCards = Array.isArray(__cleanCardsSnapshot) ? __cleanCardsSnapshot : [];
+        if (typeof renderUnifiedPredictionHub === "function" && !window.__syncingUnifiedHub && !window.__reRenderingStrategyHub) {
+            window.__syncingUnifiedHub = true;
+            try { renderUnifiedPredictionHub(records, baseBet); } finally { window.__syncingUnifiedHub = false; }
+        }
+    }
 
     if (!cards.length) {
         host.innerHTML =
@@ -4114,6 +4334,43 @@ function renderStrategyHistory(records, baseBet) {
         return;
     }
 
+    const __cardLatest = __getLatestSettledResult(tfKey);
+    const __cardBadge = (c) => {
+        const w = Number(c.wins) || 0;
+        const t = Number(c.tested) || (w + (Number(c.losses) || 0));
+        const pct = t > 0 ? ((w / t) * 100).toFixed(1) : (parseFloat(c.rate) || 0).toFixed(1);
+        let verdict = "WAIT";
+        if (__cardLatest && c.next && c.next !== "WAIT") {
+            if (typeof __evalCardAgainstLatest === "function") {
+                verdict = __evalCardAgainstLatest(c.label, c.next, __cardLatest);
+            } else {
+                const nxt = String(c.next).toUpperCase();
+                if (nxt === "BIG" || nxt === "SMALL") {
+                    verdict = nxt === __cardLatest.size ? "PASS" : "FAIL";
+                } else if (["RED", "GREEN", "VIOLET"].some(k => nxt.includes(k))) {
+                    verdict = __cardLatest.col.includes(nxt) ? "PASS" : "FAIL";
+                } else if (/^[0-9]$/.test(nxt.trim())) {
+                    verdict = Number(nxt.trim()) === __cardLatest.num ? "PASS" : "FAIL";
+                }
+            }
+        }
+        if (c && typeof c === "object") {
+            c.latestVerdict = verdict;
+            if (__cardLatest) {
+                c.latestPeriod = __cardLatest.period;
+                c.latestNum = __cardLatest.num;
+            }
+        }
+        const vClass = verdict === "PASS"
+            ? "bg-emerald-500/20 text-emerald-300 border-emerald-500/40"
+            : verdict === "FAIL"
+                ? "bg-rose-500/20 text-rose-300 border-rose-500/40"
+                : "bg-slate-800 text-slate-300 border-slate-700";
+        const latestTag = __cardLatest
+            ? `<span class="text-[9px] font-mono text-slate-400">#${escapeHtml(String(__cardLatest.period).slice(-4))}=${__cardLatest.num}(${__cardLatest.size[0]})</span>`
+            : "";
+        return `<div class="mt-1.5 pt-1.5 border-t border-slate-800/80 flex items-center justify-between gap-1 text-[9px]"><span class="px-1.5 py-0.5 rounded border font-extrabold ${vClass}">${verdict}</span><span class="font-mono font-bold text-cyan-200">${w}/${t} (${pct}%)</span>${latestTag}</div>`;
+    };
     const latestPeriod = valid.length ? String(valid[valid.length - 1].period) : "";
     const period = latestPeriod
         ? (BigInt(latestPeriod) + 1n)
@@ -4258,6 +4515,7 @@ function renderStrategyHistory(records, baseBet) {
             </div>
         </div>`;
 
+    cards.forEach(__sanitizeCardMetrics);
     const html = cards.map((c, index) => {
         const signalClass = c.next === "BIG" || c.next === "GREEN"
             ? "text-emerald-400"
@@ -4270,13 +4528,16 @@ function renderStrategyHistory(records, baseBet) {
         window.__stratTablePage[mainUid] = 0;
         const mainPg = renderStratPageHtml(mainRevRows, 0);
         const recent = mainPg.body;
-        const last50Wins = c.recent.slice(-50).filter(r => r.pass).length;
+        const last50Wins = c.recent.slice(-50).filter(r => r && r.pass === true).length;
         const last50Len = Math.min(50, c.recent.length);
 
         return `
             <div class="rounded-lg border border-slate-700 bg-slate-900 p-3">
                 <div class="flex justify-between gap-2">
                     <strong class="text-xs text-slate-200">#${index + 1} · ${c.name || "Unnamed strategy"}</strong>
+                </div>
+                ${__cardBadge(c)}
+                <div class="flex justify-between gap-2 mt-1">
                     <span class="text-[10px] font-bold text-emerald-300 whitespace-nowrap shrink-0">${(parseFloat(c.rate) || 0).toFixed(1)}% (${c.edge >= 0 ? "+" : ""}${(c.edge || 0).toFixed(1)}%) · ${c.label || "Analysis"}</span>
                 </div>
                 <p class="text-[10px] text-slate-500 mt-1">NEXT · ${period}</p>
@@ -4300,7 +4561,7 @@ function renderStrategyHistory(records, baseBet) {
                 </div>
                 <details class="mt-2">
                     <summary class="cursor-pointer text-[10px] text-cyan-300">
-                        Latest ${c.recent.length} history · ${c.recent.slice(-50).filter(r => r.pass).length}/${Math.min(50, c.recent.length)} PASS (last 50) · ${c.recentWins}/10 (last 10) · Max Streak: ${(() => { let mw=0,ml=0,cw=0,cl=0; for(const r of c.recent){if(r.pass){cw++;cl=0;if(cw>mw)mw=cw;}else{cl++;cw=0;if(cl>ml)ml=cl;}} return mw+'W/'+ml+'L'; })()}
+                        Latest ${c.recent.length} history · ${c.recent.slice(-50).filter(r => r && r.pass === true).length}/${Math.min(50, c.recent.length)} PASS (last 50) · ${c.recentWins}/10 (last 10) · Max Streak: ${(() => { let mw=0,ml=0,cw=0,cl=0; for(const r of c.recent){if(r&&r.pass===true){cw++;cl=0;if(cw>mw)mw=cw;}else{cl++;cw=0;if(cl>ml)ml=cl;}} return mw+'W/'+ml+'L'; })()}
                         · ${c.reversed ? "Next signal reversed" : "Original signal"}
                     </summary>
                     <div class="overflow-x-auto mt-2">
@@ -4360,7 +4621,7 @@ function renderStrategyHistory(records, baseBet) {
             return best;
         };
 
-        const rChoppy = findBestFor((st) => st === 1);
+        if (__hasMinPlaySample(sizeSequence, 3)) { const rChoppy = findBestFor((st) => st === 1); }
         const rTrend = findBestFor((st) => st >= 2 && st <= 3);
         const rExtreme = findBestFor((st) => st >= 4);
         const curBest = curRegime === "Streak 4+" ? rExtreme : curRegime === "Streak 2-3" ? rTrend : rChoppy;
@@ -4477,7 +4738,7 @@ function renderStrategyHistory(records, baseBet) {
             <strong class="text-sm text-cyan-300">${cards.length} STRATEGY ANALYSES</strong>
             <p class="text-[10px] text-slate-400 mt-1">
                 Period ${period} · Historical records ${valid.length} ·
-                ${cards.length} shown (50+ tests; B/S & Colour ≥52%, Number ≥12%) · ${hiddenWeakCount} hidden
+                All ${cards.length} evaluated strategies shown (no threshold cutoff) · ${hiddenWeakCount} duplicate/untracked
             </p>
             <p class="text-[9px] text-slate-500 mt-2">
                 Har strategy ka walk-forward historical test alag hai.
@@ -4613,7 +4874,6 @@ function renderStrategyHistory(records, baseBet) {
                 : "⏸️ SKIP ADVISED (Noisy / Mixed)";
     window.__strategyHtmlCache[cacheKey] = host.innerHTML;
     window.__strategyMetaCache[cacheKey] = {
-        period,
         topBS,
         extra: [
             topBS ? `🏆 Auto Top B/S: ${topBS.next} (${topBS.name} · ${(parseFloat(topBS.rate) || 0).toFixed(1)}%)` : "",
@@ -4663,6 +4923,24 @@ function renderDashboard() {
 }
 
 function renderDashboardNow() {
+    if (typeof document !== "undefined" && typeof requestAnimationFrame === "function") {
+        if (window.__skipRafRenderOnce) {
+            window.__skipRafRenderOnce = false;
+        } else if (!window.__rafRenderScheduled) {
+            window.__rafRenderScheduled = true;
+            const __args = arguments;
+            requestAnimationFrame(() => {
+                window.__rafRenderScheduled = false;
+                window.__skipRafRenderOnce = true;
+                try {
+                    renderDashboardNow.apply(null, __args);
+                } finally {
+                    window.__skipRafRenderOnce = false;
+                }
+            });
+            return;
+        }
+    }
     const tf = globalState.activeTimeframe || "30s";
 
     // Normalize Worker records: API sends issueNumber and number as strings.
@@ -4675,10 +4953,13 @@ function renderDashboardNow() {
     const liveSource = rawLive.length ? rawLive : savedFallback;
 
     const liveByPeriod = new Map();
+    const __tfTag = String(tf || "30s").toLowerCase();
 
     for (const record of liveSource) {
         if (!record || typeof record !== "object") continue;
 
+        const __recTf = record.timeframe || record.tf || record.timeFrame;
+        if (__recTf && String(__recTf).toLowerCase() !== __tfTag) continue;
         const period = String(
             record.period !== undefined && record.period !== null
                 ? record.period
@@ -4798,7 +5079,6 @@ function renderDashboardNow() {
         tf, predictionHistory, validLive
     );
     const upcomingPrediction = predictionState.prediction;
-    updateMainRestAuto(upcomingPrediction);
     if (predictionState.storageSaved) {
         recordWingoPerformance(tf, predictionState.history);
     } else {
@@ -4990,8 +5270,6 @@ function renderDashboardNow() {
 
     renderPredictionHistory(predictionState.history, baseBet, strategy);
     renderStrategyHistory(latestWingoRecordsByTimeframe[tf] || validLive, baseBet);
-    upsertMainPredictorCall(tf, upcomingPrediction);
-    updateMainRestUI();
     if (window.__savedScrollY > 80) {
         const sy = window.__savedScrollY;
         requestAnimationFrame(() => {
@@ -5477,7 +5755,6 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         );
 
         latestLiveWingoRecordsByTimeframe[tf] = trustedLiveRecords;
-        settleMainPredictorCalls(tf, trustedLiveRecords);
 
         const automaticPredictionState =
             getLockedWingoPrediction(tf, merged, trustedLiveRecords);
@@ -5610,257 +5887,37 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
     }
 }
 
-
-
-const WINGO_MAIN_CALLS_V2_KEY = "wingo_main_predictor_calls_v2";
-const WINGO_MAIN_REST_KEY = "wingo_main_predictor_rest_v1";
-
-function readMainPredictorCalls() {
-    try {
-        const data = JSON.parse(localStorage.getItem(WINGO_MAIN_CALLS_V2_KEY) || "[]");
-        return Array.isArray(data) ? data : [];
-    } catch (_) { return []; }
-}
-
-function saveMainPredictorCalls(rows) {
-    try {
-        localStorage.setItem(WINGO_MAIN_CALLS_V2_KEY, JSON.stringify(rows.slice(-5000)));
-    } catch (error) {
-        console.warn("Main Predictor history save failed:", error);
-    }
-}
-
-function readMainRestState() {
-    try {
-        const x = JSON.parse(localStorage.getItem(WINGO_MAIN_REST_KEY) || "{}");
-        return {
-            manual: !!x.manual,
-            lossLock: !!x.lossLock,
-            weak: !!x.weak,
-            reason: String(x.reason || "")
-        };
-    } catch (_) {
-        return { manual:false, lossLock:false, weak:false, reason:"" };
-    }
-}
-
-function saveMainRestState(x) {
-    try { localStorage.setItem(WINGO_MAIN_REST_KEY, JSON.stringify(x)); } catch (_) {}
-    updateMainRestUI();
-}
-
-function isMainRestActive() {
-    const x = readMainRestState();
-    return x.manual || x.lossLock || x.weak;
-}
-
-function updateMainRestUI() {
-    const x = readMainRestState();
-    const active = x.manual || x.lossLock || x.weak;
-    const status = document.getElementById("mainRestStatus");
-    const button = document.getElementById("mainRestToggle");
-    if (status) {
-        status.textContent = active
-            ? "REST ACTIVE · " + (x.reason || (x.manual ? "MANUAL REST" : "AUTO REST"))
-            : "READY · AUTO REST ON";
-        status.className = "text-xs font-bold " +
-            (active ? "text-rose-300" : "text-emerald-300");
-    }
-    if (button) {
-        button.textContent = active ? "RESUME" : "REST";
-        button.className = "px-4 py-2 rounded-lg text-xs font-extrabold border " +
-            (active
-                ? "border-emerald-500/50 bg-emerald-500/15 text-emerald-300"
-                : "border-rose-500/50 bg-rose-500/15 text-rose-300");
-    }
-}
-
-function toggleMainRest() {
-    const x = readMainRestState();
-    const active = x.manual || x.lossLock || x.weak;
-    if (active) {
-        x.manual = false;
-        x.lossLock = false;
-        x.weak = false;
-        x.reason = "";
-    } else {
-        x.manual = true;
-        x.reason = "MANUAL REST";
-    }
-    saveMainRestState(x);
-    renderDashboard();
-}
-
-function updateMainRestAuto(prediction) {
-    const x = readMainRestState();
-    const size = String(prediction?.size || "").toUpperCase();
-    const confidence = String(prediction?.confidence || "LOW").toUpperCase();
-    const weak = !["BIG", "SMALL"].includes(size) || confidence === "LOW" ||
-        confidence === "WAIT";
-    x.weak = weak;
-    if (weak && !x.manual && !x.lossLock) x.reason = "WEAK / WAIT SIGNAL";
-    else if (!weak && x.weak === false && !x.manual && !x.lossLock) x.reason = "";
-    saveMainRestState(x);
-}
-
-function updateMainRestLossLock(rows) {
-    let streak = 0;
-    for (let i = rows.length - 1; i >= 0; i--) {
-        const item = rows[i];
-        if (!item || item.bsStatus === "PENDING") continue;
-        if (item.bsStatus === "LOSS") streak++;
-        else if (item.bsStatus === "WIN") break;
-    }
-    const x = readMainRestState();
-    if (streak >= 3) {
-        x.lossLock = true;
-        x.reason = "3 CONSECUTIVE MAIN LOSSES";
-    }
-    saveMainRestState(x);
-}
-
-function upsertMainPredictorCall(tf, prediction) {
-    if (tf !== "30s" || !prediction) return;
-    let period = "";
-    try { period = BigInt(String(prediction.period)).toString(); } catch (_) { return; }
-
-    const call = String(prediction.size || "").toUpperCase();
-    if (!["BIG", "SMALL"].includes(call)) return;
-
-    const n = Number(prediction.number);
-    const predictedNumber = Number.isInteger(n) && n >= 0 && n <= 9 ? n : null;
-    const rows = readMainPredictorCalls();
-    let item = rows.find(x => x && String(x.period) === period);
-
-    // A settled prediction is immutable. Pending predictions follow the latest
-    // Main Predictor output for that same upcoming issue on each refresh.
-    if (item && item.bsStatus !== "PENDING") return;
-
-    if (!item) {
-        item = {
-            period,
-            source: "MAIN_PREDICTOR",
-            bsStatus: "PENDING",
-            numberStatus: "PENDING",
-            createdAt: Date.now()
-        };
-        rows.push(item);
-    }
-
-    item.call = call;
-    item.predictedNumber = predictedNumber;
-    item.predictedColour = prediction.colour || null;
-    item.confidence = String(prediction.confidence || "LOW");
-    item.updatedAt = Date.now();
-    saveMainPredictorCalls(rows);
-    updateMainRestLossLock(rows);
-}
-
-function settleMainPredictorCalls(tf, records) {
-    if (tf !== "30s") return;
-    const actualByPeriod = new Map();
-    for (const record of Array.isArray(records) ? records : []) {
-        if (!record) continue;
-        let period = "";
-        try { period = BigInt(String(record.period)).toString(); } catch (_) { continue; }
-        const n = Number(record.number);
-        if (!Number.isInteger(n) || n < 0 || n > 9) continue;
-        if (!actualByPeriod.has(period)) actualByPeriod.set(period, n);
-        else if (actualByPeriod.get(period) !== n) actualByPeriod.set(period, null);
-    }
-
-    const rows = readMainPredictorCalls();
-    let changed = false;
-    for (const item of rows) {
-        if (!item || item.bsStatus !== "PENDING") continue;
-        const actual = actualByPeriod.get(String(item.period));
-        if (!Number.isInteger(actual)) continue;
-
-        const actualSize = actual >= 5 ? "BIG" : "SMALL";
-        item.actualNumber = actual;
-        item.actualSize = actualSize;
-        item.bsStatus = item.call === actualSize ? "WIN" : "LOSS";
-        item.numberStatus = Number.isInteger(item.predictedNumber)
-            ? (item.predictedNumber === actual ? "WIN" : "LOSS")
-            : "UNAVAILABLE";
-        item.settledAt = Date.now();
-        changed = true;
-    }
-    if (changed) {
-        saveMainPredictorCalls(rows);
-        updateMainRestLossLock(rows);
-    }
-}
-
 function renderWingoHistory(records) {
     const box = document.getElementById("wingoHistory");
     if (!box) return;
 
-    const tf = globalState.activeTimeframe || "30s";
-    const canonical = value => {
-        try { return BigInt(String(value)).toString(); } catch (_) { return ""; }
-    };
-    const calls = tf === "30s" ? readMainPredictorCalls() : [];
-    const byPeriod = new Map(calls.map(x => [canonical(x.period), x]));
-
-    const bsDone = calls.filter(x => ["WIN", "LOSS"].includes(x.bsStatus));
-    const bsWins = bsDone.filter(x => x.bsStatus === "WIN").length;
-    const bsLoss = bsDone.length - bsWins;
-    const numDone = calls.filter(x => ["WIN", "LOSS"].includes(x.numberStatus));
-    const numWins = numDone.filter(x => x.numberStatus === "WIN").length;
-    const pct = (a, b) => b ? (a / b * 100).toFixed(1) + "%" : "—";
-
     box.replaceChildren();
 
-    if (tf === "30s") {
-        const stats = document.createElement("div");
-        stats.className = "sticky top-0 z-10 grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2 p-2 rounded-xl border border-cyan-800/60 bg-slate-950";
-        [
-            ["B/S WIN RATE", pct(bsWins, bsDone.length), "text-cyan-300"],
-            ["B/S W/L", bsWins + "/" + bsLoss, "text-emerald-300"],
-            ["NUMBER WIN RATE", pct(numWins, numDone.length), "text-amber-300"],
-            ["NUMBER W/L", numWins + "/" + (numDone.length - numWins), "text-purple-300"]
-        ].forEach(([label, value, color]) => {
-            const cell = document.createElement("div");
-            cell.className = "rounded-lg bg-slate-900 px-2 py-2 text-center";
-            const heading = document.createElement("div");
-            heading.className = "text-[9px] text-slate-400 font-bold";
-            heading.textContent = label;
-            const val = document.createElement("div");
-            val.className = "text-base font-extrabold " + color;
-            val.textContent = value;
-            cell.append(heading, val);
-            stats.appendChild(cell);
-        });
-        box.appendChild(stats);
-    }
-
-    (Array.isArray(records) ? records : []).slice(0, 50).forEach(record => {
-        if (!record) return;
-        const period = canonical(record.period);
-        const call = period ? byPeriod.get(period) : null;
+    records.slice(0, 50).forEach(record => {
         const row = document.createElement("div");
-        row.className = "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 bg-slate-950/80 rounded-xl px-2.5 py-3 border border-slate-800";
+        row.className =
+            "grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-2 sm:gap-3 bg-slate-950/80 rounded-xl px-2.5 sm:px-3 py-3 border border-slate-800";
 
         const issue = document.createElement("span");
-        issue.className = "min-w-0 truncate font-mono text-[10px] text-slate-400";
-        issue.textContent = String(record.period ?? "—");
+        issue.className = "min-w-0 truncate font-mono text-[10px] sm:text-xs text-slate-400";
+        issue.textContent = record.period;
+        issue.title = record.period;
 
         const result = document.createElement("span");
-        result.className = "text-xs font-bold text-slate-100";
-        result.textContent = String(record.number ?? "—") + " · " + String(record.size ?? "—") +
-            (call ? " · MAIN " + call.call + " (#" +
-                (call.predictedNumber === null ? "—" : call.predictedNumber) + ")" : "");
+        result.className = "whitespace-nowrap font-bold text-xs sm:text-sm text-slate-100";
+        result.textContent = record.number + " · " + record.size;
 
-        const status = document.createElement("span");
-        status.className = "text-[9px] font-extrabold text-right whitespace-nowrap";
-        status.textContent = call
-            ? "B/S " + call.bsStatus + " · N " + call.numberStatus
-            : "NO CALL";
-        status.classList.add(call?.bsStatus === "WIN" ? "text-emerald-300" :
-            call?.bsStatus === "LOSS" ? "text-rose-300" : "text-amber-300");
+        const color = document.createElement("span");
+        color.className = "whitespace-nowrap text-[10px] sm:text-xs font-bold " +
+            (record.color.includes("GREEN") ? "text-emerald-400" :
+             record.color.includes("RED") && !record.color.includes("VIOLET") ? "text-rose-400" :
+             "text-purple-400");
+        color.textContent = record.color;
 
-        row.append(issue, result, status);
+        row.setAttribute("aria-label",
+            "Issue " + record.period + ", number " + record.number +
+            ", " + record.size + ", color " + record.color);
+        row.append(issue, result, color);
         box.appendChild(row);
     });
 }
@@ -6904,4 +6961,87 @@ function renderStrategyEnsemblePanel() {
                 </table>
             </div>
         </details>`;
+}
+
+
+(function __installWingoTimerWatchdog() {
+    if (typeof window === "undefined" || typeof document === "undefined") return;
+    if (window.__wingoTimerWatchdogInstalled) return;
+    window.__wingoTimerWatchdogInstalled = true;
+    const tick = () => {
+        try {
+            if (typeof updateWingoTimers === "function") updateWingoTimers();
+            const tf = (typeof globalState !== "undefined" && (globalState.activeTimeframe || globalState.timeframe)) || "30s";
+            const sec = tf === "1m" ? 60 : 30;
+            const rem = sec - (Math.floor(Date.now() / 1000) % sec);
+            const mm = String(Math.floor(rem / 60)).padStart(2, "0");
+            const ss = String(rem % 60).padStart(2, "0");
+            const txt = `${mm}:${ss}`;
+            document.querySelectorAll("[data-wingo-timer]").forEach(el => {
+                if (el.textContent !== txt) el.textContent = txt;
+            });
+        } catch (_e) {}
+    };
+    setInterval(tick, 500);
+    document.addEventListener("visibilitychange", () => {
+        if (!document.hidden) tick();
+    });
+})();
+
+
+function __sanitizeCardMetrics(card) {
+    if (!card || typeof card !== "object") return;
+    if (!Array.isArray(card.recent)) card.recent = [];
+
+    const __seenRecentPeriods = new Map();
+    for (const __entry of card.recent) {
+        if (!__entry || typeof __entry !== "object" || __entry.period === undefined || __entry.period === null) continue;
+        const __pKey = String(__entry.period).trim();
+        if (!__pKey) continue;
+        const __normNum = (typeof __isSettledDigit === "function" && __isSettledDigit(__entry.number))
+            ? Number(String(__entry.number).trim())
+            : __entry.number;
+        const __normPred = typeof __entry.pred === "string" && __entry.pred.trim() ? __entry.pred.trim() : "—";
+        const __normActual = typeof __entry.actual === "string" && __entry.actual.trim() ? __entry.actual.trim() : "—";
+        if (__seenRecentPeriods.has(__pKey)) __seenRecentPeriods.delete(__pKey);
+        __seenRecentPeriods.set(__pKey, {
+            ...__entry,
+            period: __pKey,
+            number: __normNum,
+            pred: __normPred,
+            actual: __normActual,
+            pass: __entry.pass === true
+        });
+    }
+    card.recent = Array.from(__seenRecentPeriods.values());
+
+    card.wins = Math.max(0, Math.floor(Number(card.wins) || 0));
+    card.losses = Math.max(0, Math.floor(Number(card.losses) || 0));
+    const totalWL = card.wins + card.losses;
+
+    const __rawRate = Number(card.rate);
+    const __fallbackRate = totalWL > 0 ? (card.wins / totalWL) * 100 : 0;
+    const __safeRate = Number.isFinite(__rawRate) ? __rawRate : __fallbackRate;
+    card.rate = Number(Math.min(100, Math.max(0, __safeRate)).toFixed(2));
+
+    const __rawEdge = Number(card.edge);
+    const __fallbackEdge = card.rate > 0 ? Number((card.rate - 50).toFixed(2)) : 0;
+    card.edge = Number.isFinite(__rawEdge) ? __rawEdge : __fallbackEdge;
+        card.edge = Math.min(100, Math.max(-100, Number(card.edge)));
+        const __validNextSet = new Set(["BIG", "SMALL", "RED", "GREEN", "VIOLET", "WAIT"]);
+        if (!__validNextSet.has(card.next)) card.next = "WAIT";
+
+    const rawNext = typeof card.next === "string" ? card.next.trim().toUpperCase() : "";
+    card.next = rawNext || "WAIT";
+    card.label = typeof card.label === "string" && card.label.trim() ? card.label.trim().replace(/\s+/g, " ") : "STRATEGY";
+    card.name = typeof card.name === "string" && card.name.trim() ? card.name.trim().replace(/\s+/g, " ") : "Unnamed Strategy";
+
+    const __dedupRecentWins = card.recent.filter(r => r && r.pass === true).length;
+    card.recentWins = card.recent.length > 0
+        ? Math.max(0, __dedupRecentWins)
+        : Math.max(0, Math.floor(Number(card.recentWins) || 0));
+    const maxRecentCap = Math.max(10, card.recent.length);
+    if (card.recentWins > maxRecentCap) card.recentWins = maxRecentCap;
+
+    card.tested = Math.max(0, Math.floor(Number(card.tested) || 0), card.recent.length, totalWL);
 }

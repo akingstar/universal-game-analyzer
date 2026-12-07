@@ -1,6 +1,7 @@
 let firebaseSyncTimer = null;
 
 const WINGO_LOCKED_PREDICTIONS_KEY = "wingo_locked_predictions_v1";
+const WINGO_STATS_RESET_KEY = "wingo_stats_reset_at_v1";
 
 function readInitialGlobalState() {
     const storageKey = "universal_terminal_v90";
@@ -5631,18 +5632,28 @@ function renderWingoHistory(records) {
         console.warn("Wingo result summary read failed:", error);
     }
 
+    let statsResetAt = 0;
+    try {
+        statsResetAt = Number(localStorage.getItem(WINGO_STATS_RESET_KEY)) || 0;
+    } catch (_) {}
+
     const settledByPeriod = new Map();
+    const countedSettledByPeriod = new Map();
     for (const item of predictions) {
         if (!item || !["MATCH", "MISS"].includes(item.status)) continue;
         if (!Number.isInteger(item.actualNumber) ||
             item.actualNumber < 0 || item.actualNumber > 9) continue;
 
         const period = canonical(item.period);
-        if (period) settledByPeriod.set(period, item.status);
+        if (period) {
+            settledByPeriod.set(period, item.status);
+            const settledAt = Date.parse(item.evaluatedAt || item.settlementVerifiedAt || "");
+            if (settledAt > statsResetAt) countedSettledByPeriod.set(period, item.status);
+        }
     }
 
-    const wins = [...settledByPeriod.values()].filter(x => x === "MATCH").length;
-    const losses = [...settledByPeriod.values()].filter(x => x === "MISS").length;
+    const wins = [...countedSettledByPeriod.values()].filter(x => x === "MATCH").length;
+    const losses = [...countedSettledByPeriod.values()].filter(x => x === "MISS").length;
     const total = wins + losses;
     const percent = total ? (wins / total * 100).toFixed(1) : "0.0";
 
@@ -5679,6 +5690,11 @@ function renderWingoHistory(records) {
             continue;
         }
 
+        const settledAt = Date.parse(
+            prediction.evaluatedAt || prediction.settlementVerifiedAt || ""
+        );
+        if (!(settledAt > statsResetAt)) continue;
+
         const predictedSize = String(prediction.size || "").toUpperCase();
         const actualSize = String(prediction.actualSize || "").toUpperCase();
         if (!["BIG", "SMALL"].includes(predictedSize) ||
@@ -5695,6 +5711,25 @@ function renderWingoHistory(records) {
     const bsPercent = bsTotal ? (bsWins / bsTotal * 100).toFixed(1) : "0.0";
 
     box.replaceChildren();
+
+    const restBar = document.createElement("div");
+    restBar.className = "flex justify-end mb-2";
+    const restButton = document.createElement("button");
+    restButton.type = "button";
+    restButton.textContent = "↻ REST";
+    restButton.title = "Start counting statistics from zero; old history remains محفوظ";
+    restButton.className = "px-3 py-1 rounded-lg border border-cyan-700/60 bg-slate-900 text-cyan-300 text-[10px] font-extrabold hover:bg-cyan-950";
+    restButton.addEventListener("click", () => {
+        if (!confirm("Start fresh statistics? Old history will remain safe.")) return;
+        try {
+            localStorage.setItem(WINGO_STATS_RESET_KEY, String(Date.now()));
+            renderWingoHistory(records);
+        } catch (error) {
+            alert("REST failed: " + error.message);
+        }
+    });
+    restBar.appendChild(restButton);
+    box.appendChild(restBar);
 
     const stats = document.createElement("div");
     stats.className = "sticky top-0 z-10 grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2 p-2 rounded-xl border border-cyan-800/60 bg-slate-950";
@@ -5717,12 +5752,11 @@ function renderWingoHistory(records) {
     });
 
     const bsStats = document.createElement("div");
-    bsStats.className = "col-span-2 sm:col-span-4 grid grid-cols-2 sm:grid-cols-5 gap-2 pt-2 border-t border-slate-700";
+    bsStats.className = "col-span-2 sm:col-span-4 grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-700";
     [
         ["B/S TOTAL", bsTotal, "text-cyan-300"],
         ["B/S WIN", bsWins, "text-emerald-400"],
         ["B/S LOSS", bsLosses, "text-rose-400"],
-        ["B/S PASS", bsPasses, "text-slate-300"],
         ["B/S WIN RATE", bsPercent + "%", "text-amber-300"]
     ].forEach(([label, value, color]) => {
         const cell = document.createElement("div");

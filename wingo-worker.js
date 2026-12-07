@@ -263,18 +263,8 @@ async function collectGame(game, suppliedData = null) {
 
     // Firebase ETag conditional writes use PUT.
     // Merge against the latest snapshot and reject stale ETags.
-    const cutoffDate = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000);
-    const cutoffYmd = Number(
-      cutoffDate.getUTCFullYear().toString() +
-      String(cutoffDate.getUTCMonth() + 1).padStart(2, "0") +
-      String(cutoffDate.getUTCDate()).padStart(2, "0")
-    );
+    // Preserve complete Firebase history; append new periods only.
     const merged = { ...existing, ...additions };
-    for (const k of Object.keys(merged)) {
-      if (/^\d{8,}/.test(k) && Number(k.slice(0, 8)) < cutoffYmd) {
-        delete merged[k];
-      }
-    }
 
     const save = await fetch(historyUrl, {
       method: "PUT",
@@ -697,7 +687,8 @@ export default {
       // ETag-protected, append-only Firebase collector.
       const bgTask = (async () => {
         try {
-          await collectGame(game, data);
+          const collectionResult = await collectGame(game, data);
+          console.log(game + " live Firebase history collection:", JSON.stringify(collectionResult));
           if (typeof autoPredictAndSettle === "function") {
             try { await autoPredictAndSettle(game); } catch (_) {}
           }
@@ -709,20 +700,15 @@ export default {
         }
       })();
       if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(bgTask);
-      const firebaseCollection = { saved: 0, alreadyPresent: rows.length, conflictsSkipped: 0 };
 
       const payload = {
         ...data,
         meta: {
           game,
-          firebaseCollection: firebaseCollection
-            ? {
-                ok: true,
-                saved: firebaseCollection.saved,
-                alreadyPresent: firebaseCollection.alreadyPresent,
-                conflictsSkipped: firebaseCollection.conflictsSkipped
-              }
-            : { ok: false, error: "Firebase append failed; check Worker logs" },
+          firebaseCollection: {
+            status: "queued",
+            note: "Append-only Firebase save runs in the background; check Worker logs for its result."
+          },
           returnedRecords: rows.length,
           upstreamPage: Number(data?.data?.pageNo) || 1,
           upstreamTotalPages: Number(data?.data?.totalPage) || null,

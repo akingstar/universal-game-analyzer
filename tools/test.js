@@ -138,6 +138,16 @@ async function saveWingoHistory(tf, records) {
   assert.strictEqual(content, once);
 }
 
+// Worker history sync must preserve old periods and report queued writes honestly.
+{
+  const workerSource = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
+  assert.doesNotMatch(workerSource, /cutoffDate|cutoffYmd/);
+  assert.ok(workerSource.includes("const merged = { ...existing, ...additions };"));
+  assert.ok(workerSource.includes("live Firebase history collection:"));
+  assert.ok(workerSource.includes('status: "queued"'));
+  assert.ok(workerSource.includes('"If-Match": etag'));
+}
+
 // Prediction model regression: 300 records must produce 60 held-out tests.
 {
   const vm = require("vm");

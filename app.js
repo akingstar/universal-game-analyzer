@@ -850,11 +850,21 @@ function selectWingoPredictionModelRaw(records) {
         validationStats[method] = evaluate(method, splitAt, history.length);
     }
 
+    // Weighted model selection: training data only.
+    // Held-out validation remains independent and is never used for selection.
+    function selectionScore(stats) {
+        return (
+            stats.sizeAccuracy * 0.50 +
+            stats.top3Accuracy * 0.30 +
+            stats.top1Accuracy * 0.20
+        );
+    }
+
     const selected = methods
         .filter(m => trainingStats[m].tested > 0)
         .sort((a, b) =>
-            trainingStats[b].top1Accuracy - trainingStats[a].top1Accuracy ||
-            trainingStats[b].top3Accuracy - trainingStats[a].top3Accuracy
+            selectionScore(trainingStats[b]) -
+            selectionScore(trainingStats[a])
         )[0] || "frequency";
 
     const validation = validationStats[selected];
@@ -874,11 +884,11 @@ function selectWingoPredictionModelRaw(records) {
     }
     window.__wingoLastPerModelNext = perModelNext;
 
-    // Number confidence uses digit-only walk-forward validation.
-    // BIG/SMALL accuracy is reported separately and never affects this score.
+    // Confidence uses independent walk-forward validation results.
     const validationScore =
-        validation.top1Accuracy * 0.60 +
-        validation.top3Accuracy * 0.40;
+        validation.sizeAccuracy * 0.50 +
+        validation.top3Accuracy * 0.30 +
+        validation.top1Accuracy * 0.20;
 
     // Historical backtests do not establish future probability.
     const confidence = "UNVERIFIED";
@@ -892,8 +902,10 @@ function selectWingoPredictionModelRaw(records) {
         Number.isInteger(validation.tested) &&
         validation.tested >= 0 &&
         Number.isFinite(validationScore) &&
+        Number.isFinite(validation.sizeAccuracy) &&
         Number.isFinite(validation.top3Accuracy) &&
         Number.isFinite(validation.top1Accuracy) &&
+        validation.sizeAccuracy >= 0 && validation.sizeAccuracy <= 100 &&
         validation.top3Accuracy >= 0 && validation.top3Accuracy <= 100 &&
         validation.top1Accuracy >= 0 && validation.top1Accuracy <= 100 &&
         validation.tested >= 0;
@@ -921,6 +933,7 @@ function selectWingoPredictionModelRaw(records) {
         top3Accuracy: validation.top3Accuracy,
         trainingSizeAccuracy: trainingStats[selected].sizeAccuracy,
         trainingTestCount: trainingStats[selected].tested,
+        modelSelectionScore: selectionScore(trainingStats[selected]),
         modelStats: validationStats,
         confidence,
         confidenceReason,
@@ -2671,12 +2684,23 @@ function computeMasterCompressed(bsAll, colAll, numAll, sequence) {
     const colMaster = scoreModels(colAll, 0.48);
     if (!bsMaster) return null;
 
+    const wantBig = bsMaster.pick === "BIG";
+    const wantCol = colMaster ? colMaster.pick : null;
+
+    const allowedDigits = [0,1,2,3,4,5,6,7,8,9].filter(d => {
+        if ((d >= 5) !== wantBig) return false;
+        if (!wantCol) return true;
+        if (wantCol === "VIOLET") return d === 0 || d === 5;
+        if (wantCol === "RED") return d % 2 === 0;
+        return d % 2 === 1;
+    });
+
     const numVotes = Object.create(null);
     const numSupport = Object.create(null);
 
     for (const c of (numAll || [])) {
         const d = Number(c.next);
-        if (!Number.isInteger(d) || d < 0 || d > 9) continue;
+        if (!Number.isInteger(d) || !allowedDigits.includes(d)) continue;
 
         const pSeq = Array.isArray(c.passSeq) ? c.passSeq : [];
         const from = Math.max(0, pSeq.length - 120);
@@ -4517,7 +4541,7 @@ function renderStrategyHistory(records, baseBet) {
         sigEl.textContent = `${topBS.next} · ${topBS.name} strategies (≥40%)`;
         sigEl.className = "text-2xl font-black " + (topBS.next === "BIG" ? "text-emerald-400" : "text-rose-400");
     }
-    let _masterLine = "", _aiLine = "";
+    let _masterLine = "", _aiLine = "", _aiStrong = false;
     const patEl = document.getElementById("detectedPattern");
     if (patEl) {
         const extra = [
@@ -4533,8 +4557,13 @@ function renderStrategyHistory(records, baseBet) {
             })()
         ].filter(Boolean).join("  ·  ");
         const aiRes = runOnDeviceWingoAI(valid);
+        const aiMatchesTop = Boolean(topBS && topBS.next === aiRes?.bsLabel);
+        const aiStrong = aiRes && aiRes.bsConfNum >= 56 && aiMatchesTop;
+        _aiStrong = Boolean(aiStrong);
         _aiLine = aiRes
-            ? `🤖 AI NUMBER (independent): #${aiRes.digit} · B/S: ${aiRes.bsLabel} (${aiRes.bsConf}% conf · 60r acc ${aiRes.bsAcc60}%) · Colour: ${aiRes.colLabel}`
+            ? (aiStrong
+                ? `🤖 AI REAL SIGNAL: ${aiRes.bsLabel} (${aiRes.bsConf}% conf · 60r acc ${aiRes.bsAcc60}%) · ${aiRes.colLabel} · #${aiRes.digit} ✅`
+                : `🤖 AI FILTER: WAIT (Edge ${aiRes.bsConf}% ${!aiMatchesTop ? "≠ Top Strategy" : "< 56%"} · Skip weak round)`)
             : "";
         const masterRes = computeMasterCompressed(
             activeDisplayCards.filter(c => c.label === "BIG / SMALL"),
@@ -4557,7 +4586,7 @@ function renderStrategyHistory(records, baseBet) {
                 mBox.textContent = _masterLine;
             }
         }
-        if (_aiLine) renderAiSignalBanner(_aiLine, false);
+        if (_aiLine) renderAiSignalBanner(_aiLine, _aiStrong);
         if (!patEl.textContent.includes("Auto Top B/S:")) {
             patEl.textContent = extra + "\n" + patEl.textContent;
         }
@@ -6221,9 +6250,9 @@ function runOnDeviceWingoAI(records) {
     nums.slice(-40).forEach((n, i, arr) => {
         dScores[n] += Math.pow(0.92, arr.length - 1 - i);
     });
-    // Number prediction is independent of BIG/SMALL and colour.
     const bestDigit = [0,1,2,3,4,5,6,7,8,9]
-        .sort((a, b) => dScores[b] - dScores[a])[0] ?? 0;
+        .filter(d => (d >= 5) === wantBig && (d % 2 === 1) === wantGreen)
+        .sort((a, b) => dScores[b] - dScores[a])[0] ?? (wantBig ? (wantGreen ? 7 : 6) : (wantGreen ? 3 : 2));
 
     return {
         bsLabel: wantBig ? "BIG" : "SMALL",

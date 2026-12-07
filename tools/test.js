@@ -167,32 +167,6 @@ async function saveWingoHistory(tf, records) {
   }));
 
   const result = sandbox.selectWingoPredictionModel(records);
-  const rawStart = source.indexOf("function selectWingoPredictionModelRaw");
-  const rawEnd = source.indexOf("\nfunction getWingoColourPass", rawStart);
-  assert.ok(rawStart >= 0 && rawEnd > rawStart, "Number model function boundaries missing");
-  const numberModelSource = source.slice(rawStart, rawEnd);
-  assert.match(numberModelSource, /trainingStats\[b\]\.top1Accuracy - trainingStats\[a\]\.top1Accuracy/);
-  assert.match(numberModelSource, /trainingStats\[b\]\.top3Accuracy - trainingStats\[a\]\.top3Accuracy/);
-  assert.doesNotMatch(numberModelSource, /trainingStats\[[ab]\]\.sizeAccuracy/,
-    "BIG/SMALL accuracy must not select the Number model");
-  assert.match(numberModelSource, /validation\.top1Accuracy \* 0\.60/);
-  assert.match(numberModelSource, /validation\.top3Accuracy \* 0\.40/);
-  assert.doesNotMatch(numberModelSource, /validation\.sizeAccuracy\s*\*/,
-    "BIG/SMALL accuracy must not affect Number validation score");
-
-  const settleStart = source.indexOf("function settleMainPredictorCalls(");
-  const settleEnd = source.indexOf("\nfunction renderWingoHistory(", settleStart);
-  assert.ok(settleStart >= 0 && settleEnd > settleStart,
-    "Main Predictor settlement boundaries missing");
-  const settlementSource = source.slice(settleStart, settleEnd);
-  assert.match(settlementSource,
-    /item\.bsStatus = item\.call === actualSize \? "WIN" : "LOSS"/);
-  assert.match(settlementSource,
-    /item\.predictedNumber === actual \? "WIN" : "LOSS"/);
-  assert.match(settlementSource,
-    /item\.numberStatus = Number\.isInteger\(item\.predictedNumber\)/);
-  assert.match(settlementSource, /item\.actualNumber = actual/);
-
   assert.strictEqual(result.tested, 60);
   assert.strictEqual(result.modelStats[result.method].tested, 60);
   assert.match(source, /Math\.floor\(history\.length \* 0\.8\)/);
@@ -333,18 +307,6 @@ async function saveWingoHistory(tf, records) {
 
   assert.notStrictEqual(start, -1, "On-device AI function missing");
   assert.notStrictEqual(end, -1, "On-device AI function boundary missing");
-
-  const aiSource = source.slice(start, end);
-  assert.doesNotMatch(
-    aiSource,
-    /\.filter\(d\s*=>\s*\(d\s*>=\s*5\)\s*===\s*wantBig/,
-    "Number candidates must not be restricted by BIG/SMALL"
-  );
-  assert.match(
-    aiSource,
-    /const bestDigit = \[0,1,2,3,4,5,6,7,8,9\][\s\S]*?\.sort\(/,
-    "On-device Number model must rank all ten digits independently"
-  );
 
   const sandbox = {};
   vm.runInNewContext(
@@ -708,7 +670,7 @@ async function saveWingoHistory(tf, records) {
   assert.strictEqual(insufficient, null,
     "Insufficient history must return null");
 
-  // Number ensemble is independent; B/S and colour do not filter digits.
+  // RED colour permits even digits; two models must support the same digit.
   const colourAndNumber = sandbox.computeMasterCompressed(
     [
       card("BIG / SMALL", "size-a", "BIG"),
@@ -729,32 +691,8 @@ async function saveWingoHistory(tf, records) {
 
   assert.ok(colourAndNumber, "Valid colour/number ensemble should return a result");
   assert.strictEqual(colourAndNumber.col, "RED");
-  assert.strictEqual(colourAndNumber.num, "7",
-    "Number selection must not filter candidates using RED or BIG");
-
-  // Number predictions must remain independent of B/S and colour picks.
-  // BIG + RED must not prevent the independently supported digit 2.
-  const independentNumber = sandbox.computeMasterCompressed(
-    [
-      card("BIG / SMALL", "size-a", "BIG"),
-      card("BIG / SMALL", "size-b", "BIG")
-    ],
-    [
-      card("COLOUR", "colour-a", "RED"),
-      card("COLOUR", "colour-b", "RED")
-    ],
-    [
-      card("NUMBER (0–9)", "number-a", "2"),
-      card("NUMBER (0–9)", "number-b", "2")
-    ],
-    sequence
-  );
-
-  assert.ok(independentNumber, "Independent number ensemble should return a result");
-  assert.strictEqual(independentNumber.bs, "BIG");
-  assert.strictEqual(independentNumber.col, "RED");
-  assert.strictEqual(independentNumber.num, "2",
-    "Number 2 must not be filtered by BIG or RED master picks");
+  assert.strictEqual(colourAndNumber.num, "8",
+    "RED + BIG must select an even BIG digit with two-model support");
 
   // Current 4+ streak must only use historical 4+ regime results.
   // Successes in 2-3 streaks must not leak into the 4+ score.

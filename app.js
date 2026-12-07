@@ -2295,7 +2295,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
 
             const actual = Number(item.actualNumber);
             const predicted = String(item.size || "").toUpperCase();
-            const created = Date.parse(item.createdAt || "");
+            const created = Date.parse(item.evaluatedAt || "");
 
             if (!Number.isInteger(actual) || actual < 0 || actual > 9) continue;
             if (!["BIG", "SMALL"].includes(predicted)) continue;
@@ -2363,7 +2363,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
                 <span class="rounded-lg bg-emerald-500/15 px-2 py-1 font-bold text-emerald-300">Historical B/S accuracy ${accuracy}%</span>
                 <span class="rounded-lg bg-slate-800 px-2 py-1 text-slate-300">${best.wins}/${best.total} correct</span>
             </div>
-            <p class="mt-2 text-[9px] text-slate-400">Based on settled historical predictions created in this IST time window. Not a guarantee of future results.</p>
+            <p class="mt-2 text-[9px] text-slate-400">Approximate: based on result settlement-processing time in IST, not verified draw time. Not a guarantee of future results.</p>
         </div>`;
     })();
     if (!rows.length) {

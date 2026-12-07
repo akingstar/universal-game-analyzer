@@ -5649,7 +5649,7 @@ function renderWingoHistory(records) {
     // Separate BIG/SMALL display-only results; prediction logic/storage untouched.
     const bsByPeriod = new Map();
     for (const item of predictions) {
-        if (!item || !/^\\d+$/.test(String(item.period))) continue;
+        if (!item || !/^\d+$/.test(String(item.period))) continue;
         const period = canonical(item.period);
         if (!period || !["BIG", "SMALL"].includes(
             String(item.size || "").trim().toUpperCase()

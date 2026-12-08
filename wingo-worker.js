@@ -1032,7 +1032,12 @@ async function collectBoth(env = {}) {
     try {
       const result = await collectGame(game, null, env);
       let autoPred = null;
-      try { autoPred = await autoPredictAndSettle(game); } catch (e) { autoPred = { ok: false, error: String(e) }; }
+      if (result.live === true) {
+        try { autoPred = await autoPredictAndSettle(game); }
+        catch (e) { autoPred = { ok: false, error: String(e) }; }
+      } else {
+        autoPred = { ok: false, skipped: true, reason: "Upstream payload valid but stale; live settlement/prediction disabled." };
+      }
       games[game] = {
         ...result,
         historyOk: true,
@@ -1216,7 +1221,7 @@ export default {
         try {
           const collectionResult = await collectGame(game, data);
           console.log(game + " live Firebase history collection:", JSON.stringify(collectionResult));
-          if (typeof autoPredictAndSettle === "function") {
+          if (!validation.stale && typeof autoPredictAndSettle === "function") {
             try { await autoPredictAndSettle(game); } catch (_) {}
           }
         } catch (collectionError) {

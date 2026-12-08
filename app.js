@@ -2657,6 +2657,10 @@ function renderWingoConsensusPanel(cards, records, live = false) {
     const panel = document.getElementById("crowdConsensusPanel");
     if (!panel) return;
     const result = calculateWingoConsensusWeightage(cards, records);
+    const pairEstimate = estimateWingoHistoricalPicks(records);
+    const pairLine = pairEstimate.colourPairEstimates.map(item =>
+        item.colour + ": " + formatWingoPct(item.pct) + " (" + item.count + "/" + pairEstimate.sampleSize + ")"
+    ).join(" · ");
     const line = (market, categories) => categories.map(category => category + ": " + formatWingoPct(market.pct[category]) + " (" + market.counts[category] + "/" + market.total + ")").join(" · ");
     const leader = (market, categories) => {
         const best = categories.slice().sort((a, b) => market.pct[b] - market.pct[a])[0];
@@ -2674,6 +2678,7 @@ function renderWingoConsensusPanel(cards, records, live = false) {
         '<p class="mt-2 rounded-lg bg-cyan-500/10 p-2 text-[10px] font-bold text-cyan-200">' + tiltLine + '</p>' +
         '<div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px]"><div class="rounded-lg bg-slate-900 p-2"><strong class="text-slate-300">BIG / SMALL</strong><p class="mt-1 text-emerald-300">' + line(result.bs, ["BIG", "SMALL"]) + '</p><p class="text-[9px] text-slate-500">' + result.bs.source + '</p></div>' +
         '<div class="rounded-lg bg-slate-900 p-2"><strong class="text-slate-300">RED / GREEN / VIOLET</strong><p class="mt-1 text-cyan-300">' + line(result.colour, ["RED", "GREEN", "VIOLET"]) + '</p><p class="text-[9px] text-slate-500">' + result.colour.source + ' · colour shares overlap on 0 and 5</p></div></div>' +
+        '<div class="rounded-lg bg-slate-900 p-2 mt-2"><strong class="text-slate-300 text-[10px]">RED/VIOLET vs GREEN/VIOLET · HISTORICAL EVENT ESTIMATE</strong><p class="mt-1 text-purple-300 text-[10px] leading-5">' + pairLine + '</p><p class="text-[9px] text-slate-500">' + pairEstimate.source + ' · 0 belongs to RED/VIOLET; 5 belongs to GREEN/VIOLET. The two event probabilities overlap.</p></div>' +
         '<div class="rounded-lg bg-slate-900 p-2 mt-2"><strong class="text-slate-300 text-[10px]">DIGIT CONSENSUS · 0–9</strong><p class="mt-1 text-violet-300 text-[10px] leading-5">' + digitLine + '</p><p class="text-[9px] text-slate-500">' + result.digitSource + '</p></div>' +
         '<p class="mt-2 text-[9px] text-slate-500">Weightage source: ' + sources + '. Shares describe model votes or observed sample frequency, not how much money players wagered.</p></div>';
 }

@@ -1270,11 +1270,17 @@ function renderWingoPerformanceDashboard() {
 
         const rate = (n, d) => d ? (n / d * 100).toFixed(1) + "%" : "—";
 
+        // Performance rows intentionally store immutable prediction/result numbers,
+        // not a duplicate status field. Derive the number-ledger outcome from them.
         const wins = items.filter(x =>
-            String(x.status).toUpperCase() === "MATCH"
+            Number.isInteger(Number(x.number)) &&
+            Number.isInteger(Number(x.actualNumber)) &&
+            Number(x.number) === Number(x.actualNumber)
         ).length;
         const losses = items.filter(x =>
-            String(x.status).toUpperCase() === "MISS"
+            Number.isInteger(Number(x.number)) &&
+            Number.isInteger(Number(x.actualNumber)) &&
+            Number(x.number) !== Number(x.actualNumber)
         ).length;
         const settled = wins + losses;
         const winRate = settled
@@ -1310,13 +1316,20 @@ function renderWingoPerformanceDashboard() {
 
         const nextByModel = (window.__wingoPerModelNext && window.__wingoPerModelNext[tf]) || {};
         const models = [...new Set(["frequency", "recency", "ngram", "transition", ...Object.keys(nextByModel)])];
+        const liveFeedReady = Boolean(
+            window.__wingoLiveFeedOkByTimeframe &&
+            window.__wingoLiveFeedOkByTimeframe[tf] === true &&
+            Array.isArray(latestLiveWingoRecordsByTimeframe[tf]) &&
+            latestLiveWingoRecordsByTimeframe[tf].length
+        );
         for (const model of models) {
+            const modelRows = group.filter(x => (x.model || "unknown") === model);
+            // Empty model panels add noise and imply a measured result where none exists.
+            if (!modelRows.length) continue;
             lines.push("");
             lines.push("MODEL · " + model.toUpperCase());
-            lines.push(...summarize(
-                group.filter(x => (x.model || "unknown") === model)
-            ));
-            const np = nextByModel[model];
+            lines.push(...summarize(modelRows));
+            const np = liveFeedReady ? nextByModel[model] : null;
             if (np) {
                 lines.push("Next Prediction: " + np.size + " · #" + np.number + " (" + np.colour + ") · Top-3: " + np.top3.join(", "));
             }
@@ -2823,6 +2836,25 @@ function renderAiSignalBanner(aiLine, aiStrong) {
 
 function applyStrategyMeta(meta) {
     if (!meta) return;
+    const tf = globalState.activeTimeframe || "30s";
+    const liveReady = Boolean(
+        window.__wingoLiveFeedOkByTimeframe &&
+        window.__wingoLiveFeedOkByTimeframe[tf] === true &&
+        Array.isArray(latestLiveWingoRecordsByTimeframe[tf]) &&
+        latestLiveWingoRecordsByTimeframe[tf].length
+    );
+    // Strategy metadata is calculated from saved history; it must never overwrite
+    // the live call while the current Worker feed is stale or unavailable.
+    if (!liveReady) {
+        const sigEl = document.getElementById("signalBox");
+        if (sigEl) {
+            sigEl.textContent = "WAIT";
+            sigEl.className = "text-2xl font-black text-amber-400";
+        }
+        window.__wingoSignalStrength = "";
+        window.__wingoActionHint = "";
+        return;
+    }
     const sigEl = document.getElementById("signalBox");
     if (sigEl && meta.topBS) {
         sigEl.textContent = `${meta.topBS.next} · TOP (${(parseFloat(meta.topBS.rate) || 0).toFixed(1)}%)`;
@@ -4878,6 +4910,16 @@ function renderDashboardNow() {
     const predictionState = liveFeedReady
         ? getLockedWingoPrediction(tf, predictionHistory, validLive)
         : { prediction: null, storageSaved: false, history: [], lastEvaluated: null };
+    if (!liveFeedReady) {
+        window.__wingoSignalStrength = "";
+        window.__wingoActionHint = "";
+        const masterEl = document.getElementById("masterCompressedBanner");
+        const aiEl = document.getElementById("aiSignalBanner");
+        const actionEl = document.getElementById("simpleActionLine");
+        if (masterEl) masterEl.textContent = "LIVE ANALYSIS PAUSED · FEED STALE";
+        if (aiEl) aiEl.textContent = "WAIT · Fresh live results are required before any live signal.";
+        if (actionEl) actionEl.textContent = "Action: WAIT · Live feed stale/offline";
+    }
     const upcomingPrediction = predictionState.prediction;
     if (predictionState.storageSaved) {
         recordWingoPerformance(tf, predictionState.history);
@@ -4947,8 +4989,9 @@ function renderDashboardNow() {
 
         pattern.style.whiteSpace = "pre-wrap";
         pattern.textContent = !upcomingPrediction
-            ? "At least 250 valid historical results and a live period are required. Currently " +
-              validLive.length + " valid results are available."
+            ? (liveFeedReady
+                ? "Live feed has " + validLive.length + " valid results. At least 250 fresh results and a current period are required."
+                : "LIVE ANALYSIS PAUSED · Feed stale/offline. Cached history is display-only; waiting for fresh live results.")
             : "Period: " + upcomingPrediction.period +
               "  ·  Model: " + String(upcomingPrediction.model || "").replace(/history-v[78]-/g, "").toUpperCase() +
               "  ·  Top-3: " + top3 +
@@ -5951,12 +5994,12 @@ function renderWingoHistory(records) {
         const bsPredictedSize = String(bsPrediction?.size || "").toUpperCase();
         const bsActualSize = String(bsPrediction?.actualSize || wingoActualSize(bsPrediction?.actualNumber)).toUpperCase();
         const bsLabel = !bsPrediction || bsPrediction.status === "EXPIRED"
-            ? "PASS"
+            ? "NO BET"
             : bsPrediction.status === "PENDING"
                 ? "WAIT"
                 : !["BIG", "SMALL"].includes(bsPredictedSize) ||
                   !["BIG", "SMALL"].includes(bsActualSize)
-                    ? "PASS"
+                    ? "NO BET"
                     : bsPredictedSize === bsActualSize ? "WIN" : "LOSS";
 
         const row = document.createElement("div");
@@ -5990,12 +6033,12 @@ function renderWingoHistory(records) {
         bsBadge.className = "whitespace-nowrap rounded-lg px-2 py-1 text-[9px] font-extrabold " +
             (bsLabel === "WIN" ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" :
              bsLabel === "LOSS" ? "bg-rose-500/15 text-rose-300 border border-rose-500/30" :
-             bsLabel === "PASS" ? "bg-slate-500/15 text-slate-300 border border-slate-500/30" :
+             bsLabel === "NO BET" ? "bg-slate-500/15 text-slate-300 border border-slate-500/30" :
              "bg-amber-500/15 text-amber-300 border border-amber-500/30");
         bsBadge.textContent = "B/S " + bsLabel;
         bsBadge.title = bsPredictedSize
             ? "Predicted: " + bsPredictedSize + (bsActualSize ? " · Actual: " + bsActualSize : "")
-            : "No recorded BIG/SMALL prediction";
+            : "No BIG/SMALL prediction was recorded for this period";
 
         row.setAttribute("aria-label",
             "Issue " + issue.textContent + ", number " + record.number +
@@ -6050,6 +6093,12 @@ function updateWingoTimers() {
         const colText = document.getElementById("colorSignal")?.textContent || "—";
         const stake = globalState?.baseBet ?? 10;
         const strat = globalState?.strategy || "Flat";
+        const liveReady = Boolean(
+            window.__wingoLiveFeedOkByTimeframe &&
+            window.__wingoLiveFeedOkByTimeframe[tf] === true &&
+            Array.isArray(latestLiveWingoRecordsByTimeframe[tf]) &&
+            latestLiveWingoRecordsByTimeframe[tf].length
+        );
         const isLast5 = remaining <= 5;
         const beepKey = tf + ":" + (tf === "1m" ? slot60 : slot30);
         if (window.__wingoSoundEnabled && remaining === 5 && window.__wingoLastBeepKey !== beepKey) {
@@ -6057,9 +6106,11 @@ function updateWingoTimers() {
             playWingoChime();
         }
         const borderCol = isLast5 ? "#f59e0b" : "#0891b2";
-        const badge = isLast5
-            ? '<div style="font-size:11px;font-weight:800;color:#fbbf24">LAST ' + remaining + 's · FINAL CALL: ' + escapeHtml(sigText) + ' · #' + escapeHtml(numText) + ' (' + escapeHtml(colText) + ')</div>'
-            : '<div style="font-size:10px;color:#94a3b8">Active call: <b style="color:#e2e8f0">' + escapeHtml(sigText) + ' · #' + escapeHtml(numText) + '</b> · Stake: ₹' + escapeHtml(String(stake)) + ' (' + escapeHtml(String(strat)) + ')</div>';
+        const badge = !liveReady
+            ? '<div style="font-size:11px;font-weight:800;color:#fbbf24">FEED STALE · WAIT · NO LIVE CALL</div>'
+            : isLast5
+                ? '<div style="font-size:11px;font-weight:800;color:#fbbf24">LAST ' + remaining + 's · FINAL CALL: ' + escapeHtml(sigText) + ' · #' + escapeHtml(numText) + ' (' + escapeHtml(colText) + ')</div>'
+                : '<div style="font-size:10px;color:#94a3b8">Active call: <b style="color:#e2e8f0">' + escapeHtml(sigText) + ' · #' + escapeHtml(numText) + '</b> · Stake: ₹' + escapeHtml(String(stake)) + ' (' + escapeHtml(String(strat)) + ')</div>';
 
         const recentDots = (typeof latestWingoRecordsByTimeframe !== "undefined" && Array.isArray(latestWingoRecordsByTimeframe[tf])
             ? latestWingoRecordsByTimeframe[tf].slice(0, 10) : [])

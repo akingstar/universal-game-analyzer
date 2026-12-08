@@ -4389,9 +4389,9 @@ function renderStrategyHistory(records, baseBet) {
 
     const thresholdPanel = `
         <div class="rounded-xl border border-cyan-800 bg-slate-900 p-3 mb-3">
-            <strong class="text-sm text-cyan-300">TOP 2 VALIDATED MARKET STRATEGIES · NEXT ROUND</strong>
+            <strong class="text-sm text-cyan-300">TOP 2 MARKET ESTIMATES · NEXT ROUND</strong>
             <p class="text-[10px] text-slate-400 mt-1">
-                Period ${nextPeriod} · Active B/S Consensus: ${bsConsensus} · Top eligible B/S and Colour strategies
+                Period ${nextPeriod} · B/S estimate: ${bsConsensus} · Top eligible B/S and Colour strategies
             </p>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3">
                 ${topMarketSignals.map((item, idx) => {
@@ -4435,7 +4435,7 @@ function renderStrategyHistory(records, baseBet) {
                         <div class="rounded-lg border border-slate-700 bg-slate-950 p-3">
                             <div class="flex justify-between gap-2">
                                 <strong class="text-xs text-slate-200">Trend ${threshold}/10</strong>
-                                <strong class="text-xs text-cyan-300">${rate}% hit rate</strong>
+                                <strong class="text-xs text-cyan-300">${rate}% ${rows.length ? "hit rate" : "prior baseline"}</strong>
                             </div>
                             <p class="text-[10px] text-slate-400 mt-1">
                                 PASS ${wins} · FAIL ${losses} · Signals ${rows.length}
@@ -4490,7 +4490,7 @@ function renderStrategyHistory(records, baseBet) {
                     · ${c.reversed ? "REVERSED" : c.reverseNeeded ? "NO VALID OPPOSITE" : "ORIGINAL"}
                 </p>
                 <div class="grid grid-cols-3 gap-1 mt-2 text-center">
-                    <div><p class="text-[9px] text-slate-500">HIT RATE</p>
+                    <div><p class="text-[9px] text-slate-500">${c.tested > 0 ? "HIT RATE" : "PRIOR BASELINE"}</p>
                         <strong class="text-xs">${formatWingoPct(c.estimatePct)}</strong></div>
                     <div><p class="text-[9px] text-slate-500">PASS</p>
                         <strong class="text-xs text-emerald-400">${c.wins}</strong></div>
@@ -5010,7 +5010,7 @@ function renderDashboardNow() {
 
     if (numberFrequencyEl) {
         numberFrequencyEl.innerHTML = allNumberCounts
-            .map(item => `<span class="inline-block whitespace-nowrap">${item.number}: ${item.count}</span>`)
+            .map(item => `<span class="inline-block whitespace-nowrap">${item.number}: ${item.count} · ${formatWingoPct(estimatedPicks.digitPct[item.number])} est.</span>`)
             .join(' <span class="text-slate-600">·</span> ');
     }
 

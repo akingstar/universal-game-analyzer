@@ -1181,6 +1181,8 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.ok(Math.abs(sandbox.colourPct("RED/VIOLET", result.digitPct) - [0,2,4,5,6,8].reduce((sum, n) => sum + result.digitPct[n], 0)) < 1e-8,
     "RED/VIOLET event probability must use the union of matching digits, not add overlapping marginals");
   assert.strictEqual(sandbox.formatPct(NaN), "50.0%", "invalid percentage must use a labeled neutral fallback");
+  assert.strictEqual(sandbox.formatPct(null), "50.0%", "null percentage must not be rendered as 0.0%");
+  assert.strictEqual(sandbox.formatPct(""), "50.0%", "empty percentage must not be rendered as 0.0%");
   const empty = sandbox.estimate([]);
   assert.ok(Number.isInteger(empty.number));
   assert.ok(Math.abs(empty.digitPct.reduce((a, b) => a + b, 0) - 100) < 1e-8);

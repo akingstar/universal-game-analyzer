@@ -4547,7 +4547,13 @@ function renderStrategyHistory(records, baseBet) {
                         item.actual = _recMap.get(String(item.period));
                     }
                 }
-                const isActivePick = Boolean(winSide && topHist && topHist.next === winSide);
+                const liveFeedReady = Boolean(
+                    window.__wingoLiveFeedOkByTimeframe &&
+                    window.__wingoLiveFeedOkByTimeframe[tfKey] === true &&
+                    Array.isArray(latestLiveWingoRecordsByTimeframe?.[tfKey]) &&
+                    latestLiveWingoRecordsByTimeframe[tfKey].length
+                );
+                const isActivePick = Boolean(liveFeedReady && winSide && topHist && topHist.next === winSide);
                 if (isActivePick && period) {
                     const _curP = String(period);
                     const _ex = _slog.find(x => x && String(x.period) === _curP);
@@ -4568,7 +4574,9 @@ function renderStrategyHistory(records, baseBet) {
                     pickBox.textContent = `🎯 BEST HISTORY PICK: ${winSide}  ·  ${Math.max(bigV, smallV)}/${votes.length} AGREE  ·  Top: ${topHist.name} (${topHist.rate.toFixed(1)}% · ${topHist.recentWins}/10)${_scoreTxt}`;
                 } else {
                     pickBox.className = "mt-2 px-3 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs font-bold";
-                    pickBox.textContent = `⏸️ BEST HISTORY PICK: WAIT / SKIP (BIG ${bigV} vs SMALL ${smallV})${_scoreTxt}`;
+                    pickBox.textContent = liveFeedReady
+                        ? `⏸️ BEST HISTORY PICK: WAIT / SKIP (BIG ${bigV} vs SMALL ${smallV})${_scoreTxt}`
+                        : "⏸️ BEST HISTORY PICK: WAIT · FEED STALE — cached history is display-only";
                 }
             }
         } catch (e) { console.warn("bestHistoryPick:", e); }
@@ -4674,7 +4682,7 @@ function renderStrategyHistory(records, baseBet) {
         _aiStrong = Boolean(aiStrong);
         _aiLine = aiRes
             ? (aiStrong
-                ? `🤖 AI REAL SIGNAL: ${aiRes.bsLabel} (${aiRes.bsConf}% conf · 60r acc ${aiRes.bsAcc60}%) · ${aiRes.colLabel} · #${aiRes.digit} ✅`
+                ? `🤖 AI B/S SIGNAL: ${aiRes.bsLabel} (${aiRes.bsConf}% conf · 60r acc ${aiRes.bsAcc60}%) · ${aiRes.colLabel} ✅`
                 : `🤖 AI FILTER: WAIT (Edge ${aiRes.bsConf}% ${!aiMatchesTop ? "≠ Top Strategy" : "< 56%"} · Skip weak round)`)
             : "";
         const masterRes = computeMasterCompressed(
@@ -4684,7 +4692,7 @@ function renderStrategyHistory(records, baseBet) {
             sizeSequence
         );
         _masterLine = masterRes
-            ? `👑 MASTER COMPRESSED (${masterRes.regime}): ${masterRes.bs} (${masterRes.bsVotes} · ${masterRes.bsPct}%) · ${masterRes.col} (${masterRes.colVotes}) · #${masterRes.num}`
+            ? `👑 MASTER COMPRESSED (${masterRes.regime}): ${masterRes.bs} (${masterRes.bsVotes} · ${masterRes.bsPct}%) · ${masterRes.col} (${masterRes.colVotes})`
             : "";
         if (_masterLine) {
             let mBox = document.getElementById("masterCompressedBanner");
@@ -6593,101 +6601,10 @@ function fastFetchOnClose(tf) {
 })();
 
 
-// ---- Hardcore Exact Pattern Twin + Multi-Signal Card ----
+// Legacy digit-pattern twin removed: it incorrectly inferred BIG/SMALL from digit-pattern matches.
 function renderHardcorePatternCard() {
-    const patAnchor = document.getElementById("detectedPattern");
-    const host = (patAnchor && patAnchor.parentNode) || (document.getElementById("strategyHistory") && document.getElementById("strategyHistory").parentNode);
-    if (!host) return;
-
-    const tf = (typeof globalState !== "undefined" && globalState.activeTimeframe) || "30s";
-    const recs = (typeof latestWingoRecordsByTimeframe !== "undefined" && latestWingoRecordsByTimeframe[tf]) || [];
-    const max24 = tf === "1m" ? 1440 : 2880;
-    const sorted = recs
-        .filter(r => r && /^\d+$/.test(String(r.period)) && /^[0-9]$/.test(String(r.number).trim()))
-        .slice()
-        .sort((a, b) => { const x = BigInt(a.period), y = BigInt(b.period); return x < y ? -1 : x > y ? 1 : 0; })
-        .slice(-max24);
-
-    let card = document.getElementById("hardcorePatternCard");
-    if (!card) {
-        card = document.createElement("div");
-        card.id = "hardcorePatternCard";
-        card.className = "mt-3 rounded-xl border border-cyan-500/40 bg-slate-950/90 p-3 text-xs";
-        if (patAnchor && patAnchor.parentNode === host) patAnchor.insertAdjacentElement("afterend", card);
-        else host.prepend(card);
-    }
-    const lastP = sorted.length ? String(sorted[sorted.length - 1].period) : "";
-    const key = tf + "|" + sorted.length + "|" + lastP;
-    if (card.__key === key) return;
-    card.__key = key;
-
-    if (sorted.length < 40) {
-        card.innerHTML = '<strong class="text-cyan-300">🔥 HARDCORE PATTERN TWIN</strong><p class="text-[10px] text-slate-400 mt-1">Kam data (' + sorted.length + ' records) — kam se kam 40 chahiye.</p>';
-        return;
-    }
-
-    const nums = sorted.map(r => Number(r.number));
-    const bs = nums.map(n => (n >= 5 ? "B" : "S"));
-
-    const scanTwin = (arr, lens, minMatches) => {
-        for (const k of lens) {
-            if (arr.length <= k + 5) continue;
-            const pat = arr.slice(-k);
-            let big = 0, small = 0, green = 0, red = 0;
-            const dCounts = {};
-            for (let i = 0; i < arr.length - k; i++) {
-                let ok = true;
-                for (let j = 0; j < k; j++) if (arr[i + j] !== pat[j]) { ok = false; break; }
-                if (ok) {
-                    const nxt = nums[i + k];
-                    if (nxt >= 5) big++; else small++;
-                    if (nxt % 2 === 1) green++; else red++;
-                    dCounts[nxt] = (dCounts[nxt] || 0) + 1;
-                }
-            }
-            const tot = big + small;
-            if (tot >= minMatches) {
-                const topDigits = Object.keys(dCounts).sort((a, b) => dCounts[b] - dCounts[a]).slice(0, 2);
-                const bsWin = big >= small ? "BIG" : "SMALL";
-                const bsPct = (Math.max(big, small) / tot) * 100;
-                const colWin = green >= red ? "GREEN" : "RED";
-                const colPct = (Math.max(green, red) / tot) * 100;
-                return { k, pat: pat.join("-"), tot, big, small, bsWin, bsPct, colWin, colPct, topDigits };
-            }
-        }
-        return null;
-    };
-
-    const digTwin = scanTwin(nums, [4, 3, 2], 4);
-    const bsTwin = scanTwin(bs, [6, 5, 4], 6);
-    const bestTwin = (digTwin && digTwin.bsPct >= 60) ? digTwin : (bsTwin && (!digTwin || bsTwin.bsPct > digTwin.bsPct) ? bsTwin : digTwin);
-
-    const aiRes = typeof runOnDeviceWingoAI === "function" ? runOnDeviceWingoAI(sorted) : null;
-    const sigTxt = (document.getElementById("signalBox") && document.getElementById("signalBox").textContent) || "";
-    const topSig = (sigTxt.match(/\b(BIG|SMALL)\b/) || [])[1] || null;
-
-    let call = "WAIT / SKIP", callCls = "text-amber-300", reason = "No strong ≥60% twin + AI alignment";
-    if (bestTwin && bestTwin.bsPct >= 60) {
-        const aiAgree = !aiRes || aiRes.bsLabel === bestTwin.bsWin;
-        const topAgree = !topSig || topSig === bestTwin.bsWin;
-        if (aiAgree || topAgree) {
-            call = bestTwin.bsWin + " · " + bestTwin.colWin + " (#" + (bestTwin.topDigits[0] ?? "—") + ")";
-            callCls = bestTwin.bsWin === "BIG" ? "text-emerald-400" : "text-rose-400";
-            reason = bestTwin.bsPct.toFixed(1) + "% twin (" + bestTwin.tot + " matches)" + (aiRes ? " · AI: " + aiRes.bsLabel : "") + (topSig ? " · Top: " + topSig : "");
-        }
-    }
-
-    card.innerHTML =
-        '<div class="flex items-center justify-between gap-2 flex-wrap">' +
-            '<strong class="text-cyan-300 text-xs">🔥 HARDCORE PATTERN TWIN (24H)</strong>' +
-            '<span class="text-[10px] text-slate-400">' + sorted.length + ' rounds scanned</span>' +
-        '</div>' +
-        '<div class="mt-1.5 font-black text-base ' + callCls + '">' + (call.startsWith("WAIT") ? "⏸️ " + call : "🎯 CALL: " + call) + '</div>' +
-        '<div class="text-[10px] text-slate-300 mt-0.5">' + reason + '</div>' +
-        '<div class="mt-2 space-y-1 text-[10px] text-slate-400">' +
-            (digTwin ? '<div>🔢 Digits [' + digTwin.pat + '] → <b>' + digTwin.tot + '</b> matches: <b class="text-slate-200">' + digTwin.bsWin + ' ' + digTwin.bsPct.toFixed(1) + '%</b> (' + digTwin.big + 'B/' + digTwin.small + 'S) · ' + digTwin.colWin + ' · Top #: ' + digTwin.topDigits.join(", ") + '</div>' : '<div>🔢 Digits Twin: <span class="text-slate-500">No ≥4 matches yet</span></div>') +
-            (bsTwin ? '<div>📊 B/S [' + bsTwin.pat + '] → <b>' + bsTwin.tot + '</b> matches: <b class="text-slate-200">' + bsTwin.bsWin + ' ' + bsTwin.bsPct.toFixed(1) + '%</b> (' + bsTwin.big + 'B/' + bsTwin.small + 'S) · ' + bsTwin.colWin + '</div>' : '<div>📊 B/S Twin: <span class="text-slate-500">No ≥6 matches yet</span></div>') +
-        '</div>';
+    const existingCard = document.getElementById("hardcorePatternCard");
+    if (existingCard) existingCard.remove();
 }
 
 

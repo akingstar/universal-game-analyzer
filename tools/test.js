@@ -933,5 +933,18 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /c\.label !== "NUMBER \(0–9\)" && !pickedMarkets\.includes\(c\)/);
 }
 
+
+
+// Cached digit patterns must never publish a BIG/SMALL call while live feed is stale.
+{
+  const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  assert.match(source, /liveFeedReady && winSide && topHist && topHist\.next === winSide/);
+  assert.match(source, /BEST HISTORY PICK: WAIT · FEED STALE/);
+  assert.ok(source.includes("Legacy digit-pattern twin removed: it incorrectly inferred BIG/SMALL"));
+  assert.doesNotMatch(source, /const digTwin = scanTwin\(nums/);
+  assert.doesNotMatch(source, /AI REAL SIGNAL: \\$\{aiRes\.bsLabel\}[^\n]*#\\\$\{aiRes\.digit\}/);
+  assert.doesNotMatch(source, /masterRes\.colVotes\)\} · #\\\$\{masterRes\.num\}/);
+}
+
 console.log("ALL REGRESSION TESTS PASSED");
 fs.rmSync(tmp, { recursive: true, force: true });

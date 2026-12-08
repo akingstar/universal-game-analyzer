@@ -5617,6 +5617,27 @@ function assertFreshWingoClientRecords(tf, records, sourceMeta) {
     }
 }
 
+async function fetchWingoArchivedHistory(tf) {
+    if (!["30s", "1m"].includes(tf)) return [];
+    const url = FIREBASE_DATABASE_URL +
+        "/universal-game-analyzer/history/wingo_" + tf + ".json";
+    const response = await fetchWithTimeout(url, { cache: "no-store" }, 6500);
+    if (!response.ok)
+        throw new Error("Firebase result history HTTP " + response.status);
+    const payload = await response.json();
+    if (payload == null) return [];
+    const rows = Array.isArray(payload)
+        ? payload
+        : typeof payload === "object"
+            ? Object.entries(payload).map(([period, record]) =>
+                record && typeof record === "object"
+                    ? { ...record, issueNumber: record.issueNumber ?? period }
+                    : null
+            ).filter(Boolean)
+            : [];
+    return mergeWingoRecords(rows);
+}
+
 const wingoFetchLocks = { "30s": false, "1m": false };
 
 
@@ -5716,6 +5737,18 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             throw new Error("No valid " + tf + " live records");
         assertFreshWingoClientRecords(tf, liveRecords, sourceMeta);
 
+        // Archive history is analytics-only; live calls remain based on this
+        // separately freshness-checked upstream response.
+        let archivedRecords = [];
+        try {
+            archivedRecords = await settleWithin(
+                fetchWingoArchivedHistory(tf), 6800, []
+            );
+        } catch (archiveError) {
+            console.warn(tf + " archived history unavailable; using live page:", archiveError);
+        }
+        const analyticsRecords = mergeWingoRecords(archivedRecords, liveRecords);
+
         // Only a successful, freshness-checked Worker response can enable signals.
         window.__wingoLiveFeedOkByTimeframe = window.__wingoLiveFeedOkByTimeframe || {};
         window.__wingoLiveFeedOkByTimeframe[tf] = true;
@@ -5731,14 +5764,16 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             window[_retryTimerKey] = null;
         }
 
-                // Original upstream is the sole history source: replace, never merge cached rows.
+                // Keep the trusted live page separate from the append-only archive.
+        // Historical analytics may use archived rows; live prediction/settlement
+        // continues to use only the freshness-checked live page.
         const prevTopPeriod = String(latestWingoRecordsByTimeframe[tf]?.[0]?.period || "");
         const newTopPeriod = String(liveRecords[0]?.period || "");
         window.__wingoLastSuccessAt = Date.now();
         latestLiveWingoRecordsByTimeframe[tf] = liveRecords;
-        latestWingoRecordsByTimeframe[tf] = liveRecords;
+        latestWingoRecordsByTimeframe[tf] = analyticsRecords;
         const trustedLiveRecords = liveRecords;
-        const merged = liveRecords;
+        const merged = analyticsRecords;
         if (isActive()) {
             latestWingoRecords = liveRecords;
             renderWingoHistory(liveRecords);
@@ -5815,12 +5850,15 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             window.__wingoLiveFeedOkByTimeframe[tf] = false;
         }
 
-        // Never restore prior/local/Firebase rows after an upstream failure.
-        latestWingoRecordsByTimeframe[tf] = [];
+        // Preserve archived analytics on feed failure, but disable live signals.
+        // Cached history is never promoted into the trusted live-result array.
+        const retainedHistory = Array.isArray(latestWingoRecordsByTimeframe[tf])
+            ? latestWingoRecordsByTimeframe[tf] : [];
+        latestWingoRecordsByTimeframe[tf] = retainedHistory;
         latestLiveWingoRecordsByTimeframe[tf] = [];
         if (isActive()) {
-            latestWingoRecords = [];
-            renderWingoHistory([]);
+            latestWingoRecords = retainedHistory;
+            renderWingoHistory(retainedHistory);
             setIntegrationStatus(
                 "apiStatus",
                 "LIVE FEED UNAVAILABLE · NO CACHED HISTORY · " +

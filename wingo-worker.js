@@ -536,9 +536,12 @@ async function autoPredictAndSettle(game) {
       }
       settled = {
         ...item,
+        number: predicted,
+        size: sizeOf(predicted),
+        colour: colOf(predicted),
         actualNumber: actual,
-        actualSize: item.actualSize || sizeOf(actual),
-        actualColour: item.actualColour || colOf(actual),
+        actualSize: sizeOf(actual),
+        actualColour: colOf(actual),
         status: actual === predicted ? "MATCH" : "MISS",
         settlementSource: item.settlementSource || "CLOUDFLARE_CRON",
         evaluatedAt: item.evaluatedAt || nowIso
@@ -567,9 +570,12 @@ async function autoPredictAndSettle(game) {
       const expectedStatus = actual === predicted ? "MATCH" : "MISS";
       const corrected = {
         ...item,
+        number: predicted,
+        size: sizeOf(predicted),
+        colour: colOf(predicted),
         actualNumber: actual,
-        actualSize: item.actualSize || sizeOf(actual),
-        actualColour: item.actualColour || colOf(actual),
+        actualSize: sizeOf(actual),
+        actualColour: colOf(actual),
         status: expectedStatus,
         evaluatedAt: item.evaluatedAt || item.settlementVerifiedAt || nowIso
       };
@@ -609,18 +615,13 @@ async function autoPredictAndSettle(game) {
       ...(existingPerf || {}),
       timeframe: game,
       period: pKey,
-      number: existingPerf && existingPerf.number != null ? existingPerf.number : predicted,
-      actualNumber: existingPerf && workerActualDigit(existingPerf.actualNumber) !== null
-        ? existingPerf.actualNumber : actual,
-      actualSize: existingPerf && String(existingPerf.actualSize || "").trim()
-        ? existingPerf.actualSize : sizeOf(actual),
-      actualColour: existingPerf && String(existingPerf.actualColour || "").trim()
-        ? existingPerf.actualColour : colOf(actual),
+      number: predicted,
+      actualNumber: actual,
+      actualSize: sizeOf(actual),
+      actualColour: colOf(actual),
       status: expectedStatus,
-      size: existingPerf && String(existingPerf.size || "").trim()
-        ? existingPerf.size : String(settled.size || sizeOf(predicted)).toUpperCase(),
-      colour: existingPerf && String(existingPerf.colour || "").trim()
-        ? existingPerf.colour : String(settled.colour || colOf(predicted)).toUpperCase(),
+      size: sizeOf(predicted),
+      colour: colOf(predicted),
       model: existingPerf && existingPerf.model
         ? existingPerf.model
         : String(settled.model || "unknown").replace(/history-v[78]-/g, ""),

@@ -1064,6 +1064,9 @@ function recordWingoPerformance(tf, history) {
         const item = {
             timeframe: tf,
             period: normalizedPeriod,
+            market: "NUMBER",
+            signalAllowed: x.signalAllowed === true,
+            signalFilterReason: String(x.signalFilterReason || ""),
             number: predicted,
             actualNumber: actual,
             size: String(x.size || (predicted >= 5 ? "BIG" : "SMALL")).toUpperCase(),
@@ -1098,6 +1101,15 @@ function recordWingoPerformance(tf, history) {
                     item.period
                 );
                 continue;
+            }
+            if (!previous.market && item.market) {
+                previous.market = item.market;
+                changed = true;
+            }
+            if (previous.signalAllowed === undefined) {
+                previous.signalAllowed = item.signalAllowed;
+                previous.signalFilterReason = item.signalFilterReason;
+                changed = true;
             }
             if (!String(previous.actualSize || "").trim() && item.actualSize) {
                 previous.actualSize = item.actualSize;
@@ -1248,60 +1260,59 @@ function renderWingoPerformanceDashboard() {
     }
 
     function summarize(items) {
-        const total = items.length;
-        const sizePass = items.filter(x =>
-            (String(x.size).toUpperCase() === "BIG") === (Number(x.actualNumber) >= 5)
-        ).length;
-        const top1Pass = items.filter(x =>
-            Number(x.number) === Number(x.actualNumber)
-        ).length;
-        const top3Items = items.filter(x =>
-            Array.isArray(x.top3Numbers) && x.top3Numbers.length > 0
+        const validated = items.filter(x =>
+            x && x.market === "NUMBER" && x.signalAllowed === true
         );
-        const top3Pass = top3Items.filter(x =>
-            x.top3Numbers.includes(Number(x.actualNumber))
-        ).length;
-        const colourItems = items.filter(x =>
-            getWingoColourPass(x.colour, x.actualNumber, x.actualColour) !== null
+        const research = items.filter(x =>
+            x && !(x.market === "NUMBER" && x.signalAllowed === true)
         );
-        const colourPass = colourItems.filter(x =>
-            getWingoColourPass(x.colour, x.actualNumber, x.actualColour) === true
-        ).length;
-
-        const rate = (n, d) => d ? (n / d * 100).toFixed(1) + "%" : "—";
-
-        // Performance rows intentionally store immutable prediction/result numbers,
-        // not a duplicate status field. Derive the number-ledger outcome from them.
-        const wins = items.filter(x =>
+        const wins = validated.filter(x =>
             Number.isInteger(Number(x.number)) &&
             Number.isInteger(Number(x.actualNumber)) &&
             Number(x.number) === Number(x.actualNumber)
         ).length;
-        const losses = items.filter(x =>
+        const losses = validated.filter(x =>
             Number.isInteger(Number(x.number)) &&
             Number.isInteger(Number(x.actualNumber)) &&
             Number(x.number) !== Number(x.actualNumber)
         ).length;
         const settled = wins + losses;
-        const winRate = settled
-            ? (wins / settled * 100).toFixed(1) + "%"
+        const winRate = settled ? (wins / settled * 100).toFixed(1) + "%" : "—";
+        const researchWins = research.filter(x =>
+            Number.isInteger(Number(x.number)) &&
+            Number.isInteger(Number(x.actualNumber)) &&
+            Number(x.number) === Number(x.actualNumber)
+        ).length;
+        const researchLosses = research.filter(x =>
+            Number.isInteger(Number(x.number)) &&
+            Number.isInteger(Number(x.actualNumber)) &&
+            Number(x.number) !== Number(x.actualNumber)
+        ).length;
+        const researchSettled = researchWins + researchLosses;
+        const researchRate = researchSettled
+            ? (researchWins / researchSettled * 100).toFixed(1) + "%"
             : "—";
+        const top3Items = validated.filter(x =>
+            Array.isArray(x.top3Numbers) && x.top3Numbers.length > 0
+        );
+        const top3Pass = top3Items.filter(x =>
+            x.top3Numbers.includes(Number(x.actualNumber))
+        ).length;
+        const rate = (n, d) => d ? (n / d * 100).toFixed(1) + "%" : "—";
 
         return [
-            "NUMBER LEDGER WIN " + wins + " · LOSS " + losses,
-            "NUMBER LEDGER SETTLED " + settled + " · WIN RATE " + winRate,
-            "Evaluated: " + total,
-            "BIG/SMALL PASS " + sizePass + " · FAIL " + (total - sizePass) +
-                " · " + rate(sizePass, total),
-            "COLOUR PASS " + colourPass + " · FAIL " +
-                (colourItems.length - colourPass) + " · " +
-                rate(colourPass, colourItems.length) +
-                " (" + colourItems.length + " checked)",
-            "NUMBER exact PASS " + top1Pass + " · FAIL " + (total - top1Pass) +
-                " · " + rate(top1Pass, total),
-            "Top-3 PASS " + top3Pass + " · FAIL " + (top3Items.length - top3Pass) +
-                " · " + rate(top3Pass, top3Items.length) +
-                " (" + top3Items.length + " checked)"
+            "VALIDATED NUMBER LEDGER WIN " + wins + " · LOSS " + losses,
+            "NUMBER LEDGER SETTLED (VALIDATED) " + settled + " · WIN RATE " + winRate,
+            "Validated calls: " + validated.length,
+            "NUMBER exact PASS " + wins + " · FAIL " + losses +
+                " · " + rate(wins, settled),
+            "Top-3 PASS " + top3Pass + " · FAIL " +
+                (top3Items.length - top3Pass) + " · " +
+                rate(top3Pass, top3Items.length) +
+                " (" + top3Items.length + " checked)",
+            "RESEARCH ONLY · NOT SIGNAL-APPROVED: " + researchSettled +
+                " settled · WIN " + researchWins + " · LOSS " +
+                researchLosses + " · " + researchRate
         ];
     }
 
@@ -1700,6 +1711,9 @@ async function syncWingoPredictionCloud(tf) {
             .map(item => ({
                 timeframe: tf,
                 period: String(item.period),
+                market: item.market || "NUMBER",
+                signalAllowed: item.signalAllowed === true,
+                signalFilterReason: String(item.signalFilterReason || ""),
                 number: Number(item.number),
                 actualNumber: Number(
                     item.actualNumber ??
@@ -2174,6 +2188,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         // Match periods numerically to avoid formatting or leading-zero mismatches.
         const activeForPeriod = list.filter(item => {
             if (!item || item.status !== "PENDING" ||
+                item.signalAllowed !== true ||
                 !/^\d+$/.test(String(item.period))) {
                 return false;
             }
@@ -2227,6 +2242,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         if (!prediction) {
             const sample = valid;
             const modelResult = selectWingoPredictionModel(sample);
+            if (modelResult.signalAllowed === true) {
             const number = modelResult.number;
 
             const colour = number === 0 ? "RED/VIOLET" :
@@ -2251,6 +2267,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
                 confidenceType: "historical-validation-not-probability",
                 riskMode: "FLAT_ONLY",
                 moneyFlowAvailable: false,
+                market: "NUMBER",
                 number,
                 top3Numbers: Array.isArray(modelResult.top3)
                     ? modelResult.top3.slice(0, 3) : [number],
@@ -2276,6 +2293,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
             list.push(prediction);
             changed = true;
+            }
         }
     }
 
@@ -5473,6 +5491,42 @@ function normalizeWingoRecord(row) {
     };
 }
 
+function getWingoClientPeriodAgeMs(period, now = Date.now()) {
+    const value = String(period ?? "");
+    if (!/^20\d{12}\d*$/.test(value)) return null;
+    const parts = value.slice(0, 14);
+    const year = Number(parts.slice(0, 4));
+    const month = Number(parts.slice(4, 6));
+    const day = Number(parts.slice(6, 8));
+    const hour = Number(parts.slice(8, 10));
+    const minute = Number(parts.slice(10, 12));
+    const second = Number(parts.slice(12, 14));
+    const wallClock = Date.UTC(year, month - 1, day, hour, minute, second);
+    const check = new Date(wallClock);
+    if (check.getUTCFullYear() !== year ||
+        check.getUTCMonth() !== month - 1 ||
+        check.getUTCDate() !== day ||
+        hour > 23 || minute > 59 || second > 59) return null;
+    return Math.min(
+        Math.abs(now - wallClock),
+        Math.abs(now - (wallClock - 330 * 60 * 1000))
+    );
+}
+
+function assertFreshWingoClientRecords(tf, records, now = Date.now()) {
+    if (!Array.isArray(records) || !records.length)
+        throw new Error("No valid " + tf + " Worker history");
+    const latest = records[0];
+    const ageMs = getWingoClientPeriodAgeMs(latest && latest.period, now);
+    const maxAgeMs = tf === "30s" ? 180000 : 300000;
+    if (ageMs !== null && ageMs > maxAgeMs) {
+        throw new Error(
+            "Stale Worker response: latest " + tf + " period is about " +
+            Math.round(ageMs / 60000) + " minutes old"
+        );
+    }
+}
+
 const wingoFetchLocks = { "30s": false, "1m": false };
 
 
@@ -5507,7 +5561,12 @@ async function fetchWithTimeout(url, options = {}, ms = 15000) {
 
 async function fetchWingoHistory(tf = globalState.activeTimeframe) {
     if (!["30s", "1m"].includes(tf)) return;
-    if (wingoFetchLocks[tf]) return;
+    if (wingoFetchLocks[tf]) {
+        window.__wingoRefreshQueuedByTimeframe =
+            window.__wingoRefreshQueuedByTimeframe || {};
+        window.__wingoRefreshQueuedByTimeframe[tf] = true;
+        return;
+    }
 
     wingoFetchLocks[tf] = true;
     const isActive = () => globalState.activeTimeframe === tf;
@@ -5551,6 +5610,7 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
 
         if (!liveRecords.length)
             throw new Error("No valid " + tf + " live records");
+        assertFreshWingoClientRecords(tf, liveRecords);
 
         // Only a successful, freshness-checked Worker response can enable signals.
         window.__wingoLiveFeedOkByTimeframe = window.__wingoLiveFeedOkByTimeframe || {};
@@ -5684,6 +5744,10 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
 
     } catch (error) {
         console.warn(tf + " live history:", error);
+        window.__wingoLastFeedErrorByTimeframe =
+            window.__wingoLastFeedErrorByTimeframe || {};
+        window.__wingoLastFeedErrorByTimeframe[tf] =
+            String(error && error.message || error || "Unknown feed error");
 
         // If Worker fails, cached history is display-only, not prediction data.
         if (["30s", "1m"].includes(tf)) {
@@ -5714,8 +5778,10 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             setIntegrationStatus(
                 "apiStatus",
                 cached.length
-                    ? "FEED STALE · WAIT · cached " + tf + " history (" + cached.length + " records)"
-                    : tf + " live feed unavailable · WAIT · retrying",
+                    ? "FEED STALE · WAIT · cached " + tf + " history (" + cached.length + " records) · " +
+                        String(window.__wingoLastFeedErrorByTimeframe[tf] || "upstream unavailable").slice(0, 110)
+                    : tf + " live feed unavailable · WAIT · " +
+                        String(window.__wingoLastFeedErrorByTimeframe[tf] || "retrying").slice(0, 110),
                 false
             );
             // Recalculate the visible prediction after cached history refresh.
@@ -5723,6 +5789,13 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         }
     } finally {
         wingoFetchLocks[tf] = false;
+
+        const queuedRefresh = window.__wingoRefreshQueuedByTimeframe &&
+            window.__wingoRefreshQueuedByTimeframe[tf] === true;
+        if (queuedRefresh) {
+            delete window.__wingoRefreshQueuedByTimeframe[tf];
+            setTimeout(() => fetchWingoHistory(tf), 0);
+        }
 
         const _retryKey = "__wingoRetry_" + tf;
         const _retryCountKey = "__wingoRetryCount_" + tf;
@@ -5777,7 +5850,7 @@ function summarizeWingoBsLedger(predictions, records, statsResetAt = 0) {
     const conflictedPeriods = new Set();
 
     for (const item of Array.isArray(predictions) ? predictions : []) {
-        if (!item || !/^\d+$/.test(String(item.period))) continue;
+        if (!item || item.market !== "BIG_SMALL" || !/^\d+$/.test(String(item.period))) continue;
         const period = canonical(item.period);
         if (!period || !["BIG", "SMALL"].includes(
             String(item.size || "").trim().toUpperCase()

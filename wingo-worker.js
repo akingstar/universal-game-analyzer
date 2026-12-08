@@ -679,6 +679,9 @@ async function autoPredictAndSettle(game) {
       ...(existingPerf || {}),
       timeframe: game,
       period: pKey,
+      market: "NUMBER",
+      signalAllowed: settled.signalAllowed === true,
+      experimental: settled.experimental === true,
       number: predicted,
       actualNumber: actual,
       actualSize: sizeOf(actual),
@@ -712,30 +715,9 @@ async function autoPredictAndSettle(game) {
     if (performanceNeedsRepair) perfPatch[pKey] = perfRow;
   }
 
-  // Lock only the next not-yet-drawn period. A missed 30s round cannot be
-  // recreated as a prediction after its result has already appeared.
-  if (!lockObj[nextPeriod] && !lockPatch[nextPeriod]) {
-    const sampleNums = sortedPeriods.map(pk => histMap.get(pk));
-    const res = workerSelectModel(sampleNums);
-    lockPatch[nextPeriod] = {
-      period: nextPeriod,
-      targetPeriod: nextPeriod,
-      sourceType: "CLOUDFLARE_CRON",
-      experimental: true,
-      number: res.number,
-      top3Numbers: res.top3,
-      size: sizeOf(res.number),
-      colour: colOf(res.number),
-      status: "PENDING",
-      sampleSize: sampleNums.length,
-      model: "history-v8-" + res.method,
-      signalAllowed: false,
-      signalFilterReason: "Experimental background prediction; not validated for betting",
-      validationScore: 0,
-      createdAt: nowIso
-    };
-  }
-
+  // Research-only Worker models have no validated signal gate. Do not create
+  // user-facing PENDING predictions from them. Existing locked records remain
+  // immutable and continue through the settlement/recovery logic above.
   if (Object.keys(lockPatch).length) {
     const write = await fetch(lockUrl, {
       method: "PUT",

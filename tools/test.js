@@ -816,16 +816,33 @@ async function saveWingoHistory(tf, records) {
   vm.runInNewContext(source.slice(start, end) +
     "\nthis.summarizeWingoBsLedger = summarizeWingoBsLedger;", sandbox);
   const rows = [
-    { period: "101", size: "BIG", actualNumber: 8, status: "MATCH", evaluatedAt: "2026-12-08T00:00:00Z" },
-    { period: "102", size: "BIG", actualNumber: 2, status: "MISS", evaluatedAt: "2026-12-08T00:00:00Z" },
-    { period: "103", size: "SMALL", actualNumber: 1, status: "MATCH", evaluatedAt: "2026-12-08T00:00:00Z" },
-    { period: "104", size: "BIG", actualNumber: 7, status: "MATCH", evaluatedAt: "2026-12-08T00:00:00Z" },
-    { period: "104", size: "SMALL", actualNumber: 7, status: "MISS", evaluatedAt: "2026-12-08T00:00:00Z" }
+    { period: "101", market: "BIG_SMALL", size: "BIG", actualNumber: 8, status: "MATCH", evaluatedAt: "2026-12-08T00:00:00Z" },
+    { period: "102", market: "BIG_SMALL", size: "BIG", actualNumber: 2, status: "MISS", evaluatedAt: "2026-12-08T00:00:00Z" },
+    { period: "103", market: "BIG_SMALL", size: "SMALL", actualNumber: 1, status: "MATCH", evaluatedAt: "2026-12-08T00:00:00Z" },
+    { period: "104", market: "BIG_SMALL", size: "BIG", actualNumber: 7, status: "MATCH", evaluatedAt: "2026-12-08T00:00:00Z" },
+    { period: "104", market: "BIG_SMALL", size: "SMALL", actualNumber: 7, status: "MISS", evaluatedAt: "2026-12-08T00:00:00Z" },
+    { period: "105", market: "NUMBER", size: "BIG", number: 8, actualNumber: 1, status: "MISS", evaluatedAt: "2026-12-08T00:00:00Z" }
   ];
   const summary = sandbox.summarizeWingoBsLedger(rows, [], 0);
   assert.strictEqual(summary.wins, 2, "B/S wins must count only valid settled B/S predictions");
   assert.strictEqual(summary.losses, 1, "B/S losses must count only valid settled B/S predictions");
   assert.strictEqual(summary.total, 3, "Conflicting duplicate period must be excluded from B/S total");
+  assert.ok(!summary.byPeriod.has("105"), "Number-market size must never enter the B/S ledger");
+}
+
+// Unvalidated models must not publish user-facing predictions or actionable accuracy.
+{
+  const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  assert.match(source, /if \(modelResult\.signalAllowed === true\)/);
+  assert.match(source, /item\.signalAllowed !== true/);
+  assert.match(source, /market: "NUMBER"/);
+  assert.match(source, /VALIDATED NUMBER LEDGER/);
+  assert.match(source, /RESEARCH ONLY · NOT SIGNAL-APPROVED/);
+  assert.match(source, /assertFreshWingoClientRecords\(tf, liveRecords\)/);
+  assert.match(source, /__wingoRefreshQueuedByTimeframe/);
+  const worker = fs.readFileSync(path.join(__dirname, "..", "wingo-worker.js"), "utf8");
+  assert.doesNotMatch(worker, /lockPatch\[nextPeriod\]\s*=/,
+    "Research-only Worker model must not create locked user predictions");
 }
 // Strategy Ensemble + Behaviour Matrix Tests (A, B, C)
 {

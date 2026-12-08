@@ -1114,6 +1114,10 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(worker, /history: records/);
   assert.match(worker, /lastKnown\[game\] = fallback\.meta/);
   assert.match(worker, /lastKnown,/);
+  assert.match(worker, /function buildUnavailableHistoryPayload\(game, upstreamError, fallbackError\)/);
+  assert.match(worker, /X-Wingo-Feed": "UNAVAILABLE-FALLBACK"/);
+  assert.match(worker, /statusAvailable: false,[\s\S]*?status: 200/);
+  assert.doesNotMatch(worker, /error: "Upstream history unavailable",[\s\S]*?status: 502/);
   assert.match(app, /sourceMeta\.stale === true/);
   assert.match(app, /last result .* min old/);
   assert.match(app, /FEED STALE · CACHED EST./);
@@ -1166,7 +1170,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.ok(start >= 0 && end > start, "Historical estimate and consensus helpers missing");
   const sandbox = { Array, Number, String, Math, BigInt, Map, Set, Object };
   vm.runInNewContext(source.slice(start, end) +
-    "\nthis.estimate = estimateWingoHistoricalPicks; this.consensus = calculateWingoConsensusWeightage; this.colourPct = getWingoColourEventPct; this.formatPct = formatWingoPct;", sandbox);
+    "\nthis.estimate = estimateWingoHistoricalPicks; this.consensus = calculateWingoConsensusWeightage; this.colourPct = getWingoColourEventPct; this.colourForNumber = getWingoColourForNumber; this.colourMatches = colourSignalMatchesNumber; this.formatPct = formatWingoPct;", sandbox);
   const records = Array.from({length:120}, (_, i) => ({
     period: String(20261209000000 + i),
     number: [8, 8, 3, 5, 2, 8, 1, 7, 0, 4][i % 10]
@@ -1182,6 +1186,16 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.strictEqual(result.topDigits.length, 3);
   assert.ok(Math.abs(sandbox.colourPct("RED/VIOLET", result.digitPct) - [0,2,4,5,6,8].reduce((sum, n) => sum + result.digitPct[n], 0)) < 1e-8,
     "RED/VIOLET event probability must use the union of matching digits, not add overlapping marginals");
+  assert.ok(Math.abs(sandbox.colourPct("GREEN/VIOLET", result.digitPct) - [0,1,3,5,7,9].reduce((sum, n) => sum + result.digitPct[n], 0)) < 1e-8,
+    "GREEN/VIOLET event probability must use the union of matching digits, not add overlapping marginals");
+  assert.strictEqual(sandbox.colourForNumber(0), "RED/VIOLET");
+  assert.strictEqual(sandbox.colourForNumber(5), "GREEN/VIOLET");
+  assert.strictEqual(sandbox.colourForNumber(8), "RED");
+  assert.strictEqual(sandbox.colourForNumber(7), "GREEN");
+  assert.strictEqual(sandbox.colourMatches("RED/VIOLET", 0), true);
+  assert.strictEqual(sandbox.colourMatches("GREEN/VIOLET", 5), true);
+  assert.strictEqual(sandbox.colourMatches("GREEN/VIOLET", 0), true, "Violet overlap must match either 0 or 5");
+  assert.strictEqual(sandbox.colourMatches("RED", 5), false);
   assert.strictEqual(sandbox.formatPct(NaN), "50.0%", "invalid percentage must use a labeled neutral fallback");
   assert.strictEqual(sandbox.formatPct(null), "50.0%", "null percentage must not be rendered as 0.0%");
   assert.strictEqual(sandbox.formatPct(""), "50.0%", "empty percentage must not be rendered as 0.0%");
@@ -1212,6 +1226,11 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.strictEqual(priorShare.bs.pct.BIG, 50);
   assert.ok(priorShare.digits.every(item => item.pct === 10));
   assert.ok(source.includes("signal.textContent = predictedSize + \" · \" + formatWingoPct(sizePct)"));
+  assert.ok(source.includes("const predictedColour = getWingoColourForNumber(predictedNumber)"));
+  assert.ok(source.includes("colourSignalMatchesNumber(signal, actualNum)"));
+  assert.ok(source.includes("ACTIVE MARKET · ${escapeHtml(c.label)}"));
+  assert.ok(!source.includes("B/S: ${(bsByName[c.name]?.next)"));
+  assert.ok(source.includes("const agreement = calculateWingoConsensusWeightage(activeDisplayCards, valid)"));
   assert.ok(source.includes("number.textContent = predictedNumber + \" · \" + formatWingoPct(numberPct)"));
   assert.ok(source.includes("color.textContent = predictedColour + \" · \" + formatWingoPct(colourPct)"));
   assert.ok(source.includes("renderWingoConsensusPanel(cards, valid"));
@@ -1219,6 +1238,25 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.ok(source.includes("estimateOnly: true"));
   assert.ok(!source.includes("No number frequency data available"));
   assert.ok(!source.includes("NO SIGNAL · SKIP"));
+}
+
+{
+  const vm = require("vm");
+  const source = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
+  const start = source.indexOf("function buildUnavailableHistoryPayload(");
+  const end = source.indexOf("\nasync function readLastKnownHistory", start);
+  assert.ok(start >= 0 && end > start, "Structured Worker fallback helper missing");
+  const sandbox = { String, Object };
+  vm.runInNewContext(source.slice(start, end) + "\nthis.build = buildUnavailableHistoryPayload;", sandbox);
+  const result = sandbox.build("30s", "upstream HTTP 502", "Firebase HTTP 503");
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(result.data.list)), []);
+  assert.strictEqual(result.meta.stale, true);
+  assert.strictEqual(result.meta.live, false);
+  assert.strictEqual(result.meta.signalAllowed, false);
+  assert.strictEqual(result.meta.returnedRecords, 0);
+  assert.strictEqual(result.meta.source, "none");
+  assert.match(result.meta.upstreamError, /502/);
+  assert.match(result.meta.fallbackError, /503/);
 }
 
 console.log("ALL REGRESSION TESTS PASSED");

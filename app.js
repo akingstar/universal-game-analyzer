@@ -1085,7 +1085,8 @@ function recordWingoPerformance(tf, history) {
         if (index >= 0) {
             const previous = rows[index];
 
-            // Settled performance records are immutable.
+            // Keep settlement outcomes immutable; fill only derived metadata
+            // that older Worker versions omitted from otherwise valid rows.
             if (Number(previous.actualNumber) !== item.actualNumber ||
                 Number(previous.number) !== item.number) {
                 console.warn(
@@ -1093,6 +1094,23 @@ function recordWingoPerformance(tf, history) {
                     tf,
                     item.period
                 );
+                continue;
+            }
+            if (!String(previous.actualSize || "").trim() && item.actualSize) {
+                previous.actualSize = item.actualSize;
+                changed = true;
+            }
+            if (!String(previous.actualColour || "").trim() && item.actualColour) {
+                previous.actualColour = item.actualColour;
+                changed = true;
+            }
+            if (!String(previous.size || "").trim() && item.size) {
+                previous.size = item.size;
+                changed = true;
+            }
+            if (!String(previous.colour || "").trim() && item.colour) {
+                previous.colour = item.colour;
+                changed = true;
             }
             continue;
         }
@@ -1860,7 +1878,30 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
     for (const item of list) {
         if (item.status !== "MATCH" && item.status !== "MISS") continue;
 
-        const expectedSize = item.actualNumber >= 5 ? "BIG" : "SMALL";
+        const recoveredActual = wingoActualNumber(
+            item.actualNumber ??
+            (item.settlementRecord && item.settlementRecord.number)
+        );
+        if (recoveredActual !== null) {
+            if (item.actualNumber !== recoveredActual) {
+                item.actualNumber = recoveredActual;
+                changed = true;
+            }
+            if (!String(item.actualSize || "").trim()) {
+                item.actualSize = wingoActualSize(recoveredActual);
+                changed = true;
+            }
+            if (!String(item.actualColour || "").trim()) {
+                item.actualColour = wingoActualColour(recoveredActual);
+                changed = true;
+            }
+            if (!item.evaluatedAt && Number.isFinite(Date.parse(item.settlementVerifiedAt || ""))) {
+                item.evaluatedAt = item.settlementVerifiedAt;
+                changed = true;
+            }
+        }
+
+        const expectedSize = wingoActualSize(item.actualNumber);
         const actualSize = String(item.actualSize || "").trim().toUpperCase();
         const actualColour = String(item.actualColour || "").trim().toUpperCase();
         const validColours = item.actualNumber === 0 || item.actualNumber === 5
@@ -5651,6 +5692,71 @@ function wingoActualColour(value) {
     return number % 2 === 0 ? "RED" : "GREEN";
 }
 
+function summarizeWingoBsLedger(predictions, records, statsResetAt = 0) {
+    const canonical = value => {
+        try { return BigInt(String(value)).toString(); }
+        catch (_) { return ""; }
+    };
+    const byPeriod = new Map();
+
+    for (const item of Array.isArray(predictions) ? predictions : []) {
+        if (!item || !/^\d+$/.test(String(item.period))) continue;
+        const period = canonical(item.period);
+        if (!period || !["BIG", "SMALL"].includes(
+            String(item.size || "").trim().toUpperCase()
+        )) continue;
+
+        const previous = byPeriod.get(period);
+        if (!previous || ["MATCH", "MISS", "EXPIRED"].includes(
+            String(item.status || "").toUpperCase()
+        )) byPeriod.set(period, item);
+    }
+
+    let wins = 0;
+    let losses = 0;
+    let passes = 0;
+    let waiting = 0;
+
+    for (const record of Array.isArray(records) ? records : []) {
+        const period = canonical(record && record.period);
+        const prediction = period ? byPeriod.get(period) : null;
+        if (!prediction || String(prediction.status).toUpperCase() === "EXPIRED") passes++;
+        else if (String(prediction.status).toUpperCase() === "PENDING") waiting++;
+    }
+
+    for (const prediction of byPeriod.values()) {
+        if (!prediction || !["MATCH", "MISS"].includes(String(prediction.status || "").toUpperCase())) continue;
+        const settledAt = Date.parse(
+            prediction.evaluatedAt || prediction.settlementVerifiedAt || ""
+        );
+        if (!(settledAt > statsResetAt)) continue;
+
+        const predictedSize = String(prediction.size || "").trim().toUpperCase();
+        const actualSize = String(
+            prediction.actualSize || wingoActualSize(prediction.actualNumber)
+        ).trim().toUpperCase();
+        if (!["BIG", "SMALL"].includes(predictedSize) ||
+            !["BIG", "SMALL"].includes(actualSize)) {
+            passes++;
+        } else if (predictedSize === actualSize) {
+            wins++;
+        } else {
+            losses++;
+        }
+    }
+
+    const total = wins + losses;
+    return {
+        byPeriod,
+        wins,
+        losses,
+        passes,
+        waiting,
+        total,
+        percent: total ? (wins / total * 100).toFixed(1) : "0.0"
+    };
+}
+
 function renderWingoHistory(records) {
     const box = document.getElementById("wingoHistory");
     if (!box) return;
@@ -5697,56 +5803,15 @@ function renderWingoHistory(records) {
     const total = wins + losses;
     const percent = total ? (wins / total * 100).toFixed(1) : "0.0";
 
-    // Separate BIG/SMALL display-only results; prediction logic/storage untouched.
-    const bsByPeriod = new Map();
-    for (const item of predictions) {
-        if (!item || !/^\d+$/.test(String(item.period))) continue;
-        const period = canonical(item.period);
-        if (!period || !["BIG", "SMALL"].includes(
-            String(item.size || "").trim().toUpperCase()
-        )) continue;
-
-        const previous = bsByPeriod.get(period);
-        if (!previous || ["MATCH", "MISS", "EXPIRED"].includes(item.status)) {
-            bsByPeriod.set(period, item);
-        }
-    }
-
-    let bsWins = 0;
-    let bsLosses = 0;
-    let bsPasses = 0;
-    let bsWaiting = 0;
-
-    // Pass/wait counts remain tied to displayed history, but settled B/S
-    // totals come only from the independent B/S prediction ledger.
-    for (const record of Array.isArray(records) ? records : []) {
-        const period = canonical(record && record.period);
-        const prediction = period ? bsByPeriod.get(period) : null;
-        if (!prediction || prediction.status === "EXPIRED") bsPasses++;
-        else if (prediction.status === "PENDING") bsWaiting++;
-    }
-
-    for (const prediction of bsByPeriod.values()) {
-        if (!prediction || !["MATCH", "MISS"].includes(String(prediction.status || "").toUpperCase())) continue;
-        const settledAt = Date.parse(
-            prediction.evaluatedAt || prediction.settlementVerifiedAt || ""
-        );
-        if (!(settledAt > statsResetAt)) continue;
-
-        const predictedSize = String(prediction.size || "").trim().toUpperCase();
-        const actualSize = String(prediction.actualSize || wingoActualSize(prediction.actualNumber)).trim().toUpperCase();
-        if (!["BIG", "SMALL"].includes(predictedSize) ||
-            !["BIG", "SMALL"].includes(actualSize)) {
-            bsPasses++;
-        } else if (predictedSize === actualSize) {
-            bsWins++;
-        } else {
-            bsLosses++;
-        }
-    }
-
-    const bsTotal = bsWins + bsLosses;
-    const bsPercent = bsTotal ? (bsWins / bsTotal * 100).toFixed(1) : "0.0";
+    // Keep B/S evaluation independent from the exact-number settlement totals.
+    const bsSummary = summarizeWingoBsLedger(predictions, records, statsResetAt);
+    const bsByPeriod = bsSummary.byPeriod;
+    const bsWins = bsSummary.wins;
+    const bsLosses = bsSummary.losses;
+    const bsPasses = bsSummary.passes;
+    const bsWaiting = bsSummary.waiting;
+    const bsTotal = bsSummary.total;
+    const bsPercent = bsSummary.percent;
 
     box.replaceChildren();
 

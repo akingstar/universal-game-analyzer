@@ -82,8 +82,15 @@ function switchTimeframe(tf) {
     }
     if (typeof setIntegrationStatus === 'function') {
         const cs = window.__wingoPredictionCloudStatus && window.__wingoPredictionCloudStatus[tf];
-        if (cs && cs.ok) setIntegrationStatus("firebaseStatus", "Cloud synced (" + tf.toUpperCase() + ")", true);
-        else setIntegrationStatus("firebaseStatus", "Syncing (" + tf.toUpperCase() + ")...", false);
+        if (cs && cs.ok && cs.local) {
+            setIntegrationStatus("firebaseStatus", "Local only (" + tf.toUpperCase() + ") · cloud writes disabled", false);
+        } else if (cs && cs.ok) {
+            setIntegrationStatus("firebaseStatus", "Cloud synced (" + tf.toUpperCase() + ")", true);
+        } else if (cs && !cs.ok) {
+            setIntegrationStatus("firebaseStatus", "Cloud unavailable (" + tf.toUpperCase() + ")", false);
+        } else {
+            setIntegrationStatus("firebaseStatus", "Syncing (" + tf.toUpperCase() + ")...", false);
+        }
     }
     if (typeof renderDashboard === 'function') renderDashboard();
     if (typeof updateWingoTimers === 'function') updateWingoTimers();
@@ -1275,8 +1282,8 @@ function renderWingoPerformanceDashboard() {
             : "—";
 
         return [
-            "TOTAL WIN " + wins + " · TOTAL LOSS " + losses,
-            "TOTAL SETTLED " + settled + " · WIN RATE " + winRate,
+            "NUMBER LEDGER WIN " + wins + " · LOSS " + losses,
+            "NUMBER LEDGER SETTLED " + settled + " · WIN RATE " + winRate,
             "Evaluated: " + total,
             "BIG/SMALL PASS " + sizePass + " · FAIL " + (total - sizePass) +
                 " · " + rate(sizePass, total),
@@ -1767,7 +1774,11 @@ async function syncWingoPredictionCloud(tf) {
         window.__wingoPredictionCloudStatus[tf] = result;
 
         if (typeof setIntegrationStatus === "function" && globalState.activeTimeframe === tf) {
-            setIntegrationStatus("firebaseStatus", "Cloud synced (" + tf.toUpperCase() + ")", true);
+            if (result.local) {
+                setIntegrationStatus("firebaseStatus", "Local only (" + tf.toUpperCase() + ") · cloud writes disabled", false);
+            } else {
+                setIntegrationStatus("firebaseStatus", "Cloud synced (" + tf.toUpperCase() + ")", true);
+            }
         }
         console.info("Prediction cloud sync verified:", result);
         return result;

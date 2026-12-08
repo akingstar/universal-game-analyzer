@@ -1283,8 +1283,10 @@ fs.rmSync(tmp, { recursive: true, force: true });
   ));
   assert.notStrictEqual(parsed.searchParams.get("r"), parsedAgain.searchParams.get("r"),
     "Each upstream attempt must receive a distinct random cache-buster");
-  assert.strictEqual(validated.ageMinutes, Number((validated.ageMs / 60000).toFixed(2)),
-    "Delayed upstream age must retain minute precision");
+  assert.strictEqual(validated.ageMs, null,
+    "Opaque WinGo period IDs must not be treated as timestamps");
+  assert.strictEqual(validated.ageMinutes, null,
+    "Age is supplied only by observed round advancement");
   assert.match(source, /buildCacheBustedUrl\(target\.url, Date\.now\(\)\)/);
   assert.match(source, /const botEndpoint = game === "30s"/);
   assert.match(source, /url: botEndpoint/);

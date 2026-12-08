@@ -58,4 +58,6 @@ jobs:
           await probe("https://draw.ar-lottery06.com/WinGo/WinGo_1M/GetHistoryIssuePage.json");
           await probe("https://api.wingobot.com/v2/30-sec-game-history");
           await probe("https://api.wingobot.com/v2/1-min-game-history");
+          await probe("https://quant-wingo-proxy.akingstar205.workers.dev/?game=30s");
+          await probe("https://quant-wingo-proxy.akingstar205.workers.dev/?game=1m");
           NODE

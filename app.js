@@ -1530,132 +1530,6 @@ async function syncWingoPredictionCloud(tf) {
         });
     };
 
-    const patchNewRows = async (path, rows, immutable = false) => {
-        throw new Error("Direct browser Firebase writes are disabled; use the Cloudflare Worker");
-        const existing = await readRemote(path);
-        const existingByPeriod = new Map(
-            existing
-                .filter(x => x && /^\d+$/.test(String(x.period)))
-                .map(x => [String(x.period), x])
-        );
-
-        const patch = {};
-
-        for (const item of rows) {
-            const key = String(item.period);
-            const old = existingByPeriod.get(key);
-
-            if (!old) {
-                patch[key] = item;
-                continue;
-            }
-
-            if (immutable) {
-                const oldFinal =
-                    ["MATCH", "MISS", "EXPIRED"].includes(old.status);
-                const nextFinal =
-                    ["MATCH", "MISS", "EXPIRED"].includes(item.status);
-
-                // Existing final records can never be overwritten.
-                // Pending records may transition to a final result.
-                if (!oldFinal &&
-                    old.status === "PENDING" &&
-                    nextFinal) {
-                    patch[key] = item;
-                }
-                continue;
-            }
-
-            if (JSON.stringify(old) !== JSON.stringify(item))
-                patch[key] = item;
-        }
-
-        const keys = Object.keys(patch);
-        if (!keys.length) return 0;
-
-        const response = await fetch(root + path + ".json", {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(patch)
-        });
-
-        if (!response.ok)
-            throw new Error("Firebase PATCH " + path +
-                " HTTP " + response.status);
-
-        // Verify that the server actually stored the changed records.
-        const verified = await readRemote(path);
-        const verifiedKeys = new Set(
-            verified.map(x => x && String(x.period))
-        );
-
-        const missing = keys.filter(key => !verifiedKeys.has(key));
-        if (missing.length)
-            throw new Error("Firebase verification failed: " +
-                path + " missing " + missing.length + " records");
-
-        return keys.length;
-    };
-
-    const pruneRemoteLocked = async (path, keepRows) => {
-        if (!CLOUD_WRITES_ENABLED) return 0;
-        const response = await fetchWithTimeout(root + path + ".json", {
-            cache: "no-store"
-        }, 6000);
-        if (!response.ok)
-            throw new Error("Firebase cleanup read HTTP " + response.status);
-
-        const remote = await response.json();
-        if (!remote || typeof remote !== "object" ||
-            Array.isArray(remote)) return 0;
-
-        const keep = new Set(
-            keepRows.map(item => String(item.period))
-        );
-        const deletions = {};
-
-        for (const [key, item] of Object.entries(remote)) {
-            if (!/^\d+$/.test(key)) continue;
-
-            const period = item && item.period != null
-                ? String(item.period) : key;
-
-            if (!/^\d+$/.test(period)) continue;
-
-            if (!keep.has(period)) deletions[key] = null;
-        }
-
-        const keys = Object.keys(deletions);
-        if (!keys.length) return 0;
-
-        const saved = await fetch(root + path + ".json", {
-            method: "PATCH",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(deletions)
-        });
-
-        if (!saved.ok)
-            throw new Error("Firebase cleanup PATCH HTTP " + saved.status);
-
-        const verifyResponse = await fetch(root + path + ".json", {
-            cache: "no-store"
-        });
-        if (!verifyResponse.ok)
-            throw new Error("Firebase cleanup verification HTTP " +
-                verifyResponse.status);
-
-        const verified = await verifyResponse.json() || {};
-        const remaining = keys.filter(key =>
-            Object.prototype.hasOwnProperty.call(verified, key)
-        );
-
-        if (remaining.length)
-            throw new Error("Firebase cleanup verification failed: " +
-                remaining.length + " old records remain");
-
-        return keys.length;
-    };
-
     try {
         const localLockedStore = readLocal(lockedKey, {});
         const localLocked = Array.isArray(localLockedStore[tf])
@@ -1761,11 +1635,11 @@ async function syncWingoPredictionCloud(tf) {
         // performs ETag-protected Firebase writes. Browser never writes Firebase.
         const cloudKnownPeriods = new Set(
             [...legacyLocked, ...indexedLocked]
-                .filter(item => item && /^\\d+$/.test(String(item.period ?? "")))
+                .filter(item => item && /^\d+$/.test(String(item.period ?? "")))
                 .map(item => BigInt(String(item.period)).toString())
         );
         const cloudCandidates = locked.filter(item => {
-            if (!item || !/^\\d+$/.test(String(item.period ?? ""))) return false;
+            if (!item || !/^\d+$/.test(String(item.period ?? ""))) return false;
             return !cloudKnownPeriods.has(BigInt(String(item.period)).toString());
         });
         const pushResponse = await fetchWithTimeout(

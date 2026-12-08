@@ -2663,7 +2663,7 @@ function __sanitizeCardMetrics(card) {
             : cleanText(source.estimatedSize, "BIG").toUpperCase();
     const normalizeSignal = (value, fallback = fallbackPick) => {
         const text = cleanText(value, "").toUpperCase();
-        return /^(BIG|SMALL|RED|GREEN|VIOLET|RED\\/VIOLET|GREEN\\/VIOLET|[0-9])$/.test(text) ? text : fallback;
+        return /^(BIG|SMALL|RED|GREEN|VIOLET|RED\/VIOLET|GREEN\/VIOLET|[0-9])$/.test(text) ? text : fallback;
     };
     const normalizeOutcome = value => {
         const text = cleanText(value, "").toUpperCase();

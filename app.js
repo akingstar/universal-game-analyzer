@@ -3070,6 +3070,9 @@ function renderStrategyHistory(records, baseBet) {
         }
         window.__wingoLastCards = (window.__strategyCardsCache[cacheKey] || [])
             .map(__sanitizeCardMetrics);
+        renderWingoConsensusPanel(window.__wingoLastCards, records,
+            Boolean(window.__wingoLiveFeedOkByTimeframe &&
+                window.__wingoLiveFeedOkByTimeframe[tfKey] === true));
         applyStrategyMeta(window.__strategyMetaCache[cacheKey]);
         return;
     }

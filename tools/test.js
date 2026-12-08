@@ -1013,7 +1013,8 @@ async function saveWingoHistory(tf, records) {
 {
   const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
   assert.match(source, /const liveFeedReady = Boolean\([\s\S]*?__wingoLiveFeedOkByTimeframe\[tf\] === true[\s\S]*?rawLive\.length/);
-  assert.match(source, /const liveSource = liveFeedReady \? rawLive : \[\]/);
+  assert.match(source, /const liveSource = liveFeedReady[\s\S]*?latestWingoRecordsByTimeframe\[tf\]/,
+    "Cached records may populate descriptive analytics while live signals stay gated");
   assert.match(source, /const predictionState = liveFeedReady[\s\S]*?getLockedWingoPrediction\(tf, predictionHistory, validLive\)/);
   assert.match(source, /FEED STALE · WAIT · cached /);
   assert.match(source, /__wingoLiveFeedOkByTimeframe\[tf\] = false/);

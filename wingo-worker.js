@@ -59,6 +59,7 @@ function normalize(row) {
   };
 }
 
+// Freshness uses observed round advancement, never issue-ID wall-clock parsing.
 function getWingoPeriodAgeMs() {
   // WinGo issue IDs are opaque identifiers (date + game/round sequence),
   // not timestamps. Never parse their digits as wall-clock time.

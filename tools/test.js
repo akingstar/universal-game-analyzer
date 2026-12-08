@@ -1294,12 +1294,24 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.strictEqual(sandbox.accepts("20261208100052417", "20261208100052418"), false);
   assert.throws(() => sandbox.validate("30s", { data: { list: [] } }, now), /no valid periods/);
   const parsed = new URL(sandbox.cacheBust(
-    "https://draw.example/history.json?game=30s&lang=en", 1765248000123
+    "https://draw.example/history.json?game=30s&lang=en", 1765248000123, 0.5
   ));
   assert.strictEqual(parsed.searchParams.get("game"), "30s");
   assert.strictEqual(parsed.searchParams.get("lang"), "en");
   assert.strictEqual(parsed.searchParams.get("ts"), "1765248000123");
+  assert.strictEqual(parsed.searchParams.get("r"), "5");
+  const parsedAgain = new URL(sandbox.cacheBust(
+    "https://draw.example/history.json", 1765248000123, 0.75
+  ));
+  assert.notStrictEqual(parsed.searchParams.get("r"), parsedAgain.searchParams.get("r"),
+    "Each upstream attempt must receive a distinct random cache-buster");
+  assert.strictEqual(validated.ageMinutes, Number((validated.ageMs / 60000).toFixed(2)),
+    "Delayed upstream age must retain minute precision");
   assert.match(source, /buildCacheBustedUrl\(target\.url, Date\.now\(\)\)/);
+  assert.match(source, /const botEndpoint = game === "30s"/);
+  assert.match(source, /url: botEndpoint/);
+  assert.match(source, /ENDPOINTS\[game\], FALLBACK_ENDPOINTS\[game\]/);
+  assert.match(source, /for \(let attempt = 1; attempt <= 3; attempt\+\+\)[\s\S]*?buildCacheBustedUrl\(target\.url, Date\.now\(\)\)/);
   assert.match(source, /"Cache-Control": "no-cache, no-store"/);
   assert.match(source, /"Pragma": "no-cache"/);
   assert.match(source, /cache: "no-store"/);

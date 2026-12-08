@@ -162,6 +162,7 @@ async function fetchUpstreamWithRetry(game, env = {}) {
     targets.push({ url, headers: null });
   }
   let lastError;
+  let bestStale = null;
 
   for (const target of targets) {
     const profiles = target.headers ? [target.headers] : buildUpstreamHeaderProfiles(target.url);
@@ -181,8 +182,15 @@ async function fetchUpstreamWithRetry(game, env = {}) {
           try {
             const data = await response.clone().json();
             const validation = validateWingoPayload(game, data);
-            console.log("Wingo upstream selected:", game, targetUrl,
+            console.log("Wingo upstream checked:", game, targetUrl,
               "stale=" + validation.stale, "latest=" + validation.latestPeriod);
+            if (validation.stale) {
+              if (!bestStale || validation.ageMs < bestStale.validation.ageMs) {
+                bestStale = { response, data, validation };
+              }
+              console.warn("Wingo stale source skipped while checking fallbacks:", game, targetUrl);
+              break;
+            }
             return { response, data, validation };
           } catch (error) {
             lastError = error;
@@ -222,6 +230,13 @@ async function fetchUpstreamWithRetry(game, env = {}) {
 
       await new Promise(resolve => setTimeout(resolve, attempt * 1000));
     }
+  }
+
+  if (bestStale) {
+    console.warn("Wingo all sources stale; returning the least-stale valid source:",
+      game, "latest=" + bestStale.validation.latestPeriod,
+      "ageMinutes=" + bestStale.validation.ageMinutes);
+    return bestStale;
   }
 
   throw lastError || new Error(game + " upstream unavailable");

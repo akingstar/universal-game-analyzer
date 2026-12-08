@@ -1300,6 +1300,8 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(source, /"Cache-Control": "no-cache, no-store"/);
   assert.match(source, /"Pragma": "no-cache"/);
   assert.match(source, /cache: "no-store"/);
+  assert.doesNotMatch(source, /headers, redirect: "follow", cache: "no-store",\s*cf:\s*\{\s*cacheTtl:\s*0/);
+  assert.doesNotMatch(source, /headers: \{ "Accept": "application\/json", "Cache-Control": "no-cache, no-store", "Pragma": "no-cache" \},\s*cf:/);
   assert.match(source, /stale: validation\.stale/);
   assert.match(source, /signalAllowed: !validation\.stale/);
   assert.match(source, /VALID-STALE-UPSTREAM/);

@@ -4996,7 +4996,8 @@ function renderDashboardNow() {
     } = displayStats;
     const frequency = Object.entries(numberCounts)
         .sort((a, b) => b[1] - a[1])
-        .map(([n, count]) => n + " (" + count + ")")
+        .map(([n, count]) => n + " (" + count + " · " +
+            formatWingoPct(recentTen.length ? count / recentTen.length * 100 : (estimatedPicks.digitPct[Number(n)] || 10)) + ")")
         .join(", ");
 
     const streakEl = document.getElementById("streakStats");
@@ -5005,8 +5006,8 @@ function renderDashboardNow() {
 
     if (streakEl) {
         streakEl.textContent = streakSize
-            ? streakSize + " · " + streakCount + " consecutive"
-            : "No live results";
+            ? streakSize + " · " + streakCount + " consecutive · " + formatWingoPct(sizePct)
+            : estimatedPicks.streakSize + " · 0 consecutive · " + formatWingoPct(estimatedPicks.sizePct) + " PRIOR EST.";
         streakEl.className = streakSize === "BIG"
             ? "text-sm font-bold text-emerald-400"
             : "text-sm font-bold text-rose-400";
@@ -5125,7 +5126,7 @@ function renderDashboardNow() {
         pattern.style.whiteSpace = "pre-wrap";
         pattern.textContent = "Period: " + displayPrediction.period +
             "  ·  Model: " + String(displayPrediction.model || "cached-estimate").replace(/history-v[78]-/g, "").toUpperCase() +
-            "  ·  Top-3: " + displayPrediction.top3Numbers.join(" · ") +
+            "  ·  Top-3: " + (top3 || String(displayPrediction.number)) +
             "\nB/S estimate: " + formatWingoPct(sizePct) +
             "  ·  Number estimate: " + formatWingoPct(numberPct) +
             "  ·  Colour estimate: " + formatWingoPct(colourPct) +
@@ -5242,8 +5243,8 @@ function renderDashboardNow() {
     if (strategyInput) strategyInput.value = strategy;
 
     setText("statTotal", String(validLive.slice(0, 10).length));
-    setText("statBig", String(big));
-    setText("statSmall", String(small));
+    setText("statBig", String(big) + " · " + formatWingoPct(recentTen.length ? big / recentTen.length * 100 : estimatedPicks.bigPct));
+    setText("statSmall", String(small) + " · " + formatWingoPct(recentTen.length ? small / recentTen.length * 100 : estimatedPicks.smallPct));
 
     renderPredictionHistory(predictionState.history, baseBet, strategy);
     try {

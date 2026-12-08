@@ -86,27 +86,44 @@ function getWingoPeriodAgeMs(period, now = Date.now()) {
   );
 }
 
-function assertFreshWingoPayload(game, data) {
+function validateWingoPayload(game, data, now = Date.now()) {
   const records = extractRows(data).map(normalize).filter(Boolean);
   if (!records.length) throw new Error(game + " upstream returned no valid periods");
-
   records.sort((a, b) => {
     const x = BigInt(a.issueNumber), y = BigInt(b.issueNumber);
     return x > y ? -1 : x < y ? 1 : 0;
   });
-
   const latestPeriod = records[0].issueNumber;
-  const ageMs = getWingoPeriodAgeMs(latestPeriod);
+  const ageMs = getWingoPeriodAgeMs(latestPeriod, now);
   const maxAgeMs = game === "30s" ? 180000 : 300000;
-
-  if (ageMs !== null && ageMs > maxAgeMs) {
-    throw new Error(
-      "Stale Wingo upstream (" + game + "): latest period " +
-      latestPeriod + " is approximately " + Math.round(ageMs / 60000) +
-      " minutes old"
-    );
-  }
-  return { latestPeriod, ageMs };
+  return {
+    records, latestPeriod, ageMs,
+    ageMinutes: ageMs === null ? null : Math.round(ageMs / 60000),
+    maxAgeMs, stale: ageMs === null || ageMs > maxAgeMs
+  };
+}
+function isUpstreamAtLeastAsNewAsStored(upstreamPeriod, storedPeriod) {
+  if (!storedPeriod) return true;
+  try { return BigInt(String(upstreamPeriod)) >= BigInt(String(storedPeriod)); }
+  catch (_) { return false; }
+}
+function buildCacheBustedUrl(targetUrl, timestamp = Date.now()) {
+  const url = new URL(targetUrl);
+  url.searchParams.set("ts", String(timestamp));
+  return url.toString();
+}
+async function readLatestStoredPeriod(game) {
+  const url = FIREBASE + "/universal-game-analyzer/history/wingo_" + game + ".json";
+  const response = await fetch(url, {
+    headers: { "Accept": "application/json", "Cache-Control": "no-cache, no-store", "Pragma": "no-cache" },
+    cf: { cacheTtl: 0, cacheEverything: false }
+  });
+  if (!response.ok) throw new Error(game + " Firebase comparison HTTP " + response.status);
+  const stored = await response.json();
+  const rows = stored && typeof stored === "object" && !Array.isArray(stored) ? Object.values(stored) : [];
+  const periods = rows.map(normalize).filter(Boolean).map(row => row.issueNumber);
+  periods.sort((a, b) => BigInt(a) > BigInt(b) ? -1 : BigInt(a) < BigInt(b) ? 1 : 0);
+  return periods[0] || null;
 }
 
 function buildUpstreamHeaderProfiles(targetUrl) {
@@ -143,6 +160,11 @@ function buildUpstreamHeaderProfiles(targetUrl) {
 
 async function fetchUpstreamWithRetry(game, env = {}) {
   const retryable = new Set([408, 425, 429, 500, 502, 503, 504]);
+  let storedLatestPeriod = null;
+  try { storedLatestPeriod = await readLatestStoredPeriod(game); }
+  catch (error) {
+    console.warn("Wingo stored-period comparison unavailable:", game, String(error.message || error));
+  }
   const botEndpoint = game === "30s"
     ? "https://api.wingobot.com/v2/30-sec-game-history"
     : "https://api.wingobot.com/v2/1-min-game-history";
@@ -153,7 +175,8 @@ async function fetchUpstreamWithRetry(game, env = {}) {
       headers: {
         "Accept": "application/json",
         "Authorization": "Bearer " + env.WINGOBOT_API_KEY.trim(),
-        "Cache-Control": "no-cache",
+        "Cache-Control": "no-cache, no-store",
+        "Pragma": "no-cache",
         "User-Agent": "AK-WinGo-Cloud-Collector/1.0"
       }
     });
@@ -164,25 +187,33 @@ async function fetchUpstreamWithRetry(game, env = {}) {
   let lastError;
 
   for (const target of targets) {
-    const targetUrl = target.url;
-    const profiles = target.headers ? [target.headers] : buildUpstreamHeaderProfiles(targetUrl);
-
+    const profiles = target.headers ? [target.headers] : buildUpstreamHeaderProfiles(target.url);
     for (let attempt = 1; attempt <= 3; attempt++) {
-      const headers = profiles[(attempt - 1) % profiles.length];
-
+      const headers = {
+        ...profiles[(attempt - 1) % profiles.length],
+        "Cache-Control": "no-cache, no-store",
+        "Pragma": "no-cache"
+      };
+      const targetUrl = buildCacheBustedUrl(target.url, Date.now());
       try {
         const response = await fetch(targetUrl, {
-          headers,
-          redirect: "follow",
+          headers, redirect: "follow", cache: "no-store",
           cf: { cacheTtl: 0, cacheEverything: false }
         });
 
         if (response.ok) {
           try {
             const data = await response.clone().json();
-            assertFreshWingoPayload(game, data);
-            console.log("Wingo upstream selected:", game, targetUrl);
-            return response;
+            const validation = validateWingoPayload(game, data);
+            if (!isUpstreamAtLeastAsNewAsStored(validation.latestPeriod, storedLatestPeriod)) {
+              lastError = new Error("Older Wingo upstream (" + game + "): upstream period " +
+                validation.latestPeriod + " is older than Firebase period " + storedLatestPeriod);
+              console.warn("Wingo upstream older than stored history:", game, targetUrl);
+              break;
+            }
+            console.log("Wingo upstream selected:", game, targetUrl,
+              "stale=" + validation.stale, "latest=" + validation.latestPeriod);
+            return { response, data, validation, storedLatestPeriod };
           } catch (error) {
             lastError = error;
             console.warn("Wingo upstream payload rejected:", game, targetUrl, String(error.message || error));
@@ -284,10 +315,11 @@ async function readLastKnownHistory(game, error) {
 
 async function collectGame(game, suppliedData = null, env = {}) {
   let data = suppliedData;
-
+  let upstreamValidation = null;
   if (data === null) {
     const upstream = await fetchUpstreamWithRetry(game, env);
-    data = await upstream.json();
+    data = upstream.data;
+    upstreamValidation = upstream.validation;
   }
 
   const rows = extractRows(data);
@@ -398,11 +430,13 @@ async function collectGame(game, suppliedData = null, env = {}) {
 
     if (!newCount) {
       return {
-        game,
-        saved: 0,
-        alreadyPresent,
-        conflictsSkipped,
-        attempts: attempt
+        game, saved: 0, alreadyPresent, conflictsSkipped, attempts: attempt,
+        ...(upstreamValidation ? {
+          latestPeriod: upstreamValidation.latestPeriod,
+          stale: upstreamValidation.stale, live: !upstreamValidation.stale,
+          signalAllowed: !upstreamValidation.stale,
+          ageMinutes: upstreamValidation.ageMinutes, source: "upstream"
+        } : {})
       };
     }
 
@@ -434,11 +468,13 @@ async function collectGame(game, suppliedData = null, env = {}) {
         save.status);
 
     return {
-      game,
-      saved: newCount,
-      alreadyPresent,
-      conflictsSkipped,
-      attempts: attempt
+      game, saved: newCount, alreadyPresent, conflictsSkipped, attempts: attempt,
+      ...(upstreamValidation ? {
+        latestPeriod: upstreamValidation.latestPeriod,
+        stale: upstreamValidation.stale, live: !upstreamValidation.stale,
+        signalAllowed: !upstreamValidation.stale,
+        ageMinutes: upstreamValidation.ageMinutes, source: "upstream"
+      } : {})
     };
   }
 
@@ -1170,12 +1206,9 @@ export default {
       // Use the same primary + fallback retry policy as scheduled collection.
       // A primary-host outage must not disable the live dashboard route.
       const upstream = await fetchUpstreamWithRetry(game, env);
-
-      if (!upstream.ok)
-        throw new Error("Upstream HTTP " + upstream.status);
-
-      const data = await upstream.json();
-      const rows = extractRows(data);
+      const data = upstream.data;
+      const validation = upstream.validation;
+      const rows = validation.records;
 
       // Reuse this successful live response for the existing
       // ETag-protected, append-only Firebase collector.
@@ -1206,6 +1239,13 @@ export default {
             note: "Append-only Firebase save runs in the background; check Worker logs for its result."
           },
           returnedRecords: rows.length,
+          latestPeriod: validation.latestPeriod,
+          ageMinutes: validation.ageMinutes,
+          stale: validation.stale,
+          live: !validation.stale,
+          signalAllowed: !validation.stale,
+          source: "upstream",
+          upstreamStatus: validation.stale ? "valid-but-stale" : "fresh",
           upstreamPage: Number(data?.data?.pageNo) || 1,
           upstreamTotalPages: Number(data?.data?.totalPage) || null,
           upstreamTotalCount: Number(data?.data?.totalCount) || null,
@@ -1220,7 +1260,7 @@ export default {
       // Cache only successful normalized-game responses for five seconds.
       // Browser responses remain no-store; only the Cloudflare edge cache
       // uses this short TTL.
-      if (cache) {
+      if (cache && !validation.stale) {
         try {
           const cacheable = Response.json(payload, {
             headers: {
@@ -1235,7 +1275,10 @@ export default {
       }
 
       return Response.json(payload, {
-        headers: { ...headers, "X-Edge-Cache": "MISS" }
+        headers: {
+          ...headers, "X-Edge-Cache": "MISS",
+          "X-Wingo-Feed": validation.stale ? "VALID-STALE-UPSTREAM" : "LIVE-UPSTREAM"
+        }
       });
 
     } catch (error) {

@@ -1086,10 +1086,10 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(app, /local: false/);
   assert.match(app, /CLOUD AUTHORITATIVE/);
   assert.doesNotMatch(app, /const CLOUD_WRITES_ENABLED = true/);
-  assert.match(html, /app\.js\?v=20261209-cloud-authoritative1/);
-  assert.match(html, /pwa\.js\?v=20261209-cloud16/);
-  assert.match(pwa, /sw\.js\?v=20261209-cloud16/);
-  assert.match(sw, /quantterminal-v16-cloud-20261209/);
+  assert.match(html, /app\.js\?v=20261209-stale-fallback1/);
+  assert.match(html, /pwa\.js\?v=20261209-cloud17/);
+  assert.match(pwa, /sw\.js\?v=20261209-cloud17/);
+  assert.match(sw, /quantterminal-v17-cloud-20261209/);
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
 

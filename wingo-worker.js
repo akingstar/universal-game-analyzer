@@ -553,7 +553,13 @@ async function autoPredictAndSettle(game) {
       continue;
     } else if (status === "MATCH" || status === "MISS") {
       const storedActual = workerActualDigit(item.actualNumber);
-      const actual = storedActual !== null ? storedActual : histMap.get(pKey);
+      const historyActual = histMap.get(pKey);
+      if (storedActual !== null && historyActual !== undefined &&
+          storedActual !== historyActual) {
+        console.warn(game + " settled locked/history conflict preserved:", pKey);
+        continue;
+      }
+      const actual = storedActual !== null ? storedActual : historyActual;
       if (actual === undefined) continue;
 
       const predicted = workerActualDigit(item.number);
@@ -610,8 +616,7 @@ async function autoPredictAndSettle(game) {
         ? existingPerf.actualSize : sizeOf(actual),
       actualColour: existingPerf && String(existingPerf.actualColour || "").trim()
         ? existingPerf.actualColour : colOf(actual),
-      status: existingPerf && ["MATCH", "MISS"].includes(String(existingPerf.status || "").toUpperCase())
-        ? existingPerf.status : expectedStatus,
+      status: expectedStatus,
       size: existingPerf && String(existingPerf.size || "").trim()
         ? existingPerf.size : String(settled.size || sizeOf(predicted)).toUpperCase(),
       colour: existingPerf && String(existingPerf.colour || "").trim()
@@ -629,9 +634,16 @@ async function autoPredictAndSettle(game) {
 
     const performanceNeedsRepair = !existingPerf ||
       workerActualDigit(existingPerf.actualNumber) === null ||
-      !String(existingPerf.actualSize || "").trim() ||
-      !String(existingPerf.actualColour || "").trim() ||
-      !["MATCH", "MISS"].includes(String(existingPerf.status || "").toUpperCase());
+      workerActualDigit(existingPerf.actualNumber) !== actual ||
+      workerActualDigit(existingPerf.number) === null ||
+      workerActualDigit(existingPerf.number) !== predicted ||
+      String(existingPerf.actualSize || "").trim().toUpperCase() !== sizeOf(actual) ||
+      String(existingPerf.actualColour || "").trim().toUpperCase() !== colOf(actual) ||
+      String(existingPerf.size || "").trim().toUpperCase() !==
+        String(settled.size || sizeOf(predicted)).toUpperCase() ||
+      String(existingPerf.colour || "").trim().toUpperCase() !==
+        String(settled.colour || colOf(predicted)).toUpperCase() ||
+      String(existingPerf.status || "").toUpperCase() !== expectedStatus;
     if (performanceNeedsRepair) perfPatch[pKey] = perfRow;
   }
 

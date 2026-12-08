@@ -5859,11 +5859,18 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         } : null;
 
         if (sourceMeta && sourceMeta.stale === true) {
+            // Keep valid stale upstream rows for HISTORY DISPLAY only.
+            // The catch path merges them with the full Firebase/local cache;
+            // they are never promoted to live signal or settlement data.
+            const staleRows = mergeWingoRecords(extractWingoRows(payload));
+            window.__wingoStaleUpstreamRecordsByTimeframe =
+                window.__wingoStaleUpstreamRecordsByTimeframe || {};
+            window.__wingoStaleUpstreamRecordsByTimeframe[tf] = staleRows;
             const age = sourceMeta.ageMinutes !== null && sourceMeta.ageMinutes !== undefined && Number.isFinite(Number(sourceMeta.ageMinutes))
                 ? " · last result " + Number(sourceMeta.ageMinutes) + " min old"
                 : "";
             throw new Error("STALE UPSTREAM · " + String(sourceMeta.source || "last-known") + age +
-                " · live signals disabled");
+                " · cached history display only · live signals disabled");
         }
 
         const rows = extractWingoRows(payload);
@@ -6028,8 +6035,15 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             []
         );
 
+        const staleUpstreamRows =
+            window.__wingoStaleUpstreamRecordsByTimeframe &&
+            Array.isArray(window.__wingoStaleUpstreamRecordsByTimeframe[tf])
+                ? window.__wingoStaleUpstreamRecordsByTimeframe[tf]
+                : [];
+
         const cached = mergeWingoRecords(
             saved,
+            staleUpstreamRows,
             latestWingoRecordsByTimeframe[tf] || []
         );
 

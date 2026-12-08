@@ -2621,8 +2621,10 @@ function __sanitizeCardMetrics(card) {
     const wins = integer(source.wins), losses = integer(source.losses);
     const settled = wins + losses;
     const tested = Math.min(integer(source.tested), recent.length, settled);
+    const priorRate = /NUMBER/i.test(String(source.label || "")) ? 10 :
+        /COLOUR/i.test(String(source.label || "")) ? 33.3 : 50;
     const parsedRate = source.rate !== null && source.rate !== "" && Number.isFinite(Number(source.rate))
-        ? Number(source.rate) : (settled ? wins / settled * 100 : 0);
+        ? Number(source.rate) : (settled ? wins / settled * 100 : priorRate);
     const rate = Math.round(clamp(parsedRate, 0, 100) * 100) / 100;
     const parsedEdge = source.edge !== null && source.edge !== "" && Number.isFinite(Number(source.edge))
         ? Number(source.edge) : rate - 50;
@@ -4289,7 +4291,17 @@ function renderStrategyHistory(records, baseBet) {
     const activeDisplayCards = fallbackPool.filter(c => c.next && c.next !== "WAIT").slice(0, 40);
     const waitingDisplayCards = fallbackPool.filter(c => !c.next || c.next === "WAIT").slice(0, 20);
     const cards = (activeDisplayCards.length ? activeDisplayCards : fallbackPool.slice(0, 20))
-        .map(__sanitizeCardMetrics);
+        .map(__sanitizeCardMetrics)
+        .map(card => {
+            const next = card.next && card.next !== "WAIT" ? card.next :
+                /NUMBER/i.test(card.label) ? String(estimatedPicks.number) :
+                /COLOUR/i.test(card.label) ? estimatedPicks.colour : estimatedPicks.size;
+            const baseline = /NUMBER/i.test(card.label) ? estimatedPicks.numberPct :
+                /COLOUR/i.test(card.label) ? estimatedPicks.colourPct : estimatedPicks.sizePct;
+            return { ...card, next,
+                estimatePct: Number.isFinite(Number(card.rate)) ? card.rate : baseline,
+                estimateSource: valid.length ? "CACHED EST." : "PRIOR EST." };
+        });
     window.__wingoLastCards = cards.map(__sanitizeCardMetrics);
     const hiddenWeakCount = allCards.length - cards.length;
 
@@ -4410,7 +4422,7 @@ function renderStrategyHistory(records, baseBet) {
                     const rows = thresholdRows[threshold] || [];
                     const wins = rows.filter(r => r.pass).length;
                     const losses = rows.length - wins;
-                    const rate = rows.length ? (wins / rows.length * 100).toFixed(1) : "—";
+                    const rate = rows.length ? (wins / rows.length * 100).toFixed(1) : "50.0";
                     const recentRows = __sanitizeCardMetrics({ recent: rows }).recent;
                     const recent = recentRows.slice(-20).reverse().map(r => `
                         <tr class="border-t border-slate-800">

@@ -1657,27 +1657,37 @@ async function syncWingoPredictionCloud(tf) {
                 createdAt: item.createdAt,
                 evaluatedAt: item.evaluatedAt
             }));
-        const pushResponse = await fetchWithTimeout(
-            WINGO_HISTORY_URL + "/predictions/sync?game=" + encodeURIComponent(tf),
-            {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ locked: cloudCandidates })
-            },
-            10000
-        );
-        const pushResult = await pushResponse.json().catch(() => ({}));
-        if (!pushResponse.ok || pushResult.ok !== true)
-            throw new Error(pushResult.error || "Cloud prediction sync HTTP " + pushResponse.status);
+        let pushResult = {
+            lockedAccepted: 0, performanceVerified: 0,
+            latestPeriod: null, nextPeriod: null
+        };
+        if (cloudCandidates.length) {
+            const pushResponse = await fetchWithTimeout(
+                WINGO_HISTORY_URL + "/predictions/sync?game=" + encodeURIComponent(tf),
+                {
+                    method: "POST",
+                    headers: { "Content-Type": "application/json" },
+                    body: JSON.stringify({ locked: cloudCandidates })
+                },
+                10000
+            );
+            pushResult = await pushResponse.json().catch(() => ({}));
+            if (!pushResponse.ok || pushResult.ok !== true)
+                throw new Error(pushResult.error || "Cloud prediction sync HTTP " + pushResponse.status);
+        }
 
-        // Re-read the cloud snapshot. Only confirmed cloud rows populate local cache.
-        const [cloudLegacyLocked, cloudIndexedLocked, cloudLegacyPerformance, cloudIndexedPerformance] =
-            await Promise.all([
+        // Re-read after writes only. With no new candidates, reuse the fresh
+        // no-store cloud snapshot already fetched above.
+        const cloudSnapshot = cloudCandidates.length
+            ? await Promise.all([
                 readRemote(lockedPath),
                 readRemote(lockedPath + "/byPeriod"),
                 readRemote(performancePath),
                 readRemote(performancePath + "/byPeriod")
-            ]);
+            ])
+            : [legacyLocked, indexedLocked, legacyPerformance, indexedPerformance];
+        const [cloudLegacyLocked, cloudIndexedLocked, cloudLegacyPerformance, cloudIndexedPerformance] =
+            cloudSnapshot;
         const cloudLocked = mergeRows(
             [...cloudLegacyLocked, ...cloudIndexedLocked], [], false
         );

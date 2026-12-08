@@ -896,6 +896,7 @@ async function saveWingoHistory(tf, records) {
   assert.strictEqual(clean.rate, 66.67, "invalid rate must fall back to wins / settled");
   assert.strictEqual(clean.edge, 16.67, "invalid edge must fall back to rate - 50");
   assert.strictEqual(clean.next, "SMALL");
+  assert.strictEqual(clean.hasModelPick, true, "valid strategy picks must remain eligible for strategy consensus");
   assert.strictEqual(clean.rawNext, "SMALL", "invalid raw pick must inherit the sanitized concrete pick");
   assert.strictEqual(clean.recent.length, 3, "empty and duplicate periods must be removed");
   assert.strictEqual(clean.recent[1].pred, "BIG",
@@ -915,6 +916,7 @@ async function saveWingoHistory(tf, records) {
   assert.strictEqual(clamped.rate, 100);
   assert.strictEqual(clamped.edge, -100);
   assert.strictEqual(clamped.next, "BIG", "invalid strategy pick must receive a concrete safe prior pick");
+  assert.strictEqual(clamped.hasModelPick, false, "sanitized fallback picks must not inflate strategy vote counts");
 
   const rendered = sandbox.render([
     { period: "9", signal: "<script>alert(1)</script>", actual: null },

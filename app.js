@@ -1638,10 +1638,25 @@ async function syncWingoPredictionCloud(tf) {
                 .filter(item => item && /^\d+$/.test(String(item.period ?? "")))
                 .map(item => BigInt(String(item.period)).toString())
         );
-        const cloudCandidates = locked.filter(item => {
-            if (!item || !/^\d+$/.test(String(item.period ?? ""))) return false;
-            return !cloudKnownPeriods.has(BigInt(String(item.period)).toString());
-        });
+        const cloudCandidates = locked
+            .filter(item => {
+                if (!item || !/^\d+$/.test(String(item.period ?? ""))) return false;
+                return !cloudKnownPeriods.has(BigInt(String(item.period)).toString());
+            })
+            .map(item => ({
+                period: String(item.period),
+                number: item.number,
+                status: item.status,
+                market: item.market || "NUMBER",
+                signalAllowed: item.signalAllowed === true,
+                model: String(item.model || ""),
+                validationScore: item.validationScore,
+                sampleSize: item.sampleSize,
+                actualNumber: item.actualNumber,
+                top3Numbers: Array.isArray(item.top3Numbers) ? item.top3Numbers.slice(0, 3) : [],
+                createdAt: item.createdAt,
+                evaluatedAt: item.evaluatedAt
+            }));
         const pushResponse = await fetchWithTimeout(
             WINGO_HISTORY_URL + "/predictions/sync?game=" + encodeURIComponent(tf),
             {

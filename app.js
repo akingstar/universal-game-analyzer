@@ -2539,7 +2539,7 @@ function estimateWingoHistoricalPicks(records) {
     const smallPct = 100 - bigPct;
     const size = bigPct >= smallPct ? "BIG" : "SMALL";
     const sizePct = Math.max(bigPct, smallPct);
-    // WinGo colour outcomes overlap: 0 is RED/VIOLET and 5 is GREEN/VIOLET.
+    // WinGo colour events overlap: 0 = RED/VIOLET, 5 = GREEN/VIOLET.
     const colourDigits = {
         RED: [0, 2, 4, 6, 8],
         GREEN: [1, 3, 5, 7, 9],
@@ -2552,6 +2552,11 @@ function estimateWingoHistoricalPicks(records) {
             pct: digitsForColour.reduce((sum, digit) => sum + digitPct[digit], 0)
         }))
         .sort((a, b) => b.pct - a.pct || a.colour.localeCompare(b.colour));
+    const colourPairEstimates = ["RED/VIOLET", "GREEN/VIOLET"].map(colour => ({
+        colour,
+        count: rows.filter(row => colourSignalMatchesNumber(colour, Number(row.number))).length,
+        pct: getWingoColourEventPct(colour, digitPct)
+    })).sort((a, b) => b.pct - a.pct || a.colour.localeCompare(b.colour));
     const streakSize = rows.length ? (Number(rows[0].number) >= 5 ? "BIG" : "SMALL") : size;
     let streak = 0;
     for (const row of rows) {
@@ -2568,8 +2573,9 @@ function estimateWingoHistoricalPicks(records) {
         sizePct,
         bigPct,
         smallPct,
-        colour: colours[0].colour,
-        colourPct: colours[0].pct,
+        colour: getWingoColourForNumber(digits[0].number),
+        colourPct: getWingoColourEventPct(getWingoColourForNumber(digits[0].number), digitPct),
+        colourPairEstimates,
         colours,
         streakSize,
         streak,
@@ -2582,6 +2588,24 @@ function formatWingoPct(value, fallback = 50) {
     const number = missing ? NaN : Number(value);
     const safe = Number.isFinite(number) ? number : fallback;
     return Math.min(100, Math.max(0, safe)).toFixed(1) + "%";
+}
+
+function getWingoColourForNumber(number) {
+    const n = Number(number);
+    if (!Number.isInteger(n) || n < 0 || n > 9) return "RED/VIOLET";
+    if (n === 0) return "RED/VIOLET";
+    if (n === 5) return "GREEN/VIOLET";
+    return n % 2 === 0 ? "RED" : "GREEN";
+}
+
+function colourSignalMatchesNumber(signal, number) {
+    const n = Number(number);
+    if (!Number.isInteger(n) || n < 0 || n > 9) return false;
+    const memberships = n === 0 ? ["RED", "VIOLET"] :
+        n === 5 ? ["GREEN", "VIOLET"] :
+        n % 2 === 0 ? ["RED"] : ["GREEN"];
+    const selected = String(signal || "").toUpperCase().split("/").map(x => x.trim());
+    return selected.some(value => memberships.includes(value));
 }
 
 function getWingoColourEventPct(colour, digitPct) {
@@ -3107,14 +3131,9 @@ function renderStrategyHistory(records, baseBet) {
     const strategyLiveReady = Boolean(window.__wingoLiveFeedOkByTimeframe &&
         window.__wingoLiveFeedOkByTimeframe[tfKey] === true);
 
-    const colourOf = r => {
-        const raw = String(r.color || r.colour || "").toUpperCase();
-        if (["RED", "GREEN", "VIOLET"].includes(raw)) return raw;
-        const n = Number(r.number);
-        if (n === 0) return "RED/VIOLET";
-        if (n === 5) return "GREEN/VIOLET";
-        return n % 2 === 0 ? "RED" : "GREEN";
-    };
+    // Derive colour from the digit so upstream single-colour fields cannot
+    // erase the 0/5 violet overlap.
+    const colourOf = r => getWingoColourForNumber(r.number);
 
     const configs = [
         ["Frequency 10", a => majority(a.slice(-10))],
@@ -4220,9 +4239,7 @@ function renderStrategyHistory(records, baseBet) {
                 tested++;
                 const actualNum = Number(valid[i].number);
                 const pass = label === "COLOUR"
-                    ? (signal === actual ||
-                       (actualNum === 0 && (signal === "RED" || signal === "VIOLET")) ||
-                       (actualNum === 5 && (signal === "GREEN" || signal === "VIOLET")))
+                    ? colourSignalMatchesNumber(signal, actualNum)
                     : signal === actual;
                 if (pass) wins++;
                 passSeq.push(pass);
@@ -4476,7 +4493,7 @@ function renderStrategyHistory(records, baseBet) {
         return { threshold, signal };
     });
 
-    const activeSignals = cards.filter(c => c.next && c.next !== "WAIT");
+    const activeSignals = cards.filter(c => !c.estimateOnly && c.next && c.next !== "WAIT");
     const bestBS = activeSignals.find(c => c.label === "BIG / SMALL");
     const bestCol = activeSignals.find(c => c.label === "COLOUR");
     // Keep markets independent: digit predictions must never be converted
@@ -4590,11 +4607,7 @@ function renderStrategyHistory(records, baseBet) {
                 </div>
                 <p class="text-[10px] text-slate-500 mt-1">NEXT · ${period}</p>
                 <p class="font-black text-lg ${signalClass} mt-1">${escapeHtml(c.next)} · ${formatWingoPct(c.estimatePct)} <span class="text-[9px] text-amber-300">${escapeHtml(c.estimateSource)}</span></p>
-                <div class="flex flex-wrap gap-1.5 mt-1.5 text-[9px]">
-                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 font-bold">B/S: ${(bsByName[c.name]?.next) || estimatedPicks.size} (${formatWingoPct(bsByName[c.name]?.rate ?? estimatedPicks.sizePct)})</span>
-                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-bold">Col: ${(colByName[c.name]?.next) || estimatedPicks.colour} (${formatWingoPct(colByName[c.name]?.rate ?? estimatedPicks.colourPct)})</span>
-                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300 font-bold">#: ${(numByName[c.name]?.next) || estimatedPicks.number} (${formatWingoPct(numByName[c.name]?.rate ?? estimatedPicks.numberPct)})</span>
-                </div>
+                <div class="mt-1.5 text-[9px] text-slate-400">ACTIVE MARKET · ${escapeHtml(c.label)} · ${escapeHtml(c.estimateSource)}</div>
                 <p class="text-[9px] text-slate-400 mt-1">
                     RAW: ${escapeHtml(c.rawNext || "WAIT")} · LAST 50: ${last50Wins}/${last50Len} PASS (last 10)
                     · ${c.reversed ? "REVERSED" : c.reverseNeeded ? "NO VALID OPPOSITE" : "ORIGINAL"}
@@ -4808,33 +4821,33 @@ function renderStrategyHistory(records, baseBet) {
     return `<div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 text-[10px]"><div class="flex justify-between gap-2"><strong class="text-slate-300">${escapeHtml(c.name)}</strong><span class="text-emerald-300 font-bold">${(parseFloat(c.rate) || 0).toFixed(1)}% · ${escapeHtml(c.label)}</span></div><div class="flex flex-wrap gap-1 mt-1.5 text-[9px]"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">B/S: ${bsP}</span><span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300">Col: ${colP}</span><span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300">#: ${numP}</span></div><p class="text-slate-500 mt-1">Status: estimated pick · Tested: ${c.tested} (${c.wins}P / ${c.losses}F)</p></div>`;
 }).join("")}</div></details>` : ""}
         <div class="grid grid-cols-1 gap-2.5 mt-2.5">${(() => {
-        const bsPool = activeDisplayCards.filter(x => x.label === "BIG / SMALL" && !x.estimateOnly);
-        const colPool = activeDisplayCards.filter(x => x.label === "COLOUR" && !x.estimateOnly);
-        const numPool = activeDisplayCards.filter(x => x.label === "NUMBER (0–9)" && !x.estimateOnly);
-        const bsV = bsPool.map(x => x.next).filter(x => x && x !== "WAIT");
-        const colV = colPool.map(x => x.next).filter(x => x && x !== "WAIT");
-        const numV = numPool.map(x => x.next).filter(x => /^[0-9]$/.test(String(x)));
-        const topBSVote = majority(bsV) || estimatedPicks.size;
-        const bsPct = bsV.length ? (bsV.filter(x => x === topBSVote).length / bsV.length * 100) : estimatedPicks.sizePct;
-        const topColVote = majority(colV) || estimatedPicks.colour;
-        const colPct = colV.length ? (colV.filter(x => x === topColVote).length / colV.length * 100) : estimatedPicks.colourPct;
-        const nCounts = {};
-        numV.forEach(n => nCounts[n] = (nCounts[n] || 0) + 1);
-        const top3N = Object.keys(nCounts).sort((a, b) => nCounts[b] - nCounts[a]).slice(0, 3).join(" · ") ||
-            estimatedPicks.topDigits.map(item => item.number + " (" + formatWingoPct(item.pct) + ")").join(" · ");
+        const agreement = calculateWingoConsensusWeightage(activeDisplayCards, valid);
+        const bsLeader = ["BIG", "SMALL"].sort((a, b) => agreement.bs.pct[b] - agreement.bs.pct[a])[0];
+        const colourLeader = ["RED", "GREEN", "VIOLET"].sort((a, b) => agreement.colour.pct[b] - agreement.colour.pct[a])[0];
+        const topBSVote = bsLeader;
+        const bsPct = agreement.bs.pct[bsLeader];
+        const bsCount = agreement.bs.counts[bsLeader];
+        const bsTotal = agreement.bs.total;
+        const topColVote = colourLeader;
+        const colPct = agreement.colour.pct[colourLeader];
+        const colCount = agreement.colour.counts[colourLeader];
+        const colTotal = agreement.colour.total;
+        const top3N = agreement.digits.slice(0, 3).map(item =>
+            item.number + " (" + formatWingoPct(item.pct) + " · " + item.count + "/" + agreement.digitTotal + ")"
+        ).join(" · ");
         return `<div class="col-span-1 sm:col-span-2 lg:col-span-3 rounded-lg border border-cyan-800 bg-slate-950 p-3">
             <div class="flex items-center justify-between gap-2 flex-wrap">
                 <strong class="text-sm text-cyan-300">STRATEGY / SAMPLE CONSENSUS SHARE</strong>
-                <span class="text-[10px] text-emerald-300 font-bold">HISTORICAL SIGNAL AGREEMENT · PERIOD ${period}</span>
+                <span class="text-[10px] text-amber-300 font-bold">${agreement.bs.source} / ${agreement.colour.source} · PERIOD ${period}</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2.5 text-center">
                 <div class="rounded-lg bg-slate-900 p-2.5">
                     <div class="text-[10px] text-slate-400">B/S CONSENSUS</div>
-                    <strong class="text-base text-emerald-400">${topBSVote} (${formatWingoPct(bsPct)} · ${bsV.length ? bsV.length + " strategy votes" : valid.length + " sample rows"})</strong>
+                    <strong class="text-base text-emerald-400">${topBSVote} (${formatWingoPct(bsPct)} · ${bsCount}/${bsTotal} ${agreement.bs.source})</strong>
                 </div>
                 <div class="rounded-lg bg-slate-900 p-2.5">
                     <div class="text-[10px] text-slate-400">COLOUR CONSENSUS</div>
-                    <strong class="text-base text-cyan-300">${topColVote} (${formatWingoPct(colPct)} · ${colV.length ? colV.length + " strategy votes" : valid.length + " sample rows"})</strong>
+                    <strong class="text-base text-cyan-300">${topColVote} (${formatWingoPct(colPct)} · ${colCount}/${colTotal} ${agreement.colour.source})</strong>
                 </div>
                 <div class="rounded-lg bg-slate-900 p-2.5">
                     <div class="text-[10px] text-slate-400">TOP-3 HISTORY NUMBERS</div>
@@ -5184,9 +5197,7 @@ function renderDashboardNow() {
         ? rawPredictedNumber : estimatedPicks.number;
     const rawPredictedSize = String(displayPrediction.size || "").toUpperCase();
     const predictedSize = ["BIG", "SMALL"].includes(rawPredictedSize) ? rawPredictedSize : estimatedPicks.size;
-    const rawPredictedColour = String(displayPrediction.colour || "").toUpperCase();
-    const predictedColour = /^(RED|GREEN|VIOLET|RED\/VIOLET|GREEN\/VIOLET)$/.test(rawPredictedColour)
-        ? rawPredictedColour : estimatedPicks.colour;
+    const predictedColour = getWingoColourForNumber(predictedNumber);
     const numberPct = estimatedPicks.digitPct[predictedNumber] || 10;
     const sizePct = predictedSize === "BIG" ? estimatedPicks.bigPct : estimatedPicks.smallPct;
     const colourPct = getWingoColourEventPct(predictedColour, estimatedPicks.digitPct);

@@ -910,5 +910,17 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /__wingoLiveFeedOkByTimeframe\[tf\] = false/);
 }
 
+
+ 
+// Cached strategy metadata must not overwrite WAIT while the live feed is stale.
+{
+  const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  assert.match(source, /function applyStrategyMeta\(meta\)[\s\S]*?if \(!liveReady\)[\s\S]*?sigEl\.textContent = "WAIT"/);
+  assert.match(source, /FEED STALE · WAIT · NO LIVE CALL/);
+  assert.match(source, /LIVE ANALYSIS PAUSED · Feed stale\/offline/);
+  assert.match(source, /Number\(x\.number\) === Number\(x\.actualNumber\)/);
+  assert.match(source, /bsLabel = !bsPrediction \|\| bsPrediction\.status === "EXPIRED"[\s\S]*?"NO BET"/);
+}
+
 console.log("ALL REGRESSION TESTS PASSED");
 fs.rmSync(tmp, { recursive: true, force: true });

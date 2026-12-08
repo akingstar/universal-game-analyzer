@@ -799,7 +799,7 @@ async function saveWingoHistory(tf, records) {
   assert.strictEqual(summary.losses, 1, "B/S losses must count only valid settled B/S predictions");
   assert.strictEqual(summary.total, 3, "Conflicting duplicate period must be excluded from B/S total");
 }
-\n// Strategy Ensemble + Behaviour Matrix Tests (A, B, C)
+// Strategy Ensemble + Behaviour Matrix Tests (A, B, C)
 {
   const ensVm = require("vm");
   const ensSrc = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");

@@ -896,7 +896,7 @@ async function saveWingoHistory(tf, records) {
   assert.strictEqual(clean.rate, 66.67, "invalid rate must fall back to wins / settled");
   assert.strictEqual(clean.edge, 16.67, "invalid edge must fall back to rate - 50");
   assert.strictEqual(clean.next, "SMALL");
-  assert.strictEqual(clean.rawNext, "WAIT");
+  assert.strictEqual(clean.rawNext, "SMALL", "invalid raw pick must inherit the sanitized concrete pick");
   assert.strictEqual(clean.recent.length, 3, "empty and duplicate periods must be removed");
   assert.strictEqual(clean.recent[1].pred, "BIG",
     "duplicate period must preserve the newest row");
@@ -914,7 +914,7 @@ async function saveWingoHistory(tf, records) {
   assert.strictEqual(clamped.tested, 1);
   assert.strictEqual(clamped.rate, 100);
   assert.strictEqual(clamped.edge, -100);
-  assert.strictEqual(clamped.next, "WAIT");
+  assert.strictEqual(clamped.next, "BIG", "invalid strategy pick must receive a concrete safe prior pick");
 
   const rendered = sandbox.render([
     { period: "9", signal: "<script>alert(1)</script>", actual: null },
@@ -1060,7 +1060,6 @@ async function saveWingoHistory(tf, records) {
   assert.doesNotMatch(source, /masterRes\.colVotes\)\} · #\\\$\{masterRes\.num\}/);
 }
 
-console.log("ALL REGRESSION TESTS PASSED");
 fs.rmSync(tmp, { recursive: true, force: true });
 
 /* Cloud-authoritative Worker ingestion and WingoBot API integration. */
@@ -1107,6 +1106,8 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(worker, /live: false/);
   assert.match(worker, /source: "firebase-last-known"/);
   assert.match(worker, /signalAllowed: false/);
+  assert.match(worker, /crowdDataAvailable: false/);
+  assert.match(worker, /crowdSource: "none"/);
   assert.match(worker, /X-Wingo-Feed": "STALE-FALLBACK"/);
   assert.match(worker, /history: records/);
   assert.match(worker, /lastKnown\[game\] = fallback\.meta/);
@@ -1154,16 +1155,16 @@ fs.rmSync(tmp, { recursive: true, force: true });
 }
 
 
-// Historical estimate probabilities are normalized, finite, and available offline.
+// Historical estimates, crowd consensus shares, colour overlap and offline priors.
 {
   const vm = require("vm");
   const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
   const start = source.indexOf("function estimateWingoHistoricalPicks(");
-  const end = source.indexOf("\nfunction formatWingoPct(", start);
-  assert.ok(start >= 0 && end > start, "Historical estimate helper missing");
-  const sandbox = { Array, Number, String, Math, BigInt, Map };
+  const end = source.indexOf("\nfunction __sanitizeCardMetrics(", start);
+  assert.ok(start >= 0 && end > start, "Historical estimate and consensus helpers missing");
+  const sandbox = { Array, Number, String, Math, BigInt, Map, Set, Object };
   vm.runInNewContext(source.slice(start, end) +
-    "\nthis.estimate = estimateWingoHistoricalPicks;", sandbox);
+    "\nthis.estimate = estimateWingoHistoricalPicks; this.consensus = calculateWingoConsensusWeightage; this.colourPct = getWingoColourEventPct; this.formatPct = formatWingoPct;", sandbox);
   const records = Array.from({length:120}, (_, i) => ({
     period: String(20261209000000 + i),
     number: [8, 8, 3, 5, 2, 8, 1, 7, 0, 4][i % 10]
@@ -1176,13 +1177,44 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.ok(Number.isFinite(result.colourPct) && result.colourPct > 0 && result.colourPct <= 100);
   assert.ok(Math.abs(result.digitPct.reduce((a, b) => a + b, 0) - 100) < 1e-8);
   assert.strictEqual(result.digitPct.length, 10);
-  assert.ok(result.topDigits.length === 3);
+  assert.strictEqual(result.topDigits.length, 3);
+  assert.ok(Math.abs(sandbox.colourPct("RED/VIOLET", result.digitPct) - [0,2,4,5,6,8].reduce((sum, n) => sum + result.digitPct[n], 0)) < 1e-8,
+    "RED/VIOLET event probability must use the union of matching digits, not add overlapping marginals");
+  assert.strictEqual(sandbox.formatPct(NaN), "50.0%", "invalid percentage must use a labeled neutral fallback");
   const empty = sandbox.estimate([]);
   assert.ok(Number.isInteger(empty.number));
   assert.ok(Math.abs(empty.digitPct.reduce((a, b) => a + b, 0) - 100) < 1e-8);
   assert.strictEqual(empty.source, "PRIOR EST.");
-  assert.match(source, /signal\.textContent = displayPrediction\.size[\s\S]*?formatWingoPct\(sizePct\)/);
-  assert.match(source, /number\.textContent = predictedNumber \+ " · " \+ formatWingoPct\(numberPct\)/);
-  assert.match(source, /color\.textContent = predictedColour \+ " · " \+ formatWingoPct\(colourPct\)/);
+  const cards = [];
+  for (let i = 0; i < 40; i++) {
+    cards.push({ label: "BIG / SMALL", next: i < 25 ? "BIG" : "SMALL" });
+    cards.push({ label: "COLOUR", next: i < 20 ? "RED/VIOLET" : "GREEN/VIOLET" });
+    cards.push({ label: "NUMBER (0–9)", next: String(i % 10) });
+  }
+  const crowd = sandbox.consensus(cards, []);
+  assert.strictEqual(crowd.bs.counts.BIG, 25);
+  assert.strictEqual(crowd.bs.counts.SMALL, 15);
+  assert.strictEqual(crowd.bs.total, 40);
+  assert.strictEqual(crowd.bs.pct.BIG, 62.5);
+  assert.strictEqual(crowd.bs.source, "STRATEGY SHARE");
+  assert.strictEqual(crowd.colour.counts.VIOLET, 40, "0/5 overlap must be counted in violet strategy votes");
+  assert.strictEqual(crowd.digitTotal, 40);
+  assert.ok(crowd.digits.every(item => item.count === 4 && item.pct === 10));
+  const sampleShare = sandbox.consensus([], records);
+  assert.strictEqual(sampleShare.bs.source, "HISTORICAL SAMPLE SHARE");
+  assert.strictEqual(sampleShare.bs.total, 10);
+  const priorShare = sandbox.consensus([], []);
+  assert.strictEqual(priorShare.bs.source, "PRIOR EST.");
+  assert.strictEqual(priorShare.bs.pct.BIG, 50);
+  assert.ok(priorShare.digits.every(item => item.pct === 10));
+  assert.match(source, /signal\\.textContent = displayPrediction\\.size[\\s\\S]*?formatWingoPct\\(sizePct\\)/);
+  assert.match(source, /number\\.textContent = predictedNumber \\+ " · " \\+ formatWingoPct\\(numberPct\\)/);
+  assert.match(source, /color\\.textContent = predictedColour \\+ " · " \\+ formatWingoPct\\(colourPct\\)/);
+  assert.match(source, /renderWingoConsensusPanel\\(cards, valid/);
+  assert.match(source, /feedEstimateStatus/);
+  assert.match(source, /estimateOnly: true/);
+  assert.doesNotMatch(source, /No number frequency data available/);
   assert.doesNotMatch(source, /NO SIGNAL · SKIP/);
 }
+
+console.log("ALL REGRESSION TESTS PASSED");

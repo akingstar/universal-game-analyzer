@@ -1016,7 +1016,7 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /const liveSource = liveFeedReady[\s\S]*?latestWingoRecordsByTimeframe\[tf\]/,
     "Cached records may populate descriptive analytics while live signals stay gated");
   assert.match(source, /const predictionState = liveFeedReady[\s\S]*?getLockedWingoPrediction\(tf, predictionHistory, validLive\)/);
-  assert.match(source, /FEED STALE · WAIT · cached /);
+  assert.match(source, /FEED STALE · CACHED EST. /);
   assert.match(source, /__wingoLiveFeedOkByTimeframe\[tf\] = false/);
 }
 
@@ -1114,7 +1114,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(worker, /lastKnown,/);
   assert.match(app, /sourceMeta\.stale === true/);
   assert.match(app, /last result .* min old/);
-  assert.match(app, /FEED STALE · WAIT · cached/);
+  assert.match(app, /FEED STALE · CACHED EST./);
   assert.match(app, /const liveFeedReady = Boolean\([\s\S]*?__wingoLiveFeedOkByTimeframe\[tf\] === true/);
   assert.match(app, /const liveSource = liveFeedReady[\s\S]*?latestWingoRecordsByTimeframe\[tf\]/);
   assert.match(app, /const predictionState = liveFeedReady[\s\S]*?getLockedWingoPrediction/);

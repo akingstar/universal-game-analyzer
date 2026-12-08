@@ -36,7 +36,9 @@ jobs:
               console.log(JSON.stringify({kind:"feed",url,status:r.status,type:r.headers.get("content-type"),bytes:body.length,latest:rows[0]?.issueNumber||null,number:rows[0]?.number||null,current:json?.current||null,meta:json?.meta||null,stats:json?.stats||null,sample:body.slice(0,450)}));
             } catch(e) { console.log(JSON.stringify({kind:"feed",url,error:String(e.message||e)})); }
           }
-          await probe("https://quant-wingo-proxy.akingstar205.workers.dev/?game=30s");\n          await probe("https://quant-wingo-proxy.akingstar205.workers.dev/?game=1m");\n          for (const host of ["draw.ar-lottery01.com","draw.ar-lottery06.com"]) for (const tf of ["30S","1M"]) await probe(`https://${host}/WinGo/WinGo_${tf}/GetHistoryIssuePage.json`);
+          await probe("https://quant-wingo-proxy.akingstar205.workers.dev/?game=30s");
+          await probe("https://quant-wingo-proxy.akingstar205.workers.dev/?game=1m");
+          for (const host of ["draw.ar-lottery01.com","draw.ar-lottery06.com"]) for (const tf of ["30S","1M"]) await probe(`https://${host}/WinGo/WinGo_${tf}/GetHistoryIssuePage.json`);
           await probe("https://api.wingobot.com/v2/30-sec-game-history");
           await probe("https://api.wingobot.com/v2/1-min-game-history");
           await probe("https://spin88.sbs/api/webapi/GetMyEmerdList");

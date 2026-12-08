@@ -4283,11 +4283,10 @@ function renderStrategyHistory(records, baseBet) {
     const activeSignals = cards.filter(c => c.next && c.next !== "WAIT");
     const bestBS = activeSignals.find(c => c.label === "BIG / SMALL");
     const bestCol = activeSignals.find(c => c.label === "COLOUR");
-    const bestNum = activeSignals.find(c => c.label === "NUMBER (0–9)");
     // Keep markets independent: digit predictions must never be converted
     // into or ranked as BIG/SMALL or colour recommendations.
     const pickedMarkets = [bestBS, bestCol].filter(Boolean);
-    const top3Profitable = [
+    const topMarketSignals = [
         ...pickedMarkets,
         ...activeSignals.filter(c =>
             c.label !== "NUMBER (0–9)" && !pickedMarkets.includes(c)
@@ -4308,8 +4307,8 @@ function renderStrategyHistory(records, baseBet) {
             <p class="text-[10px] text-slate-400 mt-1">
                 Period ${nextPeriod} · Active B/S Consensus: ${bsConsensus} · Top eligible B/S and Colour strategies
             </p>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
-                ${top3Profitable.map((item, idx) => {
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3">
+                ${topMarketSignals.map((item, idx) => {
                     const sigCol = item.next === "BIG" || item.next === "GREEN"
                         ? "text-emerald-400"
                         : item.next === "SMALL" || item.next === "RED"

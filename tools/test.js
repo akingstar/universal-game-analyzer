@@ -849,7 +849,8 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /market: "NUMBER"/);
   assert.match(source, /VALIDATED NUMBER LEDGER/);
   assert.match(source, /RESEARCH ONLY · NOT SIGNAL-APPROVED/);
-  assert.match(source, /assertFreshWingoClientRecords\(tf, liveRecords, sourceMeta\)/);\n  assert.match(source, /freshnessStatus !== "rounds-advancing"/);
+  assert.match(source, /assertFreshWingoClientRecords\(tf, liveRecords, sourceMeta\)/);
+  assert.match(source, /freshnessStatus !== "rounds-advancing"/);
   assert.match(source, /__wingoRefreshQueuedByTimeframe/);
   const worker = fs.readFileSync(path.join(__dirname, "..", "wingo-worker.js"), "utf8");
   assert.doesNotMatch(worker, /lockPatch\[nextPeriod\]\s*=/,

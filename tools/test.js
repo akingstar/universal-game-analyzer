@@ -1304,6 +1304,8 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(source, /signalAllowed: !validation\.stale/);
   assert.match(source, /VALID-STALE-UPSTREAM/);
   assert.match(source, /Older Wingo upstream/);
+  assert.match(source, /if \(result\.live === true\)[\s\S]*?autoPredictAndSettle\(game\)[\s\S]*?Upstream payload valid but stale/);
+  assert.match(source, /if \(!validation\.stale && typeof autoPredictAndSettle === "function"\)/);
 }
 
 console.log("ALL REGRESSION TESTS PASSED");

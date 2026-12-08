@@ -861,7 +861,7 @@ async function saveWingoHistory(tf, records) {
 }
 
 
-/* Wingo dashboard must not call local-only persistence cloud-synced. */
+/* Regression: local-only prediction storage must never be reported as cloud-synced. */
 {
   const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
   assert.match(source, /cs && cs\.ok && cs\.local[\s\S]*?Local only \(/);

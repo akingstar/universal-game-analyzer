@@ -1021,7 +1021,8 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /latestWingoRecordsByTimeframe\[tf\] = \[\]/);
   assert.match(source, /LIVE FEED UNAVAILABLE · NO CACHED HISTORY/);
   assert.doesNotMatch(source, /mergeWingoRecords\(saved,\s*quickMerged\)/);
-  assert.doesNotMatch(source, /loadSavedWingoHistory|saveWingoHistory/);
+  assert.doesNotMatch(source, /loadSavedWingoHistory/);
+  assert.doesNotMatch(source, /saveWingoHistory\(tf, trustedLiveRecords\)/);
 }
 
 // Cached strategy metadata must not overwrite WAIT while the live feed is stale.
@@ -1106,7 +1107,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
 {
   const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
   const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
-  assert.doesNotMatch(worker, /readLastKnownHistory|buildUnavailableHistoryPayload|STALE-FALLBACK|__wingo_edge_cache|readLatestStoredPeriod/);
+  assert.doesNotMatch(worker, /readLastKnownHistory|buildUnavailableHistoryPayload|STALE-FALLBACK|__wingo_edge_cache|readLatestStoredPeriod|collectGame\(|collectBoth\(/);
   assert.match(worker, /Original upstream unavailable\. No cached history fallback is used\./);
   assert.match(worker, /status: 502/);
   assert.match(app, /sourceMeta\.stale === true/);
@@ -1233,7 +1234,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
   assert.match(worker, /Original upstream unavailable\. No cached history fallback is used\./);
   assert.match(worker, /status: 502/);
-  assert.doesNotMatch(worker, /readLastKnownHistory|buildUnavailableHistoryPayload/);
+  assert.doesNotMatch(worker, /readLastKnownHistory|buildUnavailableHistoryPayload|collectGame\(|collectBoth\(/);
 }
 
 

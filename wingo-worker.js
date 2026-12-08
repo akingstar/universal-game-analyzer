@@ -791,7 +791,7 @@ async function syncPredictionLedger(game, incoming) {
   for (const [key, row] of Object.entries(historyObject || {})) {
     const rawPeriod = String(row?.issueNumber ?? row?.period ?? key);
     const digit = workerActualDigit(row?.number ?? row?.result);
-    if (!/^\\d+$/.test(rawPeriod) || digit === null) continue;
+    if (!/^\d+$/.test(rawPeriod) || digit === null) continue;
     const period = BigInt(rawPeriod).toString();
     if (history.has(period) && history.get(period) !== digit) history.delete(period);
     else if (!history.has(period)) history.set(period, digit);
@@ -807,7 +807,7 @@ async function syncPredictionLedger(game, incoming) {
     if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
     const rawPeriod = String(raw.period ?? "");
     const number = workerActualDigit(raw.number);
-    if (!/^\\d+$/.test(rawPeriod) || number === null) continue;
+    if (!/^\d+$/.test(rawPeriod) || number === null) continue;
     const period = BigInt(rawPeriod).toString();
     const status = String(raw.status || "").toUpperCase();
     const existing = lockObject[period];
@@ -828,7 +828,8 @@ async function syncPredictionLedger(game, incoming) {
         evaluatedAt: raw.evaluatedAt || new Date().toISOString()
       };
     } else {
-      if (status !== "PENDING" || period !== nextPeriod ||
+      if (status !== "PENDING" ||
+          (BigInt(period) <= BigInt(latestPeriod) || BigInt(period) > BigInt(latestPeriod) + 2n) ||
           raw.signalAllowed !== true ||
           !String(raw.model || "").startsWith("history-v8-") ||
           !Number.isFinite(Number(raw.validationScore)) ||
@@ -882,6 +883,27 @@ async function syncPredictionLedger(game, incoming) {
     });
     if (saved.status === 412) throw new Error("Cloud performance ledger changed concurrently; retry");
     if (!saved.ok) throw new Error("Cloud performance ledger write HTTP " + saved.status);
+  }
+  if (Object.keys(lockPatch).length || Object.keys(perfPatch).length) {
+    const [verifyLockResponse, verifyPerfResponse] = await Promise.all([
+      fetch(lockUrl, { cache: "no-store", cf: { cacheTtl: 0 } }),
+      fetch(perfUrl, { cache: "no-store", cf: { cacheTtl: 0 } })
+    ]);
+    if (!verifyLockResponse.ok || !verifyPerfResponse.ok)
+      throw new Error("Cloud write verification read failed");
+    const [verifyLocks, verifyPerf] = await Promise.all([
+      verifyLockResponse.json(), verifyPerfResponse.json()
+    ]);
+    for (const key of Object.keys(lockPatch)) {
+      if (!verifyLocks || !verifyLocks[key] ||
+          String(verifyLocks[key].status) !== String(lockPatch[key].status))
+        throw new Error("Cloud locked ledger verification failed for " + key);
+    }
+    for (const key of Object.keys(perfPatch)) {
+      if (!verifyPerf || !verifyPerf[key] ||
+          String(verifyPerf[key].status) !== String(perfPatch[key].status))
+        throw new Error("Cloud performance verification failed for " + key);
+    }
   }
   return { ok: true, game, latestPeriod, nextPeriod,
     lockedAccepted: Object.keys(lockPatch).length,

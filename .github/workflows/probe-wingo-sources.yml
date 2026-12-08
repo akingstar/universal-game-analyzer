@@ -1,0 +1,62 @@
+name: Probe WinGo data sources
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - ".github/workflows/probe-wingo-sources.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Probe public feeds and inspect game bundles
+        run: |
+          node --input-type=module <<'NODE'
+          const headers = { "User-Agent": "Mozilla/5.0 (compatible; AKWinGoSourceProbe/1.0)", "Accept": "application/json,text/plain,*/*" };
+          async function probe(url, options = {}) {
+            try {
+              const r = await fetch(url, { ...options, headers: { ...headers, ...(options.headers || {}) }, redirect: "follow", signal: AbortSignal.timeout(18000) });
+              const body = await r.text();
+              const periods = [...body.matchAll(/20\\d{12,}/g)].slice(0, 5).map(x => x[0]);
+              console.log(JSON.stringify({ url, status: r.status, finalUrl: r.url, type: r.headers.get("content-type"), bytes: body.length, periods, sample: body.slice(0, 900) }));
+            } catch (e) { console.log(JSON.stringify({ url, error: String(e.message || e) })); }
+          }
+          for (const host of ["draw.ar-lottery01.com", "draw.ar-lottery06.com"]) {
+            for (const tf of ["30S", "1M"]) await probe(`https://${host}/WinGo/WinGo_${tf}/GetHistoryIssuePage.json`);
+          }
+          await probe("https://api.wingobot.com/v2/30-sec-game-history");
+          await probe("https://api.wingobot.com/v2/1-min-game-history");
+          await probe("https://spin88.sbs/api/webapi/GetMyEmerdList");
+          async function inspectSite(base) {
+            try {
+              const r = await fetch(base, { headers, redirect: "follow", signal: AbortSignal.timeout(18000) });
+              const html = await r.text();
+              const scripts = [...html.matchAll(/(?:src)=["']([^"']+\\.js(?:\\?[^"']*)?)["']/g)].map(m => new URL(m[1], r.url).href).slice(0, 15);
+              console.log(JSON.stringify({ site: base, status: r.status, finalUrl: r.url, scriptCount: scripts.length, scripts }));
+              for (const u of scripts) {
+                try {
+                  const sr = await fetch(u, { headers, signal: AbortSignal.timeout(18000) });
+                  const js = await sr.text();
+                  const keys = ["GetNoaverageEmerdList","GetEmerdList","GetGameIssue","GetMyEmerdList","WinGo_30S","WinGo_1M"];
+                  const found = keys.filter(k => js.includes(k));
+                  if (found.length) {
+                    const excerpts = found.map(k => { const i=js.indexOf(k); return js.slice(Math.max(0,i-350),Math.min(js.length,i+650)); });
+                    console.log(JSON.stringify({ bundle:u,status:sr.status,bytes:js.length,found,excerpts }));
+                  }
+                } catch (e) { console.log(JSON.stringify({ bundle:u,error:String(e.message||e) })); }
+              }
+            } catch (e) { console.log(JSON.stringify({ site:base,error:String(e.message||e) })); }
+          }
+          await inspectSite("https://rhp8891.com/");
+          await inspectSite("https://spin88.sbs/");
+          NODE

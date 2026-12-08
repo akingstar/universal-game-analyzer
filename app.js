@@ -5076,7 +5076,10 @@ function renderDashboardNow() {
     const predictedColour = String(displayPrediction.colour || estimatedPicks.colour);
     const numberPct = estimatedPicks.digitPct[predictedNumber] || 10;
     const sizePct = displayPrediction.size === "BIG" ? estimatedPicks.bigPct : estimatedPicks.smallPct;
-    const colourPct = (estimatedPicks.colours.find(x => x.colour === predictedColour) || {}).pct || estimatedPicks.colourPct;
+    const predictedColourParts = predictedColour.split("/").map(x => x.trim());
+    const colourPct = estimatedPicks.colours
+        .filter(x => predictedColourParts.includes(x.colour))
+        .reduce((sum, x) => sum + x.pct, 0) || estimatedPicks.colourPct;
     const estimateLabel = liveFeedReady ? "LIVE · HISTORICAL SCORE" : estimatedPicks.source;
 
     const signal = document.getElementById("signalBox");

@@ -1315,4 +1315,54 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(worker, /if \(validation\.stale\)[\s\S]*?break;[\s\S]*?return \{ response, data, validation \};/);
 }
 
+
+/* Performance metrics reject empty-to-zero coercion and conflicting duplicate periods. */
+{
+  const vm = require("vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  const start = source.indexOf("function summarizeWingoPerformanceRows(");
+  const end = source.indexOf("\\nfunction renderWingoPerformanceDashboard", start);
+  assert.ok(start >= 0 && end > start, "Strict performance summary helper missing");
+  const sandbox = { Array, BigInt, JSON, Map, Number, Set, String };
+  vm.runInNewContext(source.slice(start, end) +
+    "\\nthis.summarize = summarizeWingoPerformanceRows;", sandbox);
+  const summary = sandbox.summarize([
+    { period: "001", market: "NUMBER", signalAllowed: true, number: "", actualNumber: null, status: "MATCH" },
+    { period: "2", market: "NUMBER", signalAllowed: true, number: 7, actualNumber: 7, status: "MATCH", top3Numbers: [7, 2, 3], model: "m1" },
+    { period: "02", market: "NUMBER", signalAllowed: true, number: 7, actualNumber: 7, status: "MATCH", top3Numbers: [7, 2, 3], model: "m1" },
+    { period: "3", market: "NUMBER", signalAllowed: true, number: 1, actualNumber: 2, status: "MISS", top3Numbers: [1, 2, 3], model: "m1" },
+    { period: "03", market: "NUMBER", signalAllowed: true, number: 1, actualNumber: 3, status: "MISS", top3Numbers: [1, 2, 3], model: "m1" },
+    { period: "4", market: "NUMBER", signalAllowed: false, number: 5, actualNumber: 5, status: "MATCH", model: "research" },
+    { period: "5", market: "NUMBER", signalAllowed: true, number: 9, actualNumber: 9, status: "MISS", model: "bad-status" }
+  ]);
+  assert.ok(summary.includes("VALIDATED NUMBER LEDGER WIN 1 · LOSS 1"));
+  assert.ok(summary.includes("Validated calls: 2"));
+  assert.ok(summary.includes("Top-3 PASS 1 · FAIL 1 · 50.0% (2 checked)"));
+  assert.ok(summary.includes("RESEARCH ONLY · NOT SIGNAL-APPROVED: 1 settled · WIN 1 · LOSS 0 · 100.0%"));
+  assert.ok(summary.includes("Excluded invalid/conflicting rows: 1"));
+}
+
+/* A conflicting result for one normalized round must never re-enter the settlement history map. */
+{
+  const vm = require("vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "wingo-worker.js"), "utf8");
+  const start = source.indexOf("function workerActualDigit(");
+  const end = source.indexOf("\\nasync function autoPredictAndSettle", start);
+  assert.ok(start >= 0 && end > start, "Worker history-map helpers missing");
+  const sandbox = { BigInt, Map, Number, Object, Set, String };
+  vm.runInNewContext(source.slice(start, end) +
+    "\\nthis.build = buildWorkerHistoryMap;", sandbox);
+  const result = sandbox.build({
+    "001": { issueNumber: "001", number: "1" },
+    "1": { issueNumber: "1", number: "2" },
+    "0001": { issueNumber: "0001", number: "1" },
+    "2": { issueNumber: "2", number: "7" },
+    "02": { issueNumber: "02", number: "7" }
+  });
+  assert.strictEqual(result.history.has("1"), false);
+  assert.strictEqual(result.conflicts.has("1"), true);
+  assert.strictEqual(result.history.get("2"), 7);
+}
+
+
 console.log("ALL REGRESSION TESTS PASSED");

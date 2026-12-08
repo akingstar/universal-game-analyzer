@@ -4764,6 +4764,45 @@ function renderStrategyHistory(records, baseBet) {
 }
 
 let __rdPending = false;
+function summarizeWingoHistoryDisplay(records) {
+    const rows = (Array.isArray(records) ? records : []).filter(record =>
+        record && Number.isInteger(Number(record.number)) &&
+        Number(record.number) >= 0 && Number(record.number) <= 9 &&
+        /^\d+$/.test(String(record.period ?? record.issueNumber ?? ""))
+    );
+    const recentTen = rows.slice(0, 10);
+    const big = recentTen.filter(record => Number(record.number) >= 5).length;
+    const small = recentTen.length - big;
+    const numberCounts = {};
+    recentTen.forEach(record => {
+        const number = Number(record.number);
+        numberCounts[number] = (numberCounts[number] || 0) + 1;
+    });
+    const allNumberCounts = Array.from({ length: 10 }, (_, number) => ({
+        number,
+        count: numberCounts[number] || 0
+    }));
+    const highestFrequency = Math.max(0, ...allNumberCounts.map(item => item.count));
+    const mostFrequentNumbers = highestFrequency
+        ? allNumberCounts.filter(item => item.count === highestFrequency)
+            .map(item => item.number).join(", ")
+        : "None";
+    const streakSize = rows.length
+        ? (Number(rows[0].number) >= 5 ? "BIG" : "SMALL") : null;
+    let streakCount = 0;
+    if (streakSize) {
+        for (const record of rows) {
+            const size = Number(record.number) >= 5 ? "BIG" : "SMALL";
+            if (size !== streakSize) break;
+            streakCount++;
+        }
+    }
+    return {
+        recentTen, big, small, numberCounts, allNumberCounts,
+        highestFrequency, mostFrequentNumbers, streakSize, streakCount
+    };
+}
+
 function renderDashboard() {
     window.__savedScrollY = window.scrollY || 0;
     if (__rdPending) return;
@@ -4873,44 +4912,15 @@ function renderDashboardNow() {
     latestLiveWingoRecordsByTimeframe[tf] = validLive;
 
     const trend = classifyTrend(validLive);
-    const big = validLive.slice(0, 10).filter(r => r.size === "BIG").length;
-    const small = validLive.slice(0, 10).length - big;
-    const numberCounts = {};
-
-    validLive.slice(0, 10).forEach(r => {
-        numberCounts[r.number] = (numberCounts[r.number] || 0) + 1;
-    });
-
+    const displayStats = summarizeWingoHistoryDisplay(validLive);
+    const {
+        big, small, numberCounts, recentTen, streakSize, streakCount,
+        allNumberCounts, highestFrequency, mostFrequentNumbers
+    } = displayStats;
     const frequency = Object.entries(numberCounts)
         .sort((a, b) => b[1] - a[1])
         .map(([n, count]) => n + " (" + count + ")")
         .join(", ");
-
-    const recentTen = validLive.slice(0, 10);
-    const streakSize = validLive.length ? validLive[0].size : null;
-    let streakCount = 0;
-
-    if (streakSize) {
-        for (const record of validLive) {
-            if (record.size !== streakSize) break;
-            streakCount++;
-        }
-    }
-
-    const allNumberCounts = Array.from({ length: 10 }, (_, n) => {
-        const count = recentTen.filter(r => r.number === n).length;
-        return { number: n, count };
-    });
-
-    const highestFrequency = Math.max(
-        0, ...allNumberCounts.map(item => item.count)
-    );
-    const mostFrequentNumbers = highestFrequency > 0
-        ? allNumberCounts
-            .filter(item => item.count === highestFrequency)
-            .map(item => item.number)
-            .join(", ")
-        : "None";
 
     const streakEl = document.getElementById("streakStats");
     const numberFrequencyEl = document.getElementById("numberFrequency");

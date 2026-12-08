@@ -5606,8 +5606,22 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             currentPage: Number(sourceMeta.upstreamPage) || 0,
             totalPages: Number(sourceMeta.upstreamTotalPages) || 0,
             historyComplete: sourceMeta.historyComplete === true,
-            historyScope: String(sourceMeta.historyScope || "unknown")
+            historyScope: String(sourceMeta.historyScope || "unknown"),
+            stale: sourceMeta.stale === true,
+            live: sourceMeta.live !== false && sourceMeta.stale !== true,
+            source: String(sourceMeta.source || "upstream"),
+            ageMinutes: Number.isFinite(Number(sourceMeta.ageMinutes))
+                ? Number(sourceMeta.ageMinutes) : null,
+            upstreamError: String(sourceMeta.upstreamError || "")
         } : null;
+
+        if (sourceMeta && sourceMeta.stale === true) {
+            const age = Number.isFinite(Number(sourceMeta.ageMinutes))
+                ? " · last result " + Number(sourceMeta.ageMinutes) + " min old"
+                : "";
+            throw new Error("STALE UPSTREAM · " + String(sourceMeta.source || "last-known") + age +
+                " · live signals disabled");
+        }
 
         const rows = extractWingoRows(payload);
         // Reject invalid and conflicting duplicate periods before prediction settlement.
@@ -5759,7 +5773,7 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         // If Worker fails, cached history is display-only, not prediction data.
         if (["30s", "1m"].includes(tf)) {
             latestLiveWingoRecordsByTimeframe[tf] = [];
-            wingoSourceMetaByTimeframe[tf] = null;
+            // Preserve stale Worker metadata so the UI can report age and source.
             window.__wingoLiveFeedOkByTimeframe = window.__wingoLiveFeedOkByTimeframe || {};
             window.__wingoLiveFeedOkByTimeframe[tf] = false;
         }
@@ -5785,7 +5799,11 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             setIntegrationStatus(
                 "apiStatus",
                 cached.length
-                    ? "FEED STALE · WAIT · cached " + tf + " history (" + cached.length + " records) · " +
+                    ? "FEED STALE · WAIT · cached " + tf + " history (" + cached.length + " records)" +
+                        (wingoSourceMetaByTimeframe[tf] && wingoSourceMetaByTimeframe[tf].ageMinutes !== null
+                            ? " · last result " + wingoSourceMetaByTimeframe[tf].ageMinutes + " min old" : "") +
+                        (wingoSourceMetaByTimeframe[tf] && wingoSourceMetaByTimeframe[tf].source
+                            ? " · source " + wingoSourceMetaByTimeframe[tf].source : "") + " · " +
                         String(window.__wingoLastFeedErrorByTimeframe[tf] || "upstream unavailable").slice(0, 110)
                     : tf + " live feed unavailable · WAIT · " +
                         String(window.__wingoLastFeedErrorByTimeframe[tf] || "retrying").slice(0, 110),

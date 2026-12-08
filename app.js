@@ -1759,12 +1759,21 @@ async function syncWingoPredictionCloud(tf) {
 
         // Worker validates candidates against authoritative cloud history and
         // performs ETag-protected Firebase writes. Browser never writes Firebase.
+        const cloudKnownPeriods = new Set(
+            [...legacyLocked, ...indexedLocked]
+                .filter(item => item && /^\\d+$/.test(String(item.period ?? "")))
+                .map(item => BigInt(String(item.period)).toString())
+        );
+        const cloudCandidates = locked.filter(item => {
+            if (!item || !/^\\d+$/.test(String(item.period ?? ""))) return false;
+            return !cloudKnownPeriods.has(BigInt(String(item.period)).toString());
+        });
         const pushResponse = await fetchWithTimeout(
             WINGO_HISTORY_URL + "/predictions/sync?game=" + encodeURIComponent(tf),
             {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ locked, performance })
+                body: JSON.stringify({ locked: cloudCandidates })
             },
             10000
         );

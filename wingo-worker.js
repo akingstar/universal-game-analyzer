@@ -168,6 +168,8 @@ async function fetchUpstreamWithRetry(game) {
             console.warn("Wingo upstream payload rejected:", game, targetUrl, String(error.message || error));
             if (String(error.message || error).startsWith("Stale Wingo upstream")) break;
             if (attempt === 3) break;
+            await new Promise(resolve => setTimeout(resolve, attempt * 1000));
+            continue;
           }
         }
 

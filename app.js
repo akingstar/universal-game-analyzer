@@ -1316,13 +1316,20 @@ function renderWingoPerformanceDashboard() {
 
         const nextByModel = (window.__wingoPerModelNext && window.__wingoPerModelNext[tf]) || {};
         const models = [...new Set(["frequency", "recency", "ngram", "transition", ...Object.keys(nextByModel)])];
+        const liveFeedReady = Boolean(
+            window.__wingoLiveFeedOkByTimeframe &&
+            window.__wingoLiveFeedOkByTimeframe[tf] === true &&
+            Array.isArray(latestLiveWingoRecordsByTimeframe[tf]) &&
+            latestLiveWingoRecordsByTimeframe[tf].length
+        );
         for (const model of models) {
+            const modelRows = group.filter(x => (x.model || "unknown") === model);
+            // Empty model panels add noise and imply a measured result where none exists.
+            if (!modelRows.length) continue;
             lines.push("");
             lines.push("MODEL · " + model.toUpperCase());
-            lines.push(...summarize(
-                group.filter(x => (x.model || "unknown") === model)
-            ));
-            const np = nextByModel[model];
+            lines.push(...summarize(modelRows));
+            const np = liveFeedReady ? nextByModel[model] : null;
             if (np) {
                 lines.push("Next Prediction: " + np.size + " · #" + np.number + " (" + np.colour + ") · Top-3: " + np.top3.join(", "));
             }
@@ -5992,7 +5999,7 @@ function renderWingoHistory(records) {
                 ? "WAIT"
                 : !["BIG", "SMALL"].includes(bsPredictedSize) ||
                   !["BIG", "SMALL"].includes(bsActualSize)
-                    ? "PASS"
+                    ? "NO BET"
                     : bsPredictedSize === bsActualSize ? "WIN" : "LOSS";
 
         const row = document.createElement("div");

@@ -159,7 +159,8 @@ async function saveWingoHistory(tf, records) {
     sandbox.getWingoPeriodAgeMs("20261208100052411", now) > 300000,
     "A stale prior-day period must be detected"
   );
-  assert.match(workerSource, /assertFreshWingoPayload\(game, data\)/);
+  assert.match(workerSource, /validateWingoPayload\(game, data\)/);
+  assert.match(workerSource, /stale: ageMs === null \|\| ageMs > maxAgeMs/);
   assert.match(workerSource, /Stale Wingo upstream/);
 }
 

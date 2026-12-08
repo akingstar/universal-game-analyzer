@@ -1286,7 +1286,8 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(source, /stale: validation\.stale/);
   assert.match(source, /signalAllowed: !validation\.stale/);
   assert.match(source, /VALID-STALE-UPSTREAM/);
-  assert.match(source, /Older Wingo upstream/);
+  assert.doesNotMatch(source, /Older Wingo upstream|isUpstreamAtLeastAsNewAsStored/,
+    "Firebase history must not veto a newer/original upstream feed");
   assert.match(source, /if \(result\.live === true\)[\s\S]*?autoPredictAndSettle\(game\)[\s\S]*?Upstream payload valid but stale/);
   assert.match(source, /if \(!validation\.stale && typeof autoPredictAndSettle === "function"\)/);
 }

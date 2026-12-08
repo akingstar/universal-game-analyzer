@@ -5802,6 +5802,7 @@ function renderWingoHistory(records) {
 
     const settledByPeriod = new Map();
     const countedSettledByPeriod = new Map();
+    const numberRowsByPeriod = new Map();
     const numberConflicts = new Set();
     for (const item of predictions) {
         if (!item || !["MATCH", "MISS"].includes(String(item.status || "").toUpperCase())) continue;
@@ -5811,21 +5812,28 @@ function renderWingoHistory(records) {
         const period = canonical(item.period);
         if (!period || numberConflicts.has(period)) continue;
         const status = String(item.status).toUpperCase();
-        const prior = countedSettledByPeriod.get(period);
+        const prior = numberRowsByPeriod.get(period);
         const settledAt = Date.parse(item.evaluatedAt || item.settlementVerifiedAt || "");
-        const validStatus = Number.isInteger(item.number) && item.number >= 0 && item.number <= 9
-            ? (item.number === item.actualNumber ? "MATCH" : "MISS")
-            : status;
+        const hasPredictedNumber = Number.isInteger(item.number) && item.number >= 0 && item.number <= 9;
+        if (hasPredictedNumber && ((item.number === item.actualNumber ? "MATCH" : "MISS") !== status)) {
+            numberConflicts.add(period);
+            settledByPeriod.delete(period);
+            countedSettledByPeriod.delete(period);
+            numberRowsByPeriod.delete(period);
+            continue;
+        }
         if (prior && (prior.status !== status ||
             prior.actualNumber !== item.actualNumber ||
             prior.number !== item.number)) {
             countedSettledByPeriod.delete(period);
             settledByPeriod.delete(period);
+            numberRowsByPeriod.delete(period);
             numberConflicts.add(period);
             continue;
         }
         const entry = { status, actualNumber: item.actualNumber, number: item.number };
-        settledByPeriod.set(period, validStatus);
+        numberRowsByPeriod.set(period, entry);
+        settledByPeriod.set(period, status);
         if (settledAt > statsResetAt) countedSettledByPeriod.set(period, entry);
     }
 

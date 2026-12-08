@@ -1052,7 +1052,9 @@ async function saveWingoHistory(tf, records) {
 // Cached digit patterns must never publish a BIG/SMALL call while live feed is stale.
 {
   const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
-  assert.match(source, /liveFeedReady && winSide && topHist && topHist\.next === winSide/);
+  assert.match(source, /liveFeedReady &&\s*bsAgreement\.source === "STRATEGY SHARE"[\s\S]*?topHist\.next === winSide && curBest\.next === winSide/);
+  assert.match(source, /AUTO SITUATION MAP · REGIME-SPECIFIC HISTORICAL HIT RATE \(NOT VOTE SHARE\)/);
+  assert.match(source, /const strategyAgreement = calculateWingoConsensusWeightage\(activeDisplayCards, valid\)/);
   assert.ok(source.includes("BEST HISTORY PICK: ${winSide || estimatedPicks.size}"));
   assert.ok(source.includes("${formatWingoPct(estimatedPicks.sizePct)}"));
   assert.ok(source.includes("${liveFeedReady ? \"HISTORICAL EST.\" : \"CACHED EST.\"}"));

@@ -1043,7 +1043,7 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /LIVE ANALYSIS PAUSED · FEED STALE/);
   assert.match(source, /const displayPrediction = upcomingPrediction \|\|/);
   assert.match(source, /CACHED EST\./);
-  assert.match(source, /Number\(x\.number\) === Number\(x\.actualNumber\)/);
+  assert.match(source, /function summarizeWingoPerformanceRows/);\n  assert.doesNotMatch(source, /Number\(x\.number\) === Number\(x\.actualNumber\)/);
   assert.match(source, /bsLabel = !bsPrediction \|\| bsPrediction\.status === "EXPIRED"[\s\S]*?"NO BET"/);
 }
 
@@ -1330,8 +1330,8 @@ fs.rmSync(tmp, { recursive: true, force: true });
     { period: "001", market: "NUMBER", signalAllowed: true, number: "", actualNumber: null, status: "MATCH" },
     { period: "2", market: "NUMBER", signalAllowed: true, number: 7, actualNumber: 7, status: "MATCH", top3Numbers: [7, 2, 3], model: "m1" },
     { period: "02", market: "NUMBER", signalAllowed: true, number: 7, actualNumber: 7, status: "MATCH", top3Numbers: [7, 2, 3], model: "m1" },
-    { period: "3", market: "NUMBER", signalAllowed: true, number: 1, actualNumber: 2, status: "MISS", top3Numbers: [1, 2, 3], model: "m1" },
-    { period: "03", market: "NUMBER", signalAllowed: true, number: 1, actualNumber: 3, status: "MISS", top3Numbers: [1, 2, 3], model: "m1" },
+    { period: "3", market: "NUMBER", signalAllowed: true, number: 1, actualNumber: 2, status: "MISS", top3Numbers: [1, 4, 5], model: "m1" },
+    { period: "06", market: "NUMBER", signalAllowed: true, number: 1, actualNumber: 2, status: "MISS", top3Numbers: [1, 2, 3], model: "m1" },\n    { period: "6", market: "NUMBER", signalAllowed: true, number: 1, actualNumber: 3, status: "MISS", top3Numbers: [1, 2, 3], model: "m1" },
     { period: "4", market: "NUMBER", signalAllowed: false, number: 5, actualNumber: 5, status: "MATCH", model: "research" },
     { period: "5", market: "NUMBER", signalAllowed: true, number: 9, actualNumber: 9, status: "MISS", model: "bad-status" }
   ]);

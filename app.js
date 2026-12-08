@@ -4289,9 +4289,7 @@ function renderStrategyHistory(records, baseBet) {
         (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0)
     );
     const fallbackPool = filteredCards.length ? filteredCards : allCards;
-    const activeDisplayCards = fallbackPool.filter(c => c.next && c.next !== "WAIT").slice(0, 40);
-    const waitingDisplayCards = fallbackPool.filter(c => !c.next || c.next === "WAIT").slice(0, 20);
-    const cards = (activeDisplayCards.length ? activeDisplayCards : fallbackPool.slice(0, 20))
+    const activeDisplayCards = fallbackPool
         .map(__sanitizeCardMetrics)
         .map(card => {
             const next = card.next && card.next !== "WAIT" ? card.next :
@@ -4302,7 +4300,9 @@ function renderStrategyHistory(records, baseBet) {
             return { ...card, next,
                 estimatePct: Number.isFinite(Number(card.rate)) ? card.rate : baseline,
                 estimateSource: valid.length ? "CACHED EST." : "PRIOR EST." };
-        });
+        }).slice(0, 40);
+    const waitingDisplayCards = [];
+    const cards = activeDisplayCards;
     window.__wingoLastCards = cards.map(__sanitizeCardMetrics);
     const hiddenWeakCount = allCards.length - cards.length;
 
@@ -4388,7 +4388,7 @@ function renderStrategyHistory(records, baseBet) {
         ? (bigVotes >= smallVotes
             ? `BIG ${bigVotes}/${bsActive.length} (${(bigVotes / bsActive.length * 100).toFixed(0)}%)`
             : `SMALL ${smallVotes}/${bsActive.length} (${(smallVotes / bsActive.length * 100).toFixed(0)}%)`)
-        : "WAIT";
+        : estimatedPicks.size + " " + formatWingoPct(estimatedPicks.sizePct) + " · " + estimatedPicks.source;
 
     const thresholdPanel = `
         <div class="rounded-xl border border-cyan-800 bg-slate-900 p-3 mb-3">

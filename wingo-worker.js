@@ -788,13 +788,19 @@ async function syncPredictionLedger(game, incoming) {
   const lockObject = lockRaw && typeof lockRaw === "object" && !Array.isArray(lockRaw) ? lockRaw : {};
   const perfObject = perfRaw && typeof perfRaw === "object" && !Array.isArray(perfRaw) ? perfRaw : {};
   const history = new Map();
+  const historyConflicts = new Set();
   for (const [key, row] of Object.entries(historyObject || {})) {
     const rawPeriod = String(row?.issueNumber ?? row?.period ?? key);
     const digit = workerActualDigit(row?.number ?? row?.result);
     if (!/^\d+$/.test(rawPeriod) || digit === null) continue;
     const period = BigInt(rawPeriod).toString();
-    if (history.has(period) && history.get(period) !== digit) history.delete(period);
-    else if (!history.has(period)) history.set(period, digit);
+    if (historyConflicts.has(period)) continue;
+    if (history.has(period) && history.get(period) !== digit) {
+      history.delete(period);
+      historyConflicts.add(period);
+    } else if (!history.has(period)) {
+      history.set(period, digit);
+    }
   }
   if (!history.size) throw new Error("Cloud history is empty; refusing prediction sync");
   const sortedPeriods = [...history.keys()].sort((a, b) => BigInt(a) < BigInt(b) ? -1 : 1);
@@ -834,6 +840,7 @@ async function syncPredictionLedger(game, incoming) {
           (BigInt(period) <= BigInt(latestPeriod) || BigInt(period) > BigInt(latestPeriod) + 2n) ||
           raw.signalAllowed !== true ||
           !String(raw.model || "").startsWith("history-v8-") ||
+          Number(raw.sampleSize) < 250 ||
           !Number.isFinite(Number(raw.validationScore)) ||
           Number(raw.validationScore) < 0 || Number(raw.validationScore) > 100) continue;
       accepted = { ...(existing || {}), ...raw, period, number, status: "PENDING",

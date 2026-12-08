@@ -5594,39 +5594,26 @@ function normalizeWingoRecord(row) {
     };
 }
 
-function getWingoClientPeriodAgeMs(period, now = Date.now()) {
-    const value = String(period ?? "");
-    if (!/^20\d{12}\d*$/.test(value)) return null;
-    const parts = value.slice(0, 14);
-    const year = Number(parts.slice(0, 4));
-    const month = Number(parts.slice(4, 6));
-    const day = Number(parts.slice(6, 8));
-    const hour = Number(parts.slice(8, 10));
-    const minute = Number(parts.slice(10, 12));
-    const second = Number(parts.slice(12, 14));
-    const wallClock = Date.UTC(year, month - 1, day, hour, minute, second);
-    const check = new Date(wallClock);
-    if (check.getUTCFullYear() !== year ||
-        check.getUTCMonth() !== month - 1 ||
-        check.getUTCDate() !== day ||
-        hour > 23 || minute > 59 || second > 59) return null;
-    return Math.min(
-        Math.abs(now - wallClock),
-        Math.abs(now - (wallClock - 330 * 60 * 1000))
-    );
-}
-
-function assertFreshWingoClientRecords(tf, records, now = Date.now()) {
+function assertFreshWingoClientRecords(tf, records, sourceMeta) {
     if (!Array.isArray(records) || !records.length)
         throw new Error("No valid " + tf + " Worker history");
-    const latest = records[0];
-    const ageMs = getWingoClientPeriodAgeMs(latest && latest.period, now);
-    const maxAgeMs = tf === "30s" ? 180000 : 300000;
-    if (ageMs !== null && ageMs > maxAgeMs) {
-        throw new Error(
-            "Stale Worker response: latest " + tf + " period is about " +
-            Math.round(ageMs / 60000) + " minutes old"
-        );
+    if (!sourceMeta || typeof sourceMeta !== "object")
+        throw new Error("Worker freshness metadata missing; live signals disabled");
+    if (sourceMeta.stale !== false ||
+        sourceMeta.live !== true ||
+        sourceMeta.signalAllowed !== true) {
+        throw new Error("Worker has not confirmed advancing " + tf +
+            " rounds; live signals disabled");
+    }
+    if (sourceMeta.freshnessSource !== "firebase-period-advance-monitor" ||
+        sourceMeta.freshnessStatus !== "rounds-advancing") {
+        throw new Error("Worker round advancement is not confirmed for " + tf);
+    }
+    const maxAgeMs = tf === "30s" ? 90000 : 180000;
+    const ageMinutes = Number(sourceMeta.ageMinutes);
+    if (!Number.isFinite(ageMinutes) || ageMinutes < 0 ||
+        ageMinutes * 60000 > maxAgeMs) {
+        throw new Error("Worker round-advance confirmation is too old for " + tf);
     }
 }
 
@@ -5727,7 +5714,7 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
 
         if (!liveRecords.length)
             throw new Error("No valid " + tf + " live records");
-        assertFreshWingoClientRecords(tf, liveRecords);
+        assertFreshWingoClientRecords(tf, liveRecords, sourceMeta);
 
         // Only a successful, freshness-checked Worker response can enable signals.
         window.__wingoLiveFeedOkByTimeframe = window.__wingoLiveFeedOkByTimeframe || {};

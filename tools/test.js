@@ -146,6 +146,9 @@ async function saveWingoHistory(tf, records) {
   assert.ok(workerSource.includes("live Firebase history collection:"));
   assert.ok(workerSource.includes('status: "queued"'));
   assert.ok(workerSource.includes('"If-Match": etag'));
+  assert.match(workerSource, /const upstream = await fetchUpstreamWithRetry\(game\);/);
+  assert.match(workerSource, /const targets = \[ENDPOINTS\[game\], FALLBACK_ENDPOINTS\[game\]\]/);
+  assert.doesNotMatch(workerSource, /fetch\(ENDPOINTS\[game\],\s*\{/);
 }
 
 // Prediction model regression: 300 records must produce 60 held-out tests.

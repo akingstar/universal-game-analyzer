@@ -4498,6 +4498,7 @@ function renderStrategyHistory(records, baseBet) {
         return { threshold, signal };
     });
 
+    const strategyAgreement = calculateWingoConsensusWeightage(activeDisplayCards, valid);
     const activeSignals = cards.filter(c => !c.estimateOnly && c.next && c.next !== "WAIT");
     const bestBS = activeSignals.find(c => c.label === "BIG / SMALL");
     const bestCol = activeSignals.find(c => c.label === "COLOUR");
@@ -4726,15 +4727,14 @@ function renderStrategyHistory(records, baseBet) {
                         (a.rate + a.recentWins * 1.5)
                     )[0];
 
-                // Only current calculations; never reuse previous-render DOM votes.
-                const votes = [];
-                if (topHist) votes.push(topHist.next);
-                if (curBest && (curBest.next === "BIG" || curBest.next === "SMALL")) votes.push(curBest.next);
-
-                const bigV = votes.filter(v => v === "BIG").length;
-                const smallV = votes.filter(v => v === "SMALL").length;
-                const winSide = votes.length === 2 && bigV === 2 ? "BIG" :
-                    votes.length === 2 && smallV === 2 ? "SMALL" : null;
+                // Use the same eligible-strategy consensus shown in the agreement panel.
+                const bsAgreement = strategyAgreement.bs;
+                const bigV = bsAgreement.counts.BIG;
+                const smallV = bsAgreement.counts.SMALL;
+                const totalVotes = bsAgreement.total;
+                const winSide = bigV === smallV ? null : bigV > smallV ? "BIG" : "SMALL";
+                const winningVotes = Math.max(bigV, smallV);
+                const winningPct = bsAgreement.pct[winSide || "BIG"];
 
                 const _tf = (globalState && globalState.activeTimeframe) || "30s";
                 const _sk = "wingo_sniper_log_" + _tf;
@@ -4768,7 +4768,12 @@ function renderStrategyHistory(records, baseBet) {
                     Array.isArray(latestLiveWingoRecordsByTimeframe?.[tfKey]) &&
                     latestLiveWingoRecordsByTimeframe[tfKey].length
                 );
-                const isActivePick = Boolean(liveFeedReady && winSide && topHist && topHist.next === winSide);
+                const isActivePick = Boolean(
+                    liveFeedReady &&
+                    bsAgreement.source === "STRATEGY SHARE" &&
+                    winSide && topHist && curBest &&
+                    topHist.next === winSide && curBest.next === winSide
+                );
                 if (isActivePick && period) {
                     const _curP = String(period);
                     const _ex = _slog.find(x => x && String(x.period) === _curP);
@@ -4786,10 +4791,10 @@ function renderStrategyHistory(records, baseBet) {
 
                 if (isActivePick) {
                     pickBox.className = "mt-2 px-3 py-2.5 rounded-xl border border-emerald-500/50 bg-emerald-500/15 text-emerald-200 text-xs font-extrabold shadow-md";
-                    pickBox.textContent = `🎯 BEST HISTORY PICK: ${winSide}  ·  ${Math.max(bigV, smallV)}/${votes.length} AGREE  ·  Top: ${topHist.name} (${topHist.rate.toFixed(1)}% · ${topHist.recentWins}/10)${_scoreTxt}`;
+                    pickBox.textContent = `🎯 BEST HISTORY PICK: ${winSide}  ·  ${winningVotes}/${totalVotes} (${formatWingoPct(winningPct)} · ${bsAgreement.source})  ·  Top: ${topHist.name} (${topHist.rate.toFixed(1)}% · ${topHist.recentWins}/10)${_scoreTxt}`;
                 } else {
                     pickBox.className = "mt-2 px-3 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs font-bold";
-                    pickBox.textContent = `🎯 BEST HISTORY PICK: ${winSide || estimatedPicks.size} · ${formatWingoPct(estimatedPicks.sizePct)} · ${liveFeedReady ? "HISTORICAL EST." : "CACHED EST."} · ${estimatedPicks.sampleSize} history rows${_scoreTxt}`;
+                    pickBox.textContent = `🎯 BEST HISTORY PICK: ${winSide || estimatedPicks.size} · ${winningVotes}/${totalVotes} (${formatWingoPct(winningPct)} · ${bsAgreement.source}) · ${liveFeedReady ? "HISTORICAL EST." : "CACHED EST."} · ${estimatedPicks.sampleSize} history rows${_scoreTxt}`;
                 }
             }
         } catch (e) { console.warn("bestHistoryPick:", e); }
@@ -4799,7 +4804,7 @@ function renderStrategyHistory(records, baseBet) {
             : "";
 
         regimeMapHtml = `<div class="mt-2.5 rounded-xl border border-cyan-500/30 bg-slate-950/90 p-3 text-[10px] space-y-1">
-            <div class="font-extrabold text-cyan-300 mb-1">📊 AUTO SITUATION MAP (KAB KAHAN SE PICK KAREIN)</div>
+            <div class="font-extrabold text-cyan-300 mb-1">📊 AUTO SITUATION MAP · REGIME-SPECIFIC HISTORICAL HIT RATE (NOT VOTE SHARE)</div>
             ${row("Choppy (Streak 1)", rChoppy, curRegime === "Choppy (1)")}
             ${row("Short Trend (2-3)", rTrend, curRegime === "Streak 2-3")}
             ${row("Extreme Streak (4+)", rExtreme, curRegime === "Streak 4+")}
@@ -4826,7 +4831,7 @@ function renderStrategyHistory(records, baseBet) {
     return `<div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 text-[10px]"><div class="flex justify-between gap-2"><strong class="text-slate-300">${escapeHtml(c.name)}</strong><span class="text-emerald-300 font-bold">${(parseFloat(c.rate) || 0).toFixed(1)}% · ${escapeHtml(c.label)}</span></div><div class="flex flex-wrap gap-1 mt-1.5 text-[9px]"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">B/S: ${bsP}</span><span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300">Col: ${colP}</span><span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300">#: ${numP}</span></div><p class="text-slate-500 mt-1">Status: estimated pick · Tested: ${c.tested} (${c.wins}P / ${c.losses}F)</p></div>`;
 }).join("")}</div></details>` : ""}
         <div class="grid grid-cols-1 gap-2.5 mt-2.5">${(() => {
-        const agreement = calculateWingoConsensusWeightage(activeDisplayCards, valid);
+        const agreement = strategyAgreement;
         const bsLeader = ["BIG", "SMALL"].sort((a, b) => agreement.bs.pct[b] - agreement.bs.pct[a])[0];
         const colourLeader = ["RED", "GREEN", "VIOLET"].sort((a, b) => agreement.colour.pct[b] - agreement.colour.pct[a])[0];
         const topBSVote = bsLeader;

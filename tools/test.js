@@ -1264,4 +1264,45 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(result.meta.fallbackError, /503/);
 }
 
+
+// Upstream cache busting and freshness-independent acceptance tests.
+{
+  const vm = require("vm");
+  const source = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
+  const start = source.indexOf("function extractRows(");
+  const end = source.indexOf("\nfunction buildUpstreamHeaderProfiles", start);
+  assert.ok(start >= 0 && end > start, "Worker upstream validation helpers missing");
+  const sandbox = { Array, BigInt, Date, Math, Number, Object, String, URL };
+  vm.runInNewContext(source.slice(start, end) +
+    "\nthis.validate = validateWingoPayload; this.accepts = isUpstreamAtLeastAsNewAsStored; this.cacheBust = buildCacheBustedUrl;",
+    sandbox);
+  const now = Date.UTC(2026, 11, 9, 0, 0, 0);
+  const payload = { data: { list: [
+    { issueNumber: "20261208100052572", number: "8" },
+    { issueNumber: "20261208100052571", number: "2" }
+  ]}};
+  const validated = sandbox.validate("30s", payload, now);
+  assert.strictEqual(validated.latestPeriod, "20261208100052572");
+  assert.strictEqual(validated.records.length, 2);
+  assert.strictEqual(validated.stale, true);
+  assert.strictEqual(sandbox.accepts("20261208100052572", "20261208100052418"), true);
+  assert.strictEqual(sandbox.accepts("20261208100052418", "20261208100052418"), true);
+  assert.strictEqual(sandbox.accepts("20261208100052417", "20261208100052418"), false);
+  assert.throws(() => sandbox.validate("30s", { data: { list: [] } }, now), /no valid periods/);
+  const parsed = new URL(sandbox.cacheBust(
+    "https://draw.example/history.json?game=30s&lang=en", 1765248000123
+  ));
+  assert.strictEqual(parsed.searchParams.get("game"), "30s");
+  assert.strictEqual(parsed.searchParams.get("lang"), "en");
+  assert.strictEqual(parsed.searchParams.get("ts"), "1765248000123");
+  assert.match(source, /buildCacheBustedUrl\(target\.url, Date\.now\(\)\)/);
+  assert.match(source, /"Cache-Control": "no-cache, no-store"/);
+  assert.match(source, /"Pragma": "no-cache"/);
+  assert.match(source, /cache: "no-store"/);
+  assert.match(source, /stale: validation\.stale/);
+  assert.match(source, /signalAllowed: !validation\.stale/);
+  assert.match(source, /VALID-STALE-UPSTREAM/);
+  assert.match(source, /Older Wingo upstream/);
+}
+
 console.log("ALL REGRESSION TESTS PASSED");

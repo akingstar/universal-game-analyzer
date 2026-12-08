@@ -164,17 +164,14 @@ async function saveWingoHistory(tf, records) {
   assert.match(workerSource, /Stale Wingo upstream/);
 }
 
-// Worker history sync must preserve old periods and report queued writes honestly.
+// Worker history is direct upstream only; no Firebase history archive or edge cache.
 {
   const workerSource = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
-  assert.doesNotMatch(workerSource, /cutoffDate|cutoffYmd/);
-  assert.ok(workerSource.includes("const merged = { ...existing, ...additions };"));
-  assert.ok(workerSource.includes("live Firebase history collection:"));
-  assert.ok(workerSource.includes('status: "queued"'));
-  assert.ok(workerSource.includes('"If-Match": etag'));
-  assert.match(workerSource, /const upstream = await fetchUpstreamWithRetry\(game, env\);/);
-  assert.match(workerSource, /for \(const url of \[ENDPOINTS\[game\], FALLBACK_ENDPOINTS\[game\]\]\.filter\(Boolean\)\)/);
-  assert.doesNotMatch(workerSource, /fetch\(ENDPOINTS\[game\],\s*\{/);
+  assert.doesNotMatch(workerSource, /collectGame\(|collectBoth\(|readLastKnownHistory|history\/wingo_/);
+  assert.doesNotMatch(workerSource, /__wingo_edge_cache|cache\.match\(cacheKey\)|cache\.put\(cacheKey/);
+  assert.match(workerSource, /fetchUpstreamWithRetry\(game, env\)/);
+  assert.match(workerSource, /Original upstream unavailable\. No cached history fallback is used\./);
+  assert.match(workerSource, /status: 502/);
 }
 
 // Prediction model regression: 300 records must produce 60 held-out tests.

@@ -1113,7 +1113,8 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(app, /const liveFeedReady = Boolean\([\s\S]*?__wingoLiveFeedOkByTimeframe\[tf\] === true/);
   assert.match(app, /const liveSource = liveFeedReady[\s\S]*?latestWingoRecordsByTimeframe\[tf\]/);
   assert.match(app, /const predictionState = liveFeedReady[\s\S]*?getLockedWingoPrediction/);
-  assert.match(app, /LIVE ANALYSIS PAUSED · Feed stale\/offline/);
+  assert.match(app, /Data: " \+ estimateLabel \+ " · " \+ estimatedPicks\.sampleSize/);
+  assert.match(app, /CACHED EST\./);
 }
 
 

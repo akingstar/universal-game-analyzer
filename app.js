@@ -5006,7 +5006,7 @@ function renderDashboardNow() {
 
     if (streakEl) {
         streakEl.textContent = streakSize
-            ? streakSize + " · " + streakCount + " consecutive · " + formatWingoPct(sizePct)
+            ? streakSize + " · " + streakCount + " consecutive · " + formatWingoPct(streakSize === "BIG" ? estimatedPicks.bigPct : estimatedPicks.smallPct)
             : estimatedPicks.streakSize + " · 0 consecutive · " + formatWingoPct(estimatedPicks.sizePct) + " PRIOR EST.";
         streakEl.className = streakSize === "BIG"
             ? "text-sm font-bold text-emerald-400"

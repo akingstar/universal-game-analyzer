@@ -640,7 +640,7 @@ function buildWorkerHistoryMap(historyObject) {
   for (const [key, row] of Object.entries(historyObject || {})) {
     const rawPeriod = String(row?.issueNumber ?? row?.period ?? key);
     const digit = workerActualDigit(row?.number ?? row?.result);
-    if (!/^\\d+$/.test(rawPeriod) || digit === null) continue;
+    if (!/^\d+$/.test(rawPeriod) || digit === null) continue;
     const period = BigInt(rawPeriod).toString();
     if (conflicts.has(period)) continue;
     if (history.has(period) && history.get(period) !== digit) {

@@ -1027,7 +1027,7 @@ async function saveWingoHistory(tf, records) {
 {
   const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
   assert.match(source, /latestWingoRecordsByTimeframe\[tf\] = liveRecords/);
-  assert.match(source, /latestLiveWingoRecordsByTimeframe\[tf\] = liveRecords/);
+  assert.match(source, /latestLiveWingoRecordsByTimeframe\\[tf\\] = liveRecords/);
   assert.match(source, /Never restore prior\/local\/Firebase rows after an upstream failure/);
   assert.match(source, /latestWingoRecordsByTimeframe\[tf\] = \[\]/);
   assert.match(source, /LIVE FEED UNAVAILABLE · NO CACHED HISTORY/);
@@ -1404,7 +1404,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(source, /history\/wingo_" \+ tf \+ "\.json/);
   assert.match(source, /const analyticsRecords = mergeWingoRecords\(archivedRecords, liveRecords\)/);
   assert.match(source, /latestLiveWingoRecordsByTimeframe\[tf\] = liveRecords/);
-  assert.match(source, /latestWingoRecordsByTimeframe\[tf\] = analyticsRecords/);
+  assert.match(source, /latestWingoRecordsByTimeframe\\[tf\\] = analyticsRecords/);
   assert.match(source, /getLockedWingoPrediction\(tf, liveRecords, trustedLiveRecords\)/);
   assert.match(source, /const retainedHistory = Array\.isArray\(latestWingoRecordsByTimeframe\[tf\]\)/);
 }

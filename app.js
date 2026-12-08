@@ -4283,12 +4283,15 @@ function renderStrategyHistory(records, baseBet) {
     const activeSignals = cards.filter(c => c.next && c.next !== "WAIT");
     const bestBS = activeSignals.find(c => c.label === "BIG / SMALL");
     const bestCol = activeSignals.find(c => c.label === "COLOUR");
-    const bestNum = activeSignals.find(c => c.label === "NUMBER (0–9)");
-    const picked3 = [bestBS, bestCol, bestNum].filter(Boolean);
-    const top3Profitable = [
-        ...picked3,
-        ...activeSignals.filter(c => !picked3.includes(c))
-    ].slice(0, 3);
+    // Keep markets independent: digit predictions must never be converted
+    // into or ranked as BIG/SMALL or colour recommendations.
+    const pickedMarkets = [bestBS, bestCol].filter(Boolean);
+    const topMarketSignals = [
+        ...pickedMarkets,
+        ...activeSignals.filter(c =>
+            c.label !== "NUMBER (0–9)" && !pickedMarkets.includes(c)
+        )
+    ].slice(0, 2);
     const bsActive = activeSignals.filter(c => c.label === "BIG / SMALL");
     const bigVotes = bsActive.filter(c => c.next === "BIG").length;
     const smallVotes = bsActive.filter(c => c.next === "SMALL").length;
@@ -4300,12 +4303,12 @@ function renderStrategyHistory(records, baseBet) {
 
     const thresholdPanel = `
         <div class="rounded-xl border border-cyan-800 bg-slate-900 p-3 mb-3">
-            <strong class="text-sm text-cyan-300">TOP 3 VALIDATED HISTORICAL STRATEGIES · NEXT ROUND</strong>
+            <strong class="text-sm text-cyan-300">TOP 2 VALIDATED MARKET STRATEGIES · NEXT ROUND</strong>
             <p class="text-[10px] text-slate-400 mt-1">
-                Period ${nextPeriod} · Active B/S Consensus: ${bsConsensus} · Top 3 eligible active strategies
+                Period ${nextPeriod} · Active B/S Consensus: ${bsConsensus} · Top eligible B/S and Colour strategies
             </p>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
-                ${top3Profitable.map((item, idx) => {
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3">
+                ${topMarketSignals.map((item, idx) => {
                     const sigCol = item.next === "BIG" || item.next === "GREEN"
                         ? "text-emerald-400"
                         : item.next === "SMALL" || item.next === "RED"
@@ -4391,8 +4394,8 @@ function renderStrategyHistory(records, baseBet) {
                 <p class="text-[10px] text-slate-500 mt-1">NEXT · ${period}</p>
                 <p class="font-black text-lg ${signalClass} mt-1">${(c.next && c.next !== "WAIT") ? c.next : "NO SIGNAL · SKIP"}</p>
                 <div class="flex flex-wrap gap-1.5 mt-1.5 text-[9px]">
-                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 font-bold">B/S: ${(bsByName[c.name]?.next) || (c.label === "NUMBER (0–9)" && /^[0-9]$/.test(String(c.next)) ? (Number(c.next) >= 5 ? "BIG" : "SMALL") : (c.label === "BIG / SMALL" ? (c.next || "WAIT") : "—"))} ${bsByName[c.name] && bsByName[c.name].tested > 0 ? ` (${(parseFloat(bsByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
-                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-bold">Col: ${(colByName[c.name]?.next) || (c.label === "NUMBER (0–9)" && /^[0-9]$/.test(String(c.next)) ? (Number(c.next) === 0 ? "RED/VIOLET" : Number(c.next) === 5 ? "GREEN/VIOLET" : Number(c.next) % 2 === 0 ? "RED" : "GREEN") : (c.label === "COLOUR" ? (c.next || "WAIT") : "—"))} ${colByName[c.name] && colByName[c.name].tested > 0 ? ` (${(parseFloat(colByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 font-bold">B/S: ${(bsByName[c.name]?.next) || (c.label === "BIG / SMALL" ? (c.next || "WAIT") : "—")} ${bsByName[c.name] && bsByName[c.name].tested > 0 ? ` (${(parseFloat(bsByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-bold">Col: ${(colByName[c.name]?.next) || (c.label === "COLOUR" ? (c.next || "WAIT") : "—")} ${colByName[c.name] && colByName[c.name].tested > 0 ? ` (${(parseFloat(colByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
                     <span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300 font-bold">#: ${(numByName[c.name]?.next) || (c.label === "NUMBER (0–9)" ? (c.next || "—") : "—")} ${numByName[c.name] && numByName[c.name].tested > 0 ? ` (${(parseFloat(numByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
                 </div>
                 <p class="text-[9px] text-slate-400 mt-1">

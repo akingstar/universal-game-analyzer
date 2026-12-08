@@ -4343,6 +4343,19 @@ function renderStrategyHistory(records, baseBet) {
         (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0) ||
         (b.recentWins || 0) - (a.recentWins || 0)
     );
+    if (!allCards.length) {
+        allCards.push(
+            { name: "Historical B/S Estimate", label: "BIG / SMALL", next: estimatedPicks.size,
+                estimatedSize: estimatedPicks.size, wins: 0, losses: 0, tested: 0, rate: 50,
+                estimatePct: estimatedPicks.sizePct, estimateSource: estimatedPicks.source, estimateOnly: true, recent: [] },
+            { name: "Historical Colour Estimate", label: "COLOUR", next: estimatedPicks.colour,
+                estimatedColour: estimatedPicks.colour, wins: 0, losses: 0, tested: 0, rate: 33.3,
+                estimatePct: estimatedPicks.colourPct, estimateSource: estimatedPicks.source, estimateOnly: true, recent: [] },
+            { name: "Historical Number Estimate", label: "NUMBER (0–9)", next: String(estimatedPicks.number),
+                estimatedNumber: estimatedPicks.number, wins: 0, losses: 0, tested: 0, rate: 10,
+                estimatePct: estimatedPicks.numberPct, estimateSource: estimatedPicks.source, estimateOnly: true, recent: [] }
+        );
+    }
     const seenSig = new Set();
     const uniqueCards = allCards.filter(c => {
         const sig = `${c.label}|${c.wins}|${c.losses}|${c.next}|${c.recentWins}`;
@@ -4369,12 +4382,15 @@ function renderStrategyHistory(records, baseBet) {
             const baseline = /NUMBER/i.test(card.label) ? estimatedPicks.numberPct :
                 /COLOUR/i.test(card.label) ? estimatedPicks.colourPct : estimatedPicks.sizePct;
             return { ...card, next,
-                estimatePct: Number.isFinite(Number(card.rate)) ? card.rate : baseline,
-                estimateSource: valid.length ? "CACHED EST." : "PRIOR EST." };
+                estimatePct: Number.isFinite(Number(card.estimatePct)) ? card.estimatePct :
+                    Number.isFinite(Number(card.rate)) ? card.rate : baseline,
+                estimateSource: card.estimateSource || (valid.length ? "CACHED EST." : "PRIOR EST.") };
         }).slice(0, 40);
     const waitingDisplayCards = [];
     const cards = activeDisplayCards;
     window.__wingoLastCards = cards.map(__sanitizeCardMetrics);
+    renderWingoConsensusPanel(cards, valid, Boolean(window.__wingoLiveFeedOkByTimeframe &&
+        window.__wingoLiveFeedOkByTimeframe[tfKey] === true));
     const hiddenWeakCount = allCards.length - cards.length;
 
     if (!cards.length) {
@@ -4807,14 +4823,14 @@ function renderStrategyHistory(records, baseBet) {
         </div>`;
     })()}</div>`;
 
-    const __bsElig = activeDisplayCards.filter(c => c.label === "BIG / SMALL");
+    const __bsElig = activeDisplayCards.filter(c => c.label === "BIG / SMALL" && !c.estimateOnly);
     const __bigV = __bsElig.filter(c => c.next === "BIG").length;
     const __smallV = __bsElig.filter(c => c.next === "SMALL").length;
     const topBS = (__bsElig.length && __bigV !== __smallV)
         ? { next: __bigV > __smallV ? "BIG" : "SMALL", rate: Math.max(__bigV, __smallV) / __bsElig.length * 100, name: "consensus " + Math.max(__bigV, __smallV) + "/" + __bsElig.length }
         : null;
-    const topCol = activeDisplayCards.find(c => c.label === "COLOUR") || null;
-    const topNum = activeDisplayCards.find(c => c.label === "NUMBER (0–9)") || null;
+    const topCol = activeDisplayCards.find(c => c.label === "COLOUR" && !c.estimateOnly) || null;
+    const topNum = activeDisplayCards.find(c => c.label === "NUMBER (0–9)" && !c.estimateOnly) || null;
     const sigEl = document.getElementById("signalBox");
     if (sigEl && topBS) {
         sigEl.textContent = `${topBS.next} · ${topBS.name} strategies (≥40%)`;
@@ -5092,7 +5108,7 @@ function renderDashboardNow() {
         numberFrequencyTopEl.textContent = highestFrequency
             ? "Most frequent: " + mostFrequentNumbers +
               " · " + highestFrequency + " times"
-            : "No number frequency data available";
+            : "PRIOR EST. · 10.0% per digit · no valid sample";
     }
 
     // One immutable experimental prediction for the next period.
@@ -5150,10 +5166,7 @@ function renderDashboardNow() {
     const predictedColour = String(displayPrediction.colour || estimatedPicks.colour);
     const numberPct = estimatedPicks.digitPct[predictedNumber] || 10;
     const sizePct = displayPrediction.size === "BIG" ? estimatedPicks.bigPct : estimatedPicks.smallPct;
-    const predictedColourParts = predictedColour.split("/").map(x => x.trim());
-    const colourPct = estimatedPicks.colours
-        .filter(x => predictedColourParts.includes(x.colour))
-        .reduce((sum, x) => sum + x.pct, 0) || estimatedPicks.colourPct;
+    const colourPct = getWingoColourEventPct(predictedColour, estimatedPicks.digitPct);
     const estimateLabel = liveFeedReady ? "LIVE · HISTORICAL SCORE" : estimatedPicks.source;
 
     const signal = document.getElementById("signalBox");
@@ -5223,8 +5236,8 @@ function renderDashboardNow() {
 
         if (backtestEl) {
             backtestEl.textContent = backtest.rate === null
-                ? "Historical backtest: " + allRecords.length +
-                  " records loaded; insufficient qualifying signals."
+                ? "Historical backtest: 50.0% prior baseline · " + allRecords.length +
+                  " records · no qualifying signals tested."
                 : "Historical backtest: " + backtest.rate.toFixed(1) +
                   "% wins (" + backtest.wins + "/" + backtest.tested +
                   " signals) · WAIT skipped: " + backtest.skipped +
@@ -5235,7 +5248,7 @@ function renderDashboardNow() {
         if (detailEl) {
             const losses = backtest.tested - backtest.wins;
             detailEl.textContent = backtest.rate === null
-                ? "Wins/losses breakdown unavailable until qualifying signals exist."
+                ? "Observed wins/losses: 0/0 · 50.0% neutral reference only; no measured hit rate."
                 : "Wins: " + backtest.wins +
                   " · Losses: " + losses +
                   " · Tested signals: " + backtest.tested +
@@ -5253,8 +5266,8 @@ function renderDashboardNow() {
 
             const lines = options.map(x =>
                 x.threshold + "/10: " +
-                (x.rate === null ? "Insufficient data" :
-                    x.rate.toFixed(1) + "% (" + x.wins + "/" +
+                (x.rate === null ? "50.0% prior baseline (0 tested)" :
+                    x.rate.toFixed(1) + "% (" + x.wins + "/
                     x.tested + "), WAIT " + x.skipped)
             );
 
@@ -5264,7 +5277,7 @@ function renderDashboardNow() {
                     ? " · Strongest tested threshold: " + best.threshold +
                       "/10 (95% lower confidence bound " +
                       best.lowerBound.toFixed(1) + "%)"
-                    : " · No threshold has 30 tested signals yet.") +
+                    : " · No threshold has 30 tested signals yet; prior baseline 50.0%.") +
                 " Historical results only; no future win rate is guaranteed.";
         }
     } catch (error) {
@@ -5307,7 +5320,7 @@ function renderDashboardNow() {
     setText("currentStrategy", strategy === "flat" ? "Flat" : "Martingale");
     setText("configuredStake", String(configuredStake));
     setText("actualWinRate", actualRate);
-    setText("moneyFlowStatus", "Amount analysis uses configured stake simulations only; real bet amounts and payout are not supplied by the live API.");
+    setText("moneyFlowStatus", "No live bet/order-book feed is connected. Crowd figures below are strategy votes or historical sample shares, not real wager amounts.");
 
     const stakeInput = document.getElementById("baseBetSetting");
     const strategyInput = document.getElementById("strategySetting");

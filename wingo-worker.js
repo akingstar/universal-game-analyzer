@@ -98,7 +98,7 @@ function validateWingoPayload(game, data, now = Date.now()) {
   const maxAgeMs = game === "30s" ? 180000 : 300000;
   return {
     records, latestPeriod, ageMs,
-    ageMinutes: ageMs === null ? null : Math.round(ageMs / 60000),
+    ageMinutes: ageMs === null ? null : Number((ageMs / 60000).toFixed(2)),
     maxAgeMs, stale: ageMs === null || ageMs > maxAgeMs
   };
 }
@@ -107,9 +107,10 @@ function isUpstreamAtLeastAsNewAsStored(upstreamPeriod, storedPeriod) {
   try { return BigInt(String(upstreamPeriod)) >= BigInt(String(storedPeriod)); }
   catch (_) { return false; }
 }
-function buildCacheBustedUrl(targetUrl, timestamp = Date.now()) {
+function buildCacheBustedUrl(targetUrl, timestamp = Date.now(), randomValue = Math.random()) {
   const url = new URL(targetUrl);
   url.searchParams.set("ts", String(timestamp));
+  url.searchParams.set("r", String(randomValue).replace(/^0\./, "") || "0");
   return url.toString();
 }
 async function readLatestStoredPeriod(game) {

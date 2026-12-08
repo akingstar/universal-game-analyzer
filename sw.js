@@ -1,4 +1,4 @@
-const CACHE = "quantterminal-v22-roundfix-20261209";
+const CACHE = "quantterminal-v23-historypipe-20261209";
 const CORE = ["/universal-game-analyzer/", "/universal-game-analyzer/index.html"];
 
 self.addEventListener("install", event => {

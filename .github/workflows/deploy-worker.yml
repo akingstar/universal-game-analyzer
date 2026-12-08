@@ -24,3 +24,7 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: deploy
           wranglerVersion: "4.171.0"
+          secrets: |
+            WINGOBOT_API_KEY
+        env:
+          WINGOBOT_API_KEY: ${{ secrets.WINGOBOT_API_KEY }}

@@ -171,8 +171,8 @@ async function saveWingoHistory(tf, records) {
   assert.ok(workerSource.includes("live Firebase history collection:"));
   assert.ok(workerSource.includes('status: "queued"'));
   assert.ok(workerSource.includes('"If-Match": etag'));
-  assert.match(workerSource, /const upstream = await fetchUpstreamWithRetry\(game\);/);
-  assert.match(workerSource, /const targets = \[ENDPOINTS\[game\], FALLBACK_ENDPOINTS\[game\]\]/);
+  assert.match(workerSource, /const upstream = await fetchUpstreamWithRetry\(game, env\);/);
+  assert.match(workerSource, /for \(const url of \[ENDPOINTS\[game\], FALLBACK_ENDPOINTS\[game\]\]\.filter\(Boolean\)\)/);
   assert.doesNotMatch(workerSource, /fetch\(ENDPOINTS\[game\],\s*\{/);
 }
 
@@ -633,7 +633,7 @@ async function saveWingoHistory(tf, records) {
     "Performance recording must cap each timeframe independently"
   );
   assert.ok(
-    source.includes("[...otherTimeframes, ...performance]"),
+    source.includes("[...otherTimeframes, ...cloudPerformance]"),
     "Cloud sync must preserve the other timeframe history"
   );
   assert.ok(
@@ -1002,7 +1002,7 @@ async function saveWingoHistory(tf, records) {
 {
   const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
   assert.match(source, /cs && cs\.ok && cs\.local[\s\S]*?Local only \(/);
-  assert.match(source, /if \(result\.local\)[\s\S]*?Local only \(/);
+  assert.match(source, /CLOUD AUTHORITATIVE/);
   assert.match(source, /NUMBER LEDGER WIN[\s\S]*?NUMBER LEDGER SETTLED/);
   assert.doesNotMatch(source, /"TOTAL WIN " \+ wins/);
 }
@@ -1057,3 +1057,37 @@ async function saveWingoHistory(tf, records) {
 
 console.log("ALL REGRESSION TESTS PASSED");
 fs.rmSync(tmp, { recursive: true, force: true });
+
+/* Cloud-authoritative Worker ingestion and WingoBot API integration. */
+{
+  const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
+  const pwa = fs.readFileSync(path.join(root, "pwa.js"), "utf8");
+  assert.match(worker, /data\?\.history/);
+  assert.match(worker, /api\.wingobot\.com\/v2\/30-sec-game-history/);
+  assert.match(worker, /api\.wingobot\.com\/v2\/1-min-game-history/);
+  assert.match(worker, /env\.WINGOBOT_API_KEY/);
+  assert.match(worker, /predictions\/sync/);
+  assert.match(worker, /Origin not allowed/);
+  assert.match(worker, /If-Match/);
+  assert.match(worker, /CLOUD_HISTORY_VERIFIED/);
+  assert.match(worker, /market !== "NUMBER"/);
+  assert.match(worker, /accepted\.status/);
+  assert.match(app, /cloudKnownPeriods/);
+  assert.match(app, /JSON\.stringify\(\{ locked: cloudCandidates \}\)/);
+  assert.match(app, /predictions\/sync\?game=/);
+  assert.match(app, /payload && payload\.history/);
+  assert.match(app, /cloud sync pending/);
+  assert.doesNotMatch(app, /disabled · local only/);
+  assert.match(app, /cloudLocked = mergeRows/);
+  assert.match(app, /local: false/);
+  assert.match(app, /CLOUD AUTHORITATIVE/);
+  assert.doesNotMatch(app, /const CLOUD_WRITES_ENABLED = true/);
+  assert.match(html, /app\.js\?v=20261209-cloud-authoritative1/);
+  assert.match(html, /pwa\.js\?v=20261209-cloud16/);
+  assert.match(pwa, /sw\.js\?v=20261209-cloud16/);
+  assert.match(sw, /quantterminal-v16-cloud-20261209/);
+  assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
+}

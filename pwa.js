@@ -39,7 +39,9 @@
 
   if (CONFIG.sw && "serviceWorker" in navigator) {
     window.addEventListener("load", function () {
-      navigator.serviceWorker.register(CONFIG.base + "sw.js").catch(function () {});
+      navigator.serviceWorker.register(CONFIG.base + "sw.js?v=20261209-cloud16").catch(function (error) {
+        console.warn("Service worker update failed:", error);
+      });
     });
   }
 

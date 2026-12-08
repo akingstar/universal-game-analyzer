@@ -16,7 +16,7 @@ const FALLBACK_ENDPOINTS = {
 function responseHeaders() {
   return {
     "Access-Control-Allow-Origin": ALLOWED,
-    "Access-Control-Allow-Methods": "GET, OPTIONS",
+    "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
     "Access-Control-Allow-Headers": "Content-Type",
     "Cache-Control": "no-store"
   };
@@ -25,6 +25,8 @@ function responseHeaders() {
 function extractRows(data) {
   const rows = data?.data?.list ||
     data?.data?.records ||
+    data?.data?.history ||
+    data?.history ||
     data?.list ||
     data?.records ||
     [];
@@ -139,13 +141,31 @@ function buildUpstreamHeaderProfiles(targetUrl) {
   ];
 }
 
-async function fetchUpstreamWithRetry(game) {
+async function fetchUpstreamWithRetry(game, env = {}) {
   const retryable = new Set([408, 425, 429, 500, 502, 503, 504]);
-  const targets = [ENDPOINTS[game], FALLBACK_ENDPOINTS[game]].filter(Boolean);
+  const botEndpoint = game === "30s"
+    ? "https://api.wingobot.com/v2/30-sec-game-history"
+    : "https://api.wingobot.com/v2/1-min-game-history";
+  const targets = [];
+  if (typeof env.WINGOBOT_API_KEY === "string" && env.WINGOBOT_API_KEY.trim()) {
+    targets.push({
+      url: botEndpoint,
+      headers: {
+        "Accept": "application/json",
+        "Authorization": "Bearer " + env.WINGOBOT_API_KEY.trim(),
+        "Cache-Control": "no-cache",
+        "User-Agent": "AK-WinGo-Cloud-Collector/1.0"
+      }
+    });
+  }
+  for (const url of [ENDPOINTS[game], FALLBACK_ENDPOINTS[game]].filter(Boolean)) {
+    targets.push({ url, headers: null });
+  }
   let lastError;
 
-  for (const targetUrl of targets) {
-    const profiles = buildUpstreamHeaderProfiles(targetUrl);
+  for (const target of targets) {
+    const targetUrl = target.url;
+    const profiles = target.headers ? [target.headers] : buildUpstreamHeaderProfiles(targetUrl);
 
     for (let attempt = 1; attempt <= 3; attempt++) {
       const headers = profiles[(attempt - 1) % profiles.length];
@@ -206,11 +226,11 @@ async function fetchUpstreamWithRetry(game) {
   throw lastError || new Error(game + " upstream unavailable");
 }
 
-async function collectGame(game, suppliedData = null) {
+async function collectGame(game, suppliedData = null, env = {}) {
   let data = suppliedData;
 
   if (data === null) {
-    const upstream = await fetchUpstreamWithRetry(game);
+    const upstream = await fetchUpstreamWithRetry(game, env);
     data = await upstream.json();
   }
 
@@ -745,14 +765,180 @@ async function autoPredictAndSettle(game) {
     nextPeriod
   };
 }
-async function collectBoth() {
+async function syncPredictionLedger(game, incoming) {
+  if (!["30s", "1m"].includes(game)) throw new Error("Invalid prediction timeframe");
+  const base = FIREBASE + "/universal-game-analyzer/";
+  const historyUrl = base + "history/wingo_" + game + ".json";
+  const lockUrl = base + "predictions/locked/" + game + "/byPeriod.json";
+  const perfUrl = base + "predictions/performance/" + game + "/byPeriod.json";
+  const [historyResponse, lockResponse, perfResponse] = await Promise.all([
+    fetch(historyUrl, { headers: { "Accept": "application/json" }, cf: { cacheTtl: 0 } }),
+    fetch(lockUrl, { headers: { "X-Firebase-ETag": "true" }, cf: { cacheTtl: 0 } }),
+    fetch(perfUrl, { headers: { "X-Firebase-ETag": "true" }, cf: { cacheTtl: 0 } })
+  ]);
+  if (!historyResponse.ok || !lockResponse.ok || !perfResponse.ok)
+    throw new Error("Firebase cloud ledger read failed: " +
+      [historyResponse.status, lockResponse.status, perfResponse.status].join("/"));
+  const [historyObject, lockRaw, perfRaw] = await Promise.all([
+    historyResponse.json(), lockResponse.json(), perfResponse.json()
+  ]);
+  const lockEtag = lockResponse.headers.get("ETag");
+  const perfEtag = perfResponse.headers.get("ETag");
+  if (!lockEtag || !perfEtag) throw new Error("Firebase ETag missing; cloud write refused");
+  const lockObject = lockRaw && typeof lockRaw === "object" && !Array.isArray(lockRaw) ? lockRaw : {};
+  const perfObject = perfRaw && typeof perfRaw === "object" && !Array.isArray(perfRaw) ? perfRaw : {};
+  const history = new Map();
+  const historyConflicts = new Set();
+  for (const [key, row] of Object.entries(historyObject || {})) {
+    const rawPeriod = String(row?.issueNumber ?? row?.period ?? key);
+    const digit = workerActualDigit(row?.number ?? row?.result);
+    if (!/^\d+$/.test(rawPeriod) || digit === null) continue;
+    const period = BigInt(rawPeriod).toString();
+    if (historyConflicts.has(period)) continue;
+    if (history.has(period) && history.get(period) !== digit) {
+      history.delete(period);
+      historyConflicts.add(period);
+    } else if (!history.has(period)) {
+      history.set(period, digit);
+    }
+  }
+  if (!history.size) throw new Error("Cloud history is empty; refusing prediction sync");
+  const sortedPeriods = [...history.keys()].sort((a, b) => BigInt(a) < BigInt(b) ? -1 : 1);
+  const latestPeriod = sortedPeriods[sortedPeriods.length - 1];
+  const nextPeriod = (BigInt(latestPeriod) + 1n).toString().padStart(latestPeriod.length, "0");
+  const lockPatch = Object.create(null);
+  const perfPatch = Object.create(null);
+  const incomingRows = Array.isArray(incoming?.locked) ? incoming.locked.slice(0, 1000) : [];
+  for (const raw of incomingRows) {
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) continue;
+    const rawPeriod = String(raw.period ?? "");
+    const number = workerActualDigit(raw.number);
+    if (!/^\d+$/.test(rawPeriod) || number === null) continue;
+    const period = BigInt(rawPeriod).toString();
+    const status = String(raw.status || "").toUpperCase();
+    const market = String(raw.market || "NUMBER").toUpperCase();
+    if (market !== "NUMBER") continue;
+    const existing = lockObject[period];
+    if (existing && ["MATCH", "MISS", "EXPIRED"].includes(String(existing.status || "").toUpperCase())) continue;
+    const actual = history.get(period);
+    let accepted;
+    if (actual !== undefined) {
+      const expectedStatus = actual === number ? "MATCH" : "MISS";
+      const suppliedActual = workerActualDigit(raw.actualNumber ?? raw.settlementRecord?.number);
+      if (suppliedActual !== null && suppliedActual !== actual) continue;
+      if (status !== "PENDING" && status !== expectedStatus) continue;
+      accepted = {
+        ...(existing || {}), ...raw, period, number, actualNumber: actual,
+        size: number >= 5 ? "BIG" : "SMALL",
+        actualSize: actual >= 5 ? "BIG" : "SMALL",
+        actualColour: actual === 0 ? "RED/VIOLET" : actual === 5 ? "GREEN/VIOLET" : actual % 2 === 0 ? "RED" : "GREEN",
+        status: expectedStatus, settlementSource: "CLOUD_HISTORY_VERIFIED",
+        evaluatedAt: raw.evaluatedAt || new Date().toISOString()
+      };
+    } else {
+      if (status !== "PENDING" ||
+          (BigInt(period) <= BigInt(latestPeriod) || BigInt(period) > BigInt(latestPeriod) + 2n) ||
+          raw.signalAllowed !== true ||
+          !String(raw.model || "").startsWith("history-v8-") ||
+          Number(raw.sampleSize) < 250 ||
+          !Number.isFinite(Number(raw.validationScore)) ||
+          Number(raw.validationScore) < 0 || Number(raw.validationScore) > 100) continue;
+      accepted = { ...(existing || {}), ...raw, period, number, status: "PENDING",
+        createdAt: raw.createdAt || new Date().toISOString() };
+    }
+    if (!existing ||
+        (String(existing.status || "").toUpperCase() === "PENDING" &&
+         ["MATCH", "MISS"].includes(String(accepted.status || "").toUpperCase())))
+      lockPatch[period] = accepted;
+  }
+  const mergedLocks = { ...lockObject, ...lockPatch };
+  for (const [period, item] of Object.entries(mergedLocks)) {
+    if (!item || String(item.market || "NUMBER").toUpperCase() !== "NUMBER" ||
+        !["MATCH", "MISS"].includes(String(item.status || "").toUpperCase())) continue;
+    const key = BigInt(String(item.period || period)).toString();
+    const actual = history.get(key);
+    const predicted = workerActualDigit(item.number);
+    if (actual === undefined || predicted === null || workerActualDigit(item.actualNumber) !== actual) continue;
+    const expectedStatus = actual === predicted ? "MATCH" : "MISS";
+    if (String(item.status).toUpperCase() !== expectedStatus) continue;
+    const oldPerf = perfObject[period];
+    if (oldPerf) {
+      const oldActual = workerActualDigit(oldPerf.actualNumber);
+      const oldPredicted = workerActualDigit(oldPerf.number);
+      if ((oldActual !== null && oldActual !== actual) ||
+          (oldPredicted !== null && oldPredicted !== predicted)) continue;
+    }
+    const nextPerformance = {
+      ...(oldPerf || {}), timeframe: game, period, market: item.market || "NUMBER",
+      signalAllowed: item.signalAllowed === true, number: predicted, actualNumber: actual,
+      size: predicted >= 5 ? "BIG" : "SMALL",
+      actualSize: actual >= 5 ? "BIG" : "SMALL",
+      colour: item.colour || (predicted === 0 ? "RED/VIOLET" : predicted === 5 ? "GREEN/VIOLET" : predicted % 2 === 0 ? "RED" : "GREEN"),
+      actualColour: actual === 0 ? "RED/VIOLET" : actual === 5 ? "GREEN/VIOLET" : actual % 2 === 0 ? "RED" : "GREEN",
+      status: expectedStatus, model: String(item.model || "unknown"),
+      top3Numbers: Array.isArray(item.top3Numbers) ? item.top3Numbers.slice(0, 3) : [predicted],
+      evaluatedAt: item.evaluatedAt || new Date().toISOString()
+    };
+    if (!oldPerf ||
+        workerActualDigit(oldPerf.number) !== predicted ||
+        workerActualDigit(oldPerf.actualNumber) !== actual ||
+        String(oldPerf.status || "").toUpperCase() !== expectedStatus ||
+        String(oldPerf.market || "NUMBER").toUpperCase() !== String(nextPerformance.market).toUpperCase() ||
+        String(oldPerf.model || "") !== String(nextPerformance.model || "")) {
+      perfPatch[period] = nextPerformance;
+    }
+  }
+  if (Object.keys(lockPatch).length) {
+    const saved = await fetch(lockUrl, {
+      method: "PUT", headers: { "Content-Type": "application/json", "If-Match": lockEtag },
+      body: JSON.stringify({ ...lockObject, ...lockPatch }), cf: { cacheTtl: 0 }
+    });
+    if (saved.status === 412) throw new Error("Cloud locked ledger changed concurrently; retry");
+    if (!saved.ok) throw new Error("Cloud locked ledger write HTTP " + saved.status);
+  }
+  if (Object.keys(perfPatch).length) {
+    const saved = await fetch(perfUrl, {
+      method: "PUT", headers: { "Content-Type": "application/json", "If-Match": perfEtag },
+      body: JSON.stringify({ ...perfObject, ...perfPatch }), cf: { cacheTtl: 0 }
+    });
+    if (saved.status === 412) throw new Error("Cloud performance ledger changed concurrently; retry");
+    if (!saved.ok) throw new Error("Cloud performance ledger write HTTP " + saved.status);
+  }
+  if (Object.keys(lockPatch).length || Object.keys(perfPatch).length) {
+    const [verifyLockResponse, verifyPerfResponse] = await Promise.all([
+      fetch(lockUrl, { cache: "no-store", cf: { cacheTtl: 0 } }),
+      fetch(perfUrl, { cache: "no-store", cf: { cacheTtl: 0 } })
+    ]);
+    if (!verifyLockResponse.ok || !verifyPerfResponse.ok)
+      throw new Error("Cloud write verification read failed");
+    const [verifyLocks, verifyPerf] = await Promise.all([
+      verifyLockResponse.json(), verifyPerfResponse.json()
+    ]);
+    for (const key of Object.keys(lockPatch)) {
+      if (!verifyLocks || !verifyLocks[key] ||
+          String(verifyLocks[key].status) !== String(lockPatch[key].status))
+        throw new Error("Cloud locked ledger verification failed for " + key);
+    }
+    for (const key of Object.keys(perfPatch)) {
+      if (!verifyPerf || !verifyPerf[key] ||
+          String(verifyPerf[key].status) !== String(perfPatch[key].status))
+        throw new Error("Cloud performance verification failed for " + key);
+    }
+  }
+  return { ok: true, game, latestPeriod, nextPeriod,
+    lockedAccepted: Object.keys(lockPatch).length,
+    performanceVerified: Object.keys(perfPatch).length,
+    cloudLockedTotal: Object.keys(mergedLocks).length };
+}
+
+async function collectBoth(env = {}) {
   const startedAt = new Date().toISOString();
   const games = {};
 
   // Run one upstream collection at a time to avoid parallel request bursts.
   for (const game of ["30s", "1m"]) {
     try {
-      const result = await collectGame(game);
+      const result = await collectGame(game, null, env);
       let autoPred = null;
       try { autoPred = await autoPredictAndSettle(game); } catch (e) { autoPred = { ok: false, error: String(e) }; }
       games[game] = {
@@ -802,13 +988,28 @@ export default {
     if (request.method === "OPTIONS")
       return new Response(null, { headers });
 
+    const requestUrl = new URL(request.url);
+    if (request.method === "POST" && requestUrl.pathname.endsWith("/predictions/sync")) {
+      if ((request.headers.get("Origin") || "") !== ALLOWED)
+        return Response.json({ error: "Origin not allowed" }, { status: 403, headers });
+      const game = requestUrl.searchParams.get("game") || "";
+      try {
+        const size = Number(request.headers.get("Content-Length") || 0);
+        if (size > 524288) throw new Error("Payload too large");
+        const body = await request.json();
+        const result = await syncPredictionLedger(game, body);
+        return Response.json(result, { headers });
+      } catch (error) {
+        return Response.json({ ok: false, game,
+          error: String(error.message || error).slice(0, 240) }, { status: 502, headers });
+      }
+    }
+
     if (request.method !== "GET")
       return Response.json(
         { error: "Method not allowed" },
         { status: 405, headers }
       );
-
-    const requestUrl = new URL(request.url);
 
     if (requestUrl.searchParams.get("status") === "1") {
       try {
@@ -876,7 +1077,7 @@ export default {
     try {
       // Use the same primary + fallback retry policy as scheduled collection.
       // A primary-host outage must not disable the live dashboard route.
-      const upstream = await fetchUpstreamWithRetry(game);
+      const upstream = await fetchUpstreamWithRetry(game, env);
 
       if (!upstream.ok)
         throw new Error("Upstream HTTP " + upstream.status);
@@ -953,6 +1154,6 @@ export default {
   },
 
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(collectBoth());
+    ctx.waitUntil(collectBoth(env));
   }
 };

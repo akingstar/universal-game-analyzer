@@ -2916,13 +2916,10 @@ function applyStrategyMeta(meta) {
     // Strategy metadata is calculated from saved history; it must never overwrite
     // the live call while the current Worker feed is stale or unavailable.
     if (!liveReady) {
-        const sigEl = document.getElementById("signalBox");
-        if (sigEl) {
-            sigEl.textContent = "WAIT";
-            sigEl.className = "text-2xl font-black text-amber-400";
-        }
-        window.__wingoSignalStrength = "";
-        window.__wingoActionHint = "";
+        // Preserve the separately labeled cached estimate already rendered by
+        // the dashboard; metadata must not replace it with a dead-end WAIT.
+        window.__wingoSignalStrength = "UNVERIFIED";
+        window.__wingoActionHint = "ESTIMATE ONLY · LIVE ACTION DISABLED";
         return;
     }
     const sigEl = document.getElementById("signalBox");

@@ -1080,7 +1080,8 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(worker, /Origin not allowed/);
   assert.doesNotMatch(worker, /If-Match|history\/wingo_/,
     "The live history route no longer writes or reads cached draw history");
-  assert.match(worker, /CLOUD_HISTORY_VERIFIED/);
+  assert.doesNotMatch(worker, /CLOUD_HISTORY_VERIFIED/,
+    "Cached draw-history verification path must remain removed");
   assert.match(worker, /market !== "NUMBER"/);
   assert.match(worker, /accepted\.status/);
   assert.match(app, /cloudKnownPeriods/);

@@ -142,7 +142,7 @@ async function saveWingoHistory(tf, records) {
 {
   const workerSource = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
   const start = workerSource.indexOf("function getWingoPeriodAgeMs(");
-  const end = workerSource.indexOf("\nfunction assertFreshWingoPayload", start);
+  const end = workerSource.indexOf("\nfunction validateWingoPayload", start);
   assert.notStrictEqual(start, -1, "Wingo period freshness helper missing");
   assert.notStrictEqual(end, -1, "Wingo period freshness helper boundary missing");
   const sandbox = { Date, Math };

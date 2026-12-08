@@ -940,7 +940,8 @@ async function saveWingoHistory(tf, records) {
   const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
   assert.match(source, /liveFeedReady && winSide && topHist && topHist\.next === winSide/);
   assert.match(source, /BEST HISTORY PICK: WAIT · FEED STALE/);
-  assert.match(source, /Removed: this legacy card inferred BIG\/SMALL directly from digit-pattern twins/);
+  assert.match(source, /Legacy digit-pattern twin removed: it incorrectly inferred BIG\\/SMALL/);
+  assert.doesNotMatch(source, /const digTwin = scanTwin\(nums/);
   assert.doesNotMatch(source, /AI REAL SIGNAL: \\$\{aiRes\.bsLabel\}[^\n]*#\\\$\{aiRes\.digit\}/);
   assert.doesNotMatch(source, /masterRes\.colVotes\)\} · #\\\$\{masterRes\.num\}/);
 }

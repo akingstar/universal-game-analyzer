@@ -4873,9 +4873,9 @@ function renderStrategyHistory(records, baseBet) {
                 : `🤖 AI FILTER: WAIT (Edge ${aiRes.bsConf}% ${!aiMatchesTop ? "≠ Top Strategy" : "< 56%"} · Skip weak round)`)
             : "";
         const masterRes = computeMasterCompressed(
-            activeDisplayCards.filter(c => c.label === "BIG / SMALL"),
-            activeDisplayCards.filter(c => c.label === "COLOUR"),
-            activeDisplayCards.filter(c => c.label === "NUMBER (0–9)"),
+            activeDisplayCards.filter(c => c.label === "BIG / SMALL" && !c.estimateOnly),
+            activeDisplayCards.filter(c => c.label === "COLOUR" && !c.estimateOnly),
+            activeDisplayCards.filter(c => c.label === "NUMBER (0–9)" && !c.estimateOnly),
             sizeSequence
         );
         _masterLine = masterRes

@@ -1104,6 +1104,8 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(worker, /signalAllowed: false/);
   assert.match(worker, /X-Wingo-Feed": "STALE-FALLBACK"/);
   assert.match(worker, /history: records/);
+  assert.match(worker, /lastKnown\[game\] = fallback\.meta/);
+  assert.match(worker, /lastKnown,/);
   assert.match(app, /sourceMeta\.stale === true/);
   assert.match(app, /last result .* min old/);
   assert.match(app, /FEED STALE · WAIT · cached/);

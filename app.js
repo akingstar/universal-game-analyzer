@@ -2593,7 +2593,7 @@ function getWingoColourEventPct(colour, digitPct) {
 
 function calculateWingoConsensusWeightage(cards, records) {
     const validRows = (Array.isArray(records) ? records : [])
-        .filter(row => row && /^\\d+$/.test(String(row.period ?? row.issueNumber ?? "")) &&
+        .filter(row => row && /^\d+$/.test(String(row.period ?? row.issueNumber ?? "")) &&
             Number.isInteger(Number(row.number)) && Number(row.number) >= 0 && Number(row.number) <= 9)
         .slice().sort((a, b) => {
             const x = BigInt(a.period ?? a.issueNumber), y = BigInt(b.period ?? b.issueNumber);
@@ -2615,7 +2615,7 @@ function calculateWingoConsensusWeightage(cards, records) {
     };
     const bs = summarize(votesFor("BIG / SMALL", value => value === "BIG" || value === "SMALL"), ["BIG", "SMALL"],
         (category, n) => category === "BIG" ? n >= 5 : n < 5, { BIG: 50, SMALL: 50 });
-    const colour = summarize(votesFor("COLOUR", value => /^(RED|GREEN|VIOLET)(\\/(RED|GREEN|VIOLET))*$/.test(value)), ["RED", "GREEN", "VIOLET"],
+    const colour = summarize(votesFor("COLOUR", value => /^(RED|GREEN|VIOLET)(\/(RED|GREEN|VIOLET))*$/.test(value)), ["RED", "GREEN", "VIOLET"],
         (category, n) => category === "RED" ? [0, 2, 4, 6, 8].includes(n) : category === "GREEN" ? [1, 3, 5, 7, 9].includes(n) : [0, 5].includes(n),
         { RED: 33.3, GREEN: 33.3, VIOLET: 33.4 });
     const numberVotes = votesFor("NUMBER (0–9)", value => /^[0-9]$/.test(value));

@@ -2578,7 +2578,8 @@ function estimateWingoHistoricalPicks(records) {
 }
 
 function formatWingoPct(value, fallback = 50) {
-    const number = Number(value);
+    const missing = value === null || value === undefined || String(value).trim() === "";
+    const number = missing ? NaN : Number(value);
     const safe = Number.isFinite(number) ? number : fallback;
     return Math.min(100, Math.max(0, safe)).toFixed(1) + "%";
 }
@@ -2706,7 +2707,8 @@ function __sanitizeCardMetrics(card) {
         recentWins: recent.slice(-10).filter(row => row.pass === true).length,
         rate, edge, next: normalizeSignal(source.next),
         rawNext: normalizeSignal(source.rawNext, normalizeSignal(source.next)), recent,
-        estimatePct: Number.isFinite(Number(source.estimatePct)) ? clamp(Number(source.estimatePct), 0, 100) : rate,
+        estimatePct: source.estimatePct !== null && source.estimatePct !== "" &&
+            Number.isFinite(Number(source.estimatePct)) ? clamp(Number(source.estimatePct), 0, 100) : rate,
         estimateSource: cleanText(source.estimateSource, "PRIOR EST.") };
 }
 

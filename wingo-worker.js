@@ -226,6 +226,44 @@ async function fetchUpstreamWithRetry(game, env = {}) {
   throw lastError || new Error(game + " upstream unavailable");
 }
 
+async function readLastKnownHistory(game, error) {
+  const url = FIREBASE + "/universal-game-analyzer/history/wingo_" + game + ".json";
+  const response = await fetch(url, {
+    headers: { "Accept": "application/json" },
+    cf: { cacheTtl: 0, cacheEverything: false }
+  });
+  if (!response.ok) throw new Error(game + " Firebase fallback HTTP " + response.status);
+  const stored = await response.json();
+  const rows = stored && typeof stored === "object" && !Array.isArray(stored)
+    ? Object.values(stored) : [];
+  const records = rows.map(normalize).filter(Boolean);
+  records.sort((a, b) => {
+    const x = BigInt(a.issueNumber), y = BigInt(b.issueNumber);
+    return x > y ? -1 : x < y ? 1 : 0;
+  });
+  if (!records.length) throw new Error(game + " has no last-known Firebase history");
+  const latestPeriod = records[0].issueNumber;
+  const ageMs = getWingoPeriodAgeMs(latestPeriod);
+  return {
+    history: records,
+    meta: {
+      game,
+      stale: true,
+      live: false,
+      source: "firebase-last-known",
+      upstreamStatus: "unavailable-or-stale",
+      upstreamError: String(error && error.message || error || "upstream unavailable").slice(0, 240),
+      latestPeriod,
+      ageMinutes: ageMs === null ? null : Math.round(ageMs / 60000),
+      returnedRecords: records.length,
+      historyComplete: true,
+      historyScope: "stored-history",
+      signalAllowed: false,
+      note: "Last-known history is display/backtest-only. Fresh upstream data is required for live signals."
+    }
+  };
+}
+
 async function collectGame(game, suppliedData = null, env = {}) {
   let data = suppliedData;
 
@@ -1145,11 +1183,24 @@ export default {
       });
 
     } catch (error) {
-      return Response.json({
-        error: "Upstream history unavailable",
-        game,
-        detail: String(error.message || error)
-      }, { status: 502, headers });
+      console.warn("Wingo live route falling back to last-known history:", game,
+        String(error && error.message || error));
+      try {
+        const fallback = await readLastKnownHistory(game, error);
+        return Response.json(fallback, {
+          status: 200,
+          headers: { ...headers, "X-Wingo-Feed": "STALE-FALLBACK" }
+        });
+      } catch (fallbackError) {
+        return Response.json({
+          error: "Upstream history unavailable",
+          game,
+          stale: true,
+          source: "none",
+          detail: String(error.message || error),
+          fallbackError: String(fallbackError.message || fallbackError)
+        }, { status: 502, headers });
+      }
     }
   },
 

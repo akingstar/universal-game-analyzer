@@ -922,12 +922,14 @@ async function saveWingoHistory(tf, records) {
     { period: "10", pred: "RED", actual: "GREEN", pass: false }
   ], 999);
   assert.strictEqual(rendered.cur, 0, "page index must clamp to available pages");
-  assert.ok(rendered.body.includes("&lt;script&gt;"),
-    "history table must HTML-escape untrusted signal values");
   assert.ok(!rendered.body.includes("<script>"),
     "history table must not inject untrusted HTML");
   assert.ok(rendered.body.includes(">—</td>"),
-    "missing history values must render as em dashes");
+    "invalid and missing history values must render as em dashes");
+  assert.match(source, /window\.__wingoLastCards = cards\.map\(__sanitizeCardMetrics\)/,
+    "global strategy cards must be sanitized before exposure");
+  assert.match(source, /window\.__strategyCardsCache\[cacheKey\] = window\.__wingoLastCards\.map\(__sanitizeCardMetrics\)/,
+    "cached strategy cards must retain sanitized data");
   assert.ok(!rendered.body.includes("period></td>"),
     "invalid-period history rows must be omitted");
   assert.strictEqual(rendered.start, 1);

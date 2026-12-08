@@ -1396,4 +1396,17 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.doesNotMatch(source, /getWingoClientPeriodAgeMs/);
 }
 
+
+// Archived Firebase results feed strategy/backtest analytics without becoming live input.
+{
+  const source = fs.readFileSync("app.js", "utf8");
+  assert.match(source, /async function fetchWingoArchivedHistory\(tf\)/);
+  assert.match(source, /history\/wingo_" \+ tf \+ "\.json/);
+  assert.match(source, /const analyticsRecords = mergeWingoRecords\(archivedRecords, liveRecords\)/);
+  assert.match(source, /latestLiveWingoRecordsByTimeframe\[tf\] = liveRecords/);
+  assert.match(source, /latestWingoRecordsByTimeframe\[tf\] = analyticsRecords/);
+  assert.match(source, /getLockedWingoPrediction\(tf, liveRecords, trustedLiveRecords\)/);
+  assert.match(source, /const retainedHistory = Array\.isArray\(latestWingoRecordsByTimeframe\[tf\]\)/);
+}
+
 console.log("ALL REGRESSION TESTS PASSED");

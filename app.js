@@ -4813,7 +4813,12 @@ function renderDashboardNow() {
         window.__wingoLiveFeedOkByTimeframe[tf] === true &&
         rawLive.length
     );
-    const liveSource = liveFeedReady ? rawLive : [];
+    // Keep cached history visible for descriptive analytics while offline.
+    // All prediction paths below remain gated by liveFeedReady.
+    const liveSource = liveFeedReady
+        ? rawLive
+        : (Array.isArray(latestWingoRecordsByTimeframe[tf])
+            ? latestWingoRecordsByTimeframe[tf] : []);
 
     const liveByPeriod = new Map();
 

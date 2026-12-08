@@ -922,5 +922,16 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /bsLabel = !bsPrediction \|\| bsPrediction\.status === "EXPIRED"[\s\S]*?"NO BET"/);
 }
 
+
+
+// BIG/SMALL, colour and digit predictions must remain separate markets.
+{
+  const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  assert.match(source, /const pickedMarkets = \[bestBS, bestCol\]\.filter\(Boolean\)/);
+  assert.doesNotMatch(source, /c\.label === "NUMBER \(0–9\)" && \/\^\[0-9\]\$\/\.test\(String\(c\.next\)\) \? \(Number\(c\.next\) >= 5 \? "BIG" : "SMALL"\)/);
+  assert.doesNotMatch(source, /c\.label === "NUMBER \(0–9\)" && \/\^\[0-9\]\$\/\.test\(String\(c\.next\)\) \? \(Number\(c\.next\) === 0/);
+  assert.match(source, /c\.label !== "NUMBER \(0–9\)" && !pickedMarkets\.includes\(c\)/);
+}
+
 console.log("ALL REGRESSION TESTS PASSED");
 fs.rmSync(tmp, { recursive: true, force: true });

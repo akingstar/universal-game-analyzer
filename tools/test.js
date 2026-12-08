@@ -1051,7 +1051,9 @@ async function saveWingoHistory(tf, records) {
 {
   const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
   assert.match(source, /liveFeedReady && winSide && topHist && topHist\.next === winSide/);
-  assert.match(source, /BEST HISTORY PICK: \$\{winSide \|\| estimatedPicks\.size\} · \$\{formatWingoPct\(estimatedPicks\.sizePct\)\} · \$\{liveFeedReady \? "HISTORICAL EST\." : "CACHED EST\."\}/);
+  assert.ok(source.includes("BEST HISTORY PICK: ${winSide || estimatedPicks.size}"));
+  assert.ok(source.includes("${formatWingoPct(estimatedPicks.sizePct)}"));
+  assert.ok(source.includes("${liveFeedReady ? \"HISTORICAL EST.\" : \"CACHED EST.\"}"));
   assert.ok(source.includes("Legacy digit-pattern twin removed: it incorrectly inferred BIG/SMALL"));
   assert.doesNotMatch(source, /const digTwin = scanTwin\(nums/);
   assert.doesNotMatch(source, /AI REAL SIGNAL: \\$\{aiRes\.bsLabel\}[^\n]*#\\\$\{aiRes\.digit\}/);

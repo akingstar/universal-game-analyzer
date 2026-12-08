@@ -844,6 +844,96 @@ async function saveWingoHistory(tf, records) {
   assert.doesNotMatch(worker, /lockPatch\[nextPeriod\]\s*=/,
     "Research-only Worker model must not create locked user predictions");
 }
+// Strategy card sanitization and paginated history rendering.
+{
+  const vm = require("vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  const escapeStart = source.indexOf("function escapeHtml(");
+  const sanitizeStart = source.indexOf("function __sanitizeCardMetrics(");
+  const sanitizeEnd = source.indexOf("\nlet martingaleSimulationCache", sanitizeStart);
+  const renderStart = source.indexOf("function renderStratPageHtml(");
+  const renderEnd = source.indexOf("\nfunction turnStratPage", renderStart);
+  assert.ok(escapeStart >= 0 && sanitizeStart > escapeStart && sanitizeEnd > sanitizeStart,
+    "escapeHtml and __sanitizeCardMetrics helpers must exist");
+  assert.ok(renderStart >= 0 && renderEnd > renderStart,
+    "renderStratPageHtml helper must exist");
+
+  const sandbox = { String, Number, Math, Array, Set, Object };
+  vm.runInNewContext(
+    source.slice(escapeStart, sanitizeStart) +
+    source.slice(sanitizeStart, sanitizeEnd) +
+    source.slice(renderStart, renderEnd) +
+    "\nthis.sanitize = __sanitizeCardMetrics; this.render = renderStratPageHtml;",
+    sandbox
+  );
+
+  const clean = sandbox.sanitize({
+    name: "  Strategy   One ",
+    label: " BIG   / SMALL ",
+    wins: 8.8,
+    losses: 4.2,
+    tested: 99,
+    rate: NaN,
+    edge: Infinity,
+    next: "  small ",
+    rawNext: "not-a-signal",
+    recentWins: 99,
+    recent: [
+      { period: "100", signal: "BIG", actual: "BIG", pass: true },
+      { period: "101", pred: "SMALL", actual: "BIG", pass: false },
+      { period: "101", pred: "BIG", actual: "BIG", pass: true },
+      { period: "", signal: "BIG", actual: "BIG", pass: true },
+      { period: "102", signal: "<img src=x>", actual: null }
+    ]
+  });
+
+  assert.strictEqual(clean.name, "Strategy One");
+  assert.strictEqual(clean.label, "BIG / SMALL");
+  assert.strictEqual(clean.wins, 8);
+  assert.strictEqual(clean.losses, 4);
+  assert.strictEqual(clean.tested, 3,
+    "tested must be bounded by valid unique recent rows and wins + losses");
+  assert.strictEqual(clean.rate, 66.67, "invalid rate must fall back to wins / settled");
+  assert.strictEqual(clean.edge, 16.67, "invalid edge must fall back to rate - 50");
+  assert.strictEqual(clean.next, "SMALL");
+  assert.strictEqual(clean.rawNext, "WAIT");
+  assert.strictEqual(clean.recent.length, 3, "empty and duplicate periods must be removed");
+  assert.strictEqual(clean.recent[1].pred, "BIG",
+    "duplicate period must preserve the newest row");
+  assert.strictEqual(clean.recent[2].pred, "—",
+    "invalid prediction must use the safe fallback");
+  assert.strictEqual(clean.recent[2].actual, "—",
+    "missing actual must use the safe fallback");
+  assert.strictEqual(clean.recentWins, 2,
+    "recentWins must be reconciled from the last ten unique rows");
+
+  const clamped = sandbox.sanitize({
+    wins: 10, losses: 0, tested: 10, rate: 180, edge: -250,
+    next: "unexpected", recent: [{ period: "1", signal: "BIG", actual: "BIG", pass: true }]
+  });
+  assert.strictEqual(clamped.tested, 1);
+  assert.strictEqual(clamped.rate, 100);
+  assert.strictEqual(clamped.edge, -100);
+  assert.strictEqual(clamped.next, "WAIT");
+
+  const rendered = sandbox.render([
+    { period: "9", signal: "<script>alert(1)</script>", actual: null },
+    { period: "", signal: "BIG", actual: "SMALL", pass: false },
+    { period: "10", pred: "RED", actual: "GREEN", pass: false }
+  ], 999);
+  assert.strictEqual(rendered.cur, 0, "page index must clamp to available pages");
+  assert.ok(rendered.body.includes("&lt;script&gt;"),
+    "history table must HTML-escape untrusted signal values");
+  assert.ok(!rendered.body.includes("<script>"),
+    "history table must not inject untrusted HTML");
+  assert.ok(rendered.body.includes(">—</td>"),
+    "missing history values must render as em dashes");
+  assert.ok(!rendered.body.includes("period></td>"),
+    "invalid-period history rows must be omitted");
+  assert.strictEqual(rendered.start, 1);
+  assert.strictEqual(rendered.end, 2);
+}
+
 // Strategy Ensemble + Behaviour Matrix Tests (A, B, C)
 {
   const ensVm = require("vm");

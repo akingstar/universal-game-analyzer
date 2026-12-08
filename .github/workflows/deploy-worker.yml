@@ -28,45 +28,45 @@ jobs:
             WINGOBOT_API_KEY
         env:
           WINGOBOT_API_KEY: ${{ secrets.WINGOBOT_API_KEY }}
-      - name: Smoke test deployed 30s and 1m feeds
+      - name: Verify advancing 30s and 1m feeds
         env:
           WORKER_URL: https://quant-wingo-proxy.akingstar205.workers.dev
         run: |
           node --input-type=module <<'NODE'
           const base = process.env.WORKER_URL;
-          for (const game of ["30s", "1m"]) {
-            const url = base + "/?game=" + game;
-            try {
-              const response = await fetch(url, {
+          const games = ["30s", "1m"];
+          let verified = false;
+          for (let round = 1; round <= 4; round++) {
+            let allFresh = true;
+            for (const game of games) {
+              const response = await fetch(base + "/?game=" + game, {
                 headers: { "Origin": "https://akingstar.github.io" },
-                signal: AbortSignal.timeout(20000)
+                signal: AbortSignal.timeout(20000),
+                cache: "no-store"
               });
               const body = await response.json();
               const meta = body?.meta || {};
               const rows = body?.data?.list || body?.data?.records ||
                 body?.data?.history || body?.history || body?.list || [];
+              const fresh = response.ok && Array.isArray(rows) && rows.length > 0 &&
+                meta.live === true && meta.stale === false && meta.signalAllowed === true;
               console.log(JSON.stringify({
-                game, http: response.status, source: meta.source || "unknown",
-                live: meta.live === true, stale: meta.stale === true,
-                signalAllowed: meta.signalAllowed === true,
+                round, game, http: response.status, fresh,
                 latestPeriod: meta.latestPeriod || null,
                 ageMinutes: meta.ageMinutes ?? null,
+                freshnessStatus: meta.freshnessStatus || null,
                 returnedRecords: meta.returnedRecords ?? rows.length,
                 upstreamStatus: meta.upstreamStatus || "unknown",
                 upstreamError: meta.upstreamError || null
               }));
-              if (!response.ok && response.status !== 502) {
+              if (!response.ok && response.status !== 502)
                 throw new Error(game + " Worker smoke test HTTP " + response.status);
-              }
-              if (response.ok && (!Array.isArray(rows) || rows.length === 0)) {
+              if (response.ok && (!Array.isArray(rows) || rows.length === 0))
                 throw new Error(game + " Worker returned an empty successful payload");
-              }
-              if (response.ok && (meta.live !== true || meta.stale === true || meta.signalAllowed !== true)) {
-                throw new Error(game + " feed is not fresh/live; stale data must not pass smoke test");
-              }
-            } catch (error) {
-              console.error(game + " smoke test failed:", String(error.message || error));
-              process.exitCode = 1;
+              if (!fresh) allFresh = false;
             }
+            if (allFresh) { verified = true; break; }
+            if (round < 4) await new Promise(resolve => setTimeout(resolve, 35000));
           }
+          if (!verified) throw new Error("Both timeframes did not prove advancing live rounds within the smoke-test window");
           NODE

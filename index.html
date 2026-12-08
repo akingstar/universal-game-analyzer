@@ -45,6 +45,83 @@
             #numberSignal { font-size: 1.6rem; }
         }
         @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; } }
+    
+        /* Premium dashboard refresh — visual only; keeps existing IDs and logic intact */
+        :root { color-scheme: dark; --ak-line: rgba(148,163,184,.16); --ak-panel: rgba(8,18,34,.82); }
+        body {
+            background:
+                radial-gradient(900px 520px at 8% -12%, rgba(16,185,129,.20), transparent 62%),
+                radial-gradient(780px 520px at 100% 18%, rgba(6,182,212,.14), transparent 58%),
+                radial-gradient(680px 460px at 50% 110%, rgba(59,130,246,.10), transparent 62%),
+                #020617;
+            background-attachment: fixed;
+        }
+        main { isolation: isolate; }
+        main > header {
+            position: relative; overflow: hidden; padding: 14px 16px;
+            border: 1px solid var(--ak-line); border-radius: 22px;
+            background: linear-gradient(115deg, rgba(15,23,42,.94), rgba(5,18,30,.88));
+            box-shadow: 0 18px 48px -28px rgba(16,185,129,.42), inset 0 1px rgba(255,255,255,.045);
+            backdrop-filter: blur(16px);
+        }
+        main > header::after {
+            content: ""; position: absolute; width: 230px; height: 120px; right: 8%; top: -88px;
+            background: rgba(45,212,191,.16); filter: blur(42px); pointer-events: none;
+        }
+        main > header > * { position: relative; z-index: 1; }
+        main > header h1 { letter-spacing: .075em; }
+        main > header p { letter-spacing: .035em; }
+        main > header button {
+            border-radius: 12px; transition: transform .18s ease, border-color .18s ease, background .18s ease;
+        }
+        main > header button:hover { transform: translateY(-1px); border-color: rgba(52,211,153,.42); }
+        #timeframeTabs {
+            position: sticky; top: 8px; z-index: 20; padding: 5px;
+            border: 1px solid rgba(100,116,139,.24);
+            background: rgba(7,16,30,.88); backdrop-filter: blur(16px);
+            box-shadow: 0 12px 30px -22px rgba(0,0,0,.95);
+        }
+        #timeframeTabs button { border-radius: 13px; letter-spacing: .04em; }
+        .glass-card {
+            position: relative; overflow: hidden; border-radius: 22px;
+            background: linear-gradient(145deg, rgba(15,29,48,.96), rgba(3,10,23,.96));
+            border-color: rgba(100,116,139,.24);
+            box-shadow: 0 16px 42px -28px rgba(0,0,0,.95), inset 0 1px rgba(255,255,255,.035);
+        }
+        .glass-card > * { position: relative; }
+        #wingoTimerSlot > * { border-radius: 18px; }
+        #wingoHistory > div {
+            border: 1px solid rgba(100,116,139,.15); border-radius: 13px;
+            background: rgba(2,8,20,.52); padding: 9px 11px;
+        }
+        #signalBox { letter-spacing: .045em; text-shadow: 0 0 24px currentColor; }
+        #numberSignal { letter-spacing: -.06em; text-shadow: 0 0 26px rgba(148,163,184,.16); }
+        #masterCompressedBanner, #aiSignalBanner { border-radius: 14px; }
+        #predictionHistory, #strategyHistory { scrollbar-width: thin; }
+        #predictionHistory > div, #strategyHistory > div {
+            border-radius: 14px;
+        }
+        main section:not(.glass-card) {
+            border-radius: 19px;
+            box-shadow: 0 14px 36px -30px rgba(0,0,0,.95), inset 0 1px rgba(255,255,255,.025);
+        }
+        select, input[type="file"] { accent-color: #34d399; }
+        button:focus-visible, select:focus-visible { outline-offset: 3px; }
+        @media (min-width: 1024px) {
+            main { padding-top: 28px; }
+            #timeframeTabs { top: 12px; }
+            .glass-card { border-radius: 24px; }
+        }
+        @media (max-width: 640px) {
+            main { padding-top: 10px; }
+            main > header { padding: 12px; border-radius: 18px; gap: 12px; }
+            main > header > div:first-child { width: 100%; }
+            main > header > div:last-of-type { width: 100%; justify-content: flex-start; }
+            main > header button { flex: 1 1 auto; }
+            .glass-card { border-radius: 18px; padding: 13px; }
+            #timeframeTabs { top: 5px; }
+        }
+
     </style>
 </head>
 <body class="bg-[#030712] text-slate-100 min-h-screen selection:bg-emerald-500 selection:text-slate-950">
@@ -71,7 +148,7 @@
         </header>
 
         <!-- Active live timeframes only -->
-        <div class="grid grid-cols-2 gap-2 mb-4 bg-slate-900/80 p-1.5 rounded-2xl border border-slate-800/80 text-xs font-bold text-center shadow-inner">
+        <div id="timeframeTabs" role="group" aria-label="Select WinGo timeframe" class="grid grid-cols-2 gap-2 mb-4 bg-slate-900/80 p-1.5 rounded-2xl border border-slate-800/80 text-xs font-bold text-center shadow-inner">
             <button onclick="switchTimeframe('30s')" id="tab30s" class="py-2.5 rounded-xl bg-emerald-500 text-slate-950 transition-all cursor-pointer shadow-lg shadow-emerald-500/20 font-extrabold">30 Sec</button>
             <button onclick="switchTimeframe('1m')" id="tab1m" class="py-2.5 rounded-xl bg-slate-900 text-slate-400 hover:text-slate-200 transition-all cursor-pointer font-bold">1 Min</button>
         </div>

@@ -116,7 +116,7 @@ async function readLatestStoredPeriod(game) {
   const url = FIREBASE + "/universal-game-analyzer/history/wingo_" + game + ".json";
   const response = await fetch(url, {
     headers: { "Accept": "application/json", "Cache-Control": "no-cache, no-store", "Pragma": "no-cache" },
-    cf: { cacheTtl: 0, cacheEverything: false }
+    cache: "no-store"
   });
   if (!response.ok) throw new Error(game + " Firebase comparison HTTP " + response.status);
   const stored = await response.json();
@@ -197,8 +197,7 @@ async function fetchUpstreamWithRetry(game, env = {}) {
       const targetUrl = buildCacheBustedUrl(target.url, Date.now());
       try {
         const response = await fetch(targetUrl, {
-          headers, redirect: "follow", cache: "no-store",
-          cf: { cacheTtl: 0, cacheEverything: false }
+          headers, redirect: "follow", cache: "no-store"
         });
 
         if (response.ok) {

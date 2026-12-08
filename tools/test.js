@@ -1078,7 +1078,8 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(worker, /env\.WINGOBOT_API_KEY/);
   assert.match(worker, /predictions\/sync/);
   assert.match(worker, /Origin not allowed/);
-  assert.match(worker, /If-Match/);
+  assert.doesNotMatch(worker, /If-Match|history\/wingo_/,
+    "The live history route no longer writes or reads cached draw history");
   assert.match(worker, /CLOUD_HISTORY_VERIFIED/);
   assert.match(worker, /market !== "NUMBER"/);
   assert.match(worker, /accepted\.status/);

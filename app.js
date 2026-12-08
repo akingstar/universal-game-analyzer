@@ -2670,6 +2670,7 @@ function renderMartingaleStrategyCard() {
 
 window.__strategyHtmlCache = window.__strategyHtmlCache || {};
 window.__strategyMetaCache = window.__strategyMetaCache || {};
+window.__strategyCardsCache = window.__strategyCardsCache || {};
 
 function makeStrategyHistoryCacheKey(records, timeframe) {
     const rows = (Array.isArray(records) ? records : []).map(r => [
@@ -2941,6 +2942,8 @@ function renderStrategyHistory(records, baseBet) {
         if (host.innerHTML !== window.__strategyHtmlCache[cacheKey]) {
             host.innerHTML = window.__strategyHtmlCache[cacheKey];
         }
+        window.__wingoLastCards = (window.__strategyCardsCache[cacheKey] || [])
+            .map(__sanitizeCardMetrics);
         applyStrategyMeta(window.__strategyMetaCache[cacheKey]);
         return;
     }
@@ -4333,9 +4336,9 @@ function renderStrategyHistory(records, baseBet) {
                             ? "text-rose-400" : "text-violet-400";
                     return `
                     <div class="rounded-lg bg-slate-950 border border-slate-800 p-2.5 text-center">
-                        <p class="text-[10px] text-cyan-300 font-bold">#${idx + 1} · ${item.name}</p>
-                        <p class="text-[9px] text-slate-400">${item.label}</p>
-                        <p class="font-black text-base ${sigCol} mt-1">${item.next || "WAIT"}</p>
+                        <p class="text-[10px] text-cyan-300 font-bold">#${idx + 1} · ${escapeHtml(item.name)}</p>
+                        <p class="text-[9px] text-slate-400">${escapeHtml(item.label)}</p>
+                        <p class="font-black text-base ${sigCol} mt-1">${escapeHtml(item.next || "WAIT")}</p>
                         <p class="text-[10px] text-emerald-300 font-bold mt-0.5">${(parseFloat(item.rate) || 0).toFixed(1)}% win · <span class="text-cyan-300">${item.edge >= 0 ? "+" : ""}${(item.edge || 0).toFixed(1)}% edge</span></p>
                         <p class="text-[9px] text-slate-500">Last 10: ${item.recentWins}/10</p>
                     </div>`;
@@ -4406,18 +4409,18 @@ function renderStrategyHistory(records, baseBet) {
         return `
             <div class="rounded-lg border border-slate-700 bg-slate-900 p-3">
                 <div class="flex justify-between gap-2">
-                    <strong class="text-xs text-slate-200">#${index + 1} · ${c.name || "Unnamed strategy"}</strong>
-                    <span class="text-[10px] font-bold text-emerald-300 whitespace-nowrap shrink-0">${(parseFloat(c.rate) || 0).toFixed(1)}% (${c.edge >= 0 ? "+" : ""}${(c.edge || 0).toFixed(1)}%) · ${c.label || "Analysis"}</span>
+                    <strong class="text-xs text-slate-200">#${index + 1} · ${escapeHtml(c.name || "Unnamed strategy")}</strong>
+                    <span class="text-[10px] font-bold text-emerald-300 whitespace-nowrap shrink-0">${(parseFloat(c.rate) || 0).toFixed(1)}% (${c.edge >= 0 ? "+" : ""}${(c.edge || 0).toFixed(1)}%) · ${escapeHtml(c.label || "Analysis")}</span>
                 </div>
                 <p class="text-[10px] text-slate-500 mt-1">NEXT · ${period}</p>
-                <p class="font-black text-lg ${signalClass} mt-1">${(c.next && c.next !== "WAIT") ? c.next : "NO SIGNAL · SKIP"}</p>
+                <p class="font-black text-lg ${signalClass} mt-1">${escapeHtml((c.next && c.next !== "WAIT") ? c.next : "NO SIGNAL · SKIP")}</p>
                 <div class="flex flex-wrap gap-1.5 mt-1.5 text-[9px]">
                     <span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 font-bold">B/S: ${(bsByName[c.name]?.next) || (c.label === "BIG / SMALL" ? (c.next || "WAIT") : "—")} ${bsByName[c.name] && bsByName[c.name].tested > 0 ? ` (${(parseFloat(bsByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
                     <span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-bold">Col: ${(colByName[c.name]?.next) || (c.label === "COLOUR" ? (c.next || "WAIT") : "—")} ${colByName[c.name] && colByName[c.name].tested > 0 ? ` (${(parseFloat(colByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
                     <span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300 font-bold">#: ${(numByName[c.name]?.next) || (c.label === "NUMBER (0–9)" ? (c.next || "—") : "—")} ${numByName[c.name] && numByName[c.name].tested > 0 ? ` (${(parseFloat(numByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
                 </div>
                 <p class="text-[9px] text-slate-400 mt-1">
-                    RAW: ${c.rawNext || "WAIT"} · LAST 50: ${last50Wins}/${last50Len} PASS (last 10)
+                    RAW: ${escapeHtml(c.rawNext || "WAIT")} · LAST 50: ${last50Wins}/${last50Len} PASS (last 10)
                     · ${c.reversed ? "REVERSED" : c.reverseNeeded ? "NO VALID OPPOSITE" : "ORIGINAL"}
                 </p>
                 <div class="grid grid-cols-3 gap-1 mt-2 text-center">
@@ -4628,7 +4631,7 @@ function renderStrategyHistory(records, baseBet) {
     const bsP = bsByName[c.name]?.next || "WAIT";
     const colP = colByName[c.name]?.next || "WAIT";
     const numP = numByName[c.name]?.next || "—";
-    return `<div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 text-[10px]"><div class="flex justify-between gap-2"><strong class="text-slate-300">${c.name}</strong><span class="text-emerald-300 font-bold">${(parseFloat(c.rate) || 0).toFixed(1)}% · ${c.label}</span></div><div class="flex flex-wrap gap-1 mt-1.5 text-[9px]"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">B/S: ${bsP}</span><span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300">Col: ${colP}</span><span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300">#: ${numP}</span></div><p class="text-slate-500 mt-1">Filter: WAIT · Tested: ${c.tested} (${c.wins}P / ${c.losses}F)</p></div>`;
+    return `<div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 text-[10px]"><div class="flex justify-between gap-2"><strong class="text-slate-300">${escapeHtml(c.name)}</strong><span class="text-emerald-300 font-bold">${(parseFloat(c.rate) || 0).toFixed(1)}% · ${escapeHtml(c.label)}</span></div><div class="flex flex-wrap gap-1 mt-1.5 text-[9px]"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">B/S: ${bsP}</span><span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300">Col: ${colP}</span><span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300">#: ${numP}</span></div><p class="text-slate-500 mt-1">Filter: WAIT · Tested: ${c.tested} (${c.wins}P / ${c.losses}F)</p></div>`;
 }).join("")}</div></details>` : ""}
         <div class="grid grid-cols-1 gap-2.5 mt-2.5">${(() => {
         const bsPool = activeDisplayCards.filter(x => x.label === "BIG / SMALL");
@@ -4750,6 +4753,7 @@ function renderStrategyHistory(records, baseBet) {
                 ? "⚡ NORMAL SETUP"
                 : "⏸️ SKIP ADVISED (Noisy / Mixed)";
     window.__strategyHtmlCache[cacheKey] = host.innerHTML;
+    window.__strategyCardsCache[cacheKey] = window.__wingoLastCards.map(__sanitizeCardMetrics);
     window.__strategyMetaCache[cacheKey] = {
         topBS,
         extra: [

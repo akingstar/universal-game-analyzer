@@ -455,7 +455,7 @@ function workerSelectModel(history) {
 function workerActualDigit(value) {
   if (value === null || value === undefined || String(value).trim() === "") return null;
   const text = String(value).trim();
-  if (!/^\\d$/.test(text)) return null;
+  if (!/^\d$/.test(text)) return null;
   return Number(text);
 }
 
@@ -489,7 +489,7 @@ async function autoPredictAndSettle(game) {
   for (const [k, v] of Object.entries(histObj)) {
     const pStr = String(v?.issueNumber ?? v?.period ?? k);
     const n = workerActualDigit(v?.number ?? v?.result);
-    if (/^\\d+$/.test(pStr) && n !== null) {
+    if (/^\d+$/.test(pStr) && n !== null) {
       const period = BigInt(pStr).toString();
       if (histMap.has(period) && histMap.get(period) !== n) {
         histMap.delete(period);
@@ -521,7 +521,7 @@ async function autoPredictAndSettle(game) {
   for (const [k, item] of Object.entries(lockObj)) {
     if (!item || typeof item !== "object") continue;
     const pRaw = String(item.period || k);
-    if (!/^\\d+$/.test(pRaw)) continue;
+    if (!/^\d+$/.test(pRaw)) continue;
     const pKey = BigInt(pRaw).toString();
     const status = String(item.status || "").toUpperCase();
     if (!["PENDING", "MATCH", "MISS", "EXPIRED"].includes(status)) continue;

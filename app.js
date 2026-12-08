@@ -3087,6 +3087,8 @@ function renderStrategyHistory(records, baseBet) {
         .slice(-(tfKey === "1m" ? 1440 : 2880));
 
     const estimatedPicks = estimateWingoHistoricalPicks(valid);
+    const strategyLiveReady = Boolean(window.__wingoLiveFeedOkByTimeframe &&
+        window.__wingoLiveFeedOkByTimeframe[tfKey] === true);
 
     const colourOf = r => {
         const raw = String(r.color || r.colour || "").toUpperCase();
@@ -4788,32 +4790,33 @@ function renderStrategyHistory(records, baseBet) {
     return `<div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 text-[10px]"><div class="flex justify-between gap-2"><strong class="text-slate-300">${escapeHtml(c.name)}</strong><span class="text-emerald-300 font-bold">${(parseFloat(c.rate) || 0).toFixed(1)}% · ${escapeHtml(c.label)}</span></div><div class="flex flex-wrap gap-1 mt-1.5 text-[9px]"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">B/S: ${bsP}</span><span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300">Col: ${colP}</span><span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300">#: ${numP}</span></div><p class="text-slate-500 mt-1">Filter: WAIT · Tested: ${c.tested} (${c.wins}P / ${c.losses}F)</p></div>`;
 }).join("")}</div></details>` : ""}
         <div class="grid grid-cols-1 gap-2.5 mt-2.5">${(() => {
-        const bsPool = activeDisplayCards.filter(x => x.label === "BIG / SMALL");
-        const colPool = activeDisplayCards.filter(x => x.label === "COLOUR");
-        const numPool = activeDisplayCards.filter(x => x.label === "NUMBER (0–9)");
+        const bsPool = activeDisplayCards.filter(x => x.label === "BIG / SMALL" && !x.estimateOnly);
+        const colPool = activeDisplayCards.filter(x => x.label === "COLOUR" && !x.estimateOnly);
+        const numPool = activeDisplayCards.filter(x => x.label === "NUMBER (0–9)" && !x.estimateOnly);
         const bsV = bsPool.map(x => x.next).filter(x => x && x !== "WAIT");
         const colV = colPool.map(x => x.next).filter(x => x && x !== "WAIT");
         const numV = numPool.map(x => x.next).filter(x => /^[0-9]$/.test(String(x)));
-        const topBSVote = majority(bsV) || "WAIT";
-        const bsPct = bsV.length ? (bsV.filter(x => x === topBSVote).length / bsV.length * 100).toFixed(0) : "0";
-        const topColVote = majority(colV) || "WAIT";
-        const colPct = colV.length ? (colV.filter(x => x === topColVote).length / colV.length * 100).toFixed(0) : "0";
+        const topBSVote = majority(bsV) || estimatedPicks.size;
+        const bsPct = bsV.length ? (bsV.filter(x => x === topBSVote).length / bsV.length * 100) : estimatedPicks.sizePct;
+        const topColVote = majority(colV) || estimatedPicks.colour;
+        const colPct = colV.length ? (colV.filter(x => x === topColVote).length / colV.length * 100) : estimatedPicks.colourPct;
         const nCounts = {};
         numV.forEach(n => nCounts[n] = (nCounts[n] || 0) + 1);
-        const top3N = Object.keys(nCounts).sort((a, b) => nCounts[b] - nCounts[a]).slice(0, 3).join(" · ") || "—";
+        const top3N = Object.keys(nCounts).sort((a, b) => nCounts[b] - nCounts[a]).slice(0, 3).join(" · ") ||
+            estimatedPicks.topDigits.map(item => item.number + " (" + formatWingoPct(item.pct) + ")").join(" · ");
         return `<div class="col-span-1 sm:col-span-2 lg:col-span-3 rounded-lg border border-cyan-800 bg-slate-950 p-3">
             <div class="flex items-center justify-between gap-2 flex-wrap">
-                <strong class="text-sm text-cyan-300">VALIDATED STRATEGY AGREEMENT</strong>
+                <strong class="text-sm text-cyan-300">STRATEGY / SAMPLE CONSENSUS SHARE</strong>
                 <span class="text-[10px] text-emerald-300 font-bold">HISTORICAL SIGNAL AGREEMENT · PERIOD ${period}</span>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-2.5 text-center">
                 <div class="rounded-lg bg-slate-900 p-2.5">
                     <div class="text-[10px] text-slate-400">B/S CONSENSUS</div>
-                    <strong class="text-base text-emerald-400">${topBSVote} (${bsPct}%)</strong>
+                    <strong class="text-base text-emerald-400">${topBSVote} (${formatWingoPct(bsPct)} · ${bsV.length ? bsV.length + " strategy votes" : valid.length + " sample rows"})</strong>
                 </div>
                 <div class="rounded-lg bg-slate-900 p-2.5">
                     <div class="text-[10px] text-slate-400">COLOUR CONSENSUS</div>
-                    <strong class="text-base text-cyan-300">${topColVote} (${colPct}%)</strong>
+                    <strong class="text-base text-cyan-300">${topColVote} (${formatWingoPct(colPct)} · ${colV.length ? colV.length + " strategy votes" : valid.length + " sample rows"})</strong>
                 </div>
                 <div class="rounded-lg bg-slate-900 p-2.5">
                     <div class="text-[10px] text-slate-400">TOP-3 HISTORY NUMBERS</div>
@@ -4832,8 +4835,8 @@ function renderStrategyHistory(records, baseBet) {
     const topCol = activeDisplayCards.find(c => c.label === "COLOUR" && !c.estimateOnly) || null;
     const topNum = activeDisplayCards.find(c => c.label === "NUMBER (0–9)" && !c.estimateOnly) || null;
     const sigEl = document.getElementById("signalBox");
-    if (sigEl && topBS) {
-        sigEl.textContent = `${topBS.next} · ${topBS.name} strategies (≥40%)`;
+    if (sigEl && topBS && strategyLiveReady) {
+        sigEl.textContent = `${topBS.next} · ${formatWingoPct(topBS.rate)} strategy share · LIVE`;
         sigEl.className = "text-2xl font-black " + (topBS.next === "BIG" ? "text-emerald-400" : "text-rose-400");
     }
     let _masterLine = "", _aiLine = "", _aiStrong = false;
@@ -4892,20 +4895,16 @@ function renderStrategyHistory(records, baseBet) {
     const agreePct = bsVotesAll.length ? (bsVotesAll.filter(v => v === topV).length / bsVotesAll.length) * 100 : 0;
     const ssHit = topBsPool.some(c => c.name === "Strong Signal 75%+");
     const peHit = topBsPool.some(c => c.name === "Exact Pattern Echo");
-    window.__wingoSignalStrength = !bsVotesAll.length
-        ? "⏸️ WAIT (NO VALIDATED SIGNAL)"
-        : agreePct >= 75 || (agreePct >= 65 && (ssHit || peHit))
-            ? `🔥 STRONG (${agreePct.toFixed(0)}% agree)`
-            : agreePct >= 60
-                ? `⚡ MODERATE (${agreePct.toFixed(0)}% agree)`
-                : `⚠️ MIXED (${agreePct.toFixed(0)}% agree)`;
-    window.__wingoActionHint = !bsVotesAll.length
-        ? "⏸️ SKIP ADVISED (No validated signal)"
-        : agreePct >= 75 || (agreePct >= 65 && (ssHit || peHit))
-            ? "✅ HIGH-AGREEMENT SETUP"
-            : agreePct >= 60
-                ? "⚡ NORMAL SETUP"
-                : "⏸️ SKIP ADVISED (Noisy / Mixed)";
+    const effectiveAgreement = bsVotesAll.length ? agreePct : estimatedPicks.sizePct;
+    window.__wingoSignalStrength = bsVotesAll.length
+        ? (agreePct >= 75 || (agreePct >= 65 && (ssHit || peHit))
+            ? `STRONG · ${agreePct.toFixed(1)}% strategy share`
+            : agreePct >= 60 ? `MODERATE · ${agreePct.toFixed(1)}% strategy share`
+                : `MIXED · ${agreePct.toFixed(1)}% strategy share`)
+        : `CACHED EST. · ${effectiveAgreement.toFixed(1)}% historical share`;
+    window.__wingoActionHint = strategyLiveReady && bsVotesAll.length && agreePct >= 60
+        ? "HISTORICAL AGREEMENT · FLAT STAKE POLICY"
+        : "ESTIMATE ONLY · LIVE ACTION DISABLED";
     window.__strategyHtmlCache[cacheKey] = host.innerHTML;
     window.__strategyCardsCache[cacheKey] = window.__wingoLastCards.map(__sanitizeCardMetrics);
     window.__strategyMetaCache[cacheKey] = {
@@ -5168,6 +5167,13 @@ function renderDashboardNow() {
     const sizePct = displayPrediction.size === "BIG" ? estimatedPicks.bigPct : estimatedPicks.smallPct;
     const colourPct = getWingoColourEventPct(predictedColour, estimatedPicks.digitPct);
     const estimateLabel = liveFeedReady ? "LIVE · HISTORICAL SCORE" : estimatedPicks.source;
+    const feedStatusEl = document.getElementById("feedEstimateStatus");
+    if (feedStatusEl) {
+        feedStatusEl.textContent = liveFeedReady ? "LIVE · VERIFIED FEED" :
+            validLive.length ? "CACHED EST. · LIVE FEED STALE/OFFLINE" : "PRIOR EST. · NO HISTORY LOADED";
+        feedStatusEl.className = "text-[10px] font-extrabold " +
+            (liveFeedReady ? "text-emerald-300" : "text-amber-300");
+    }
 
     const signal = document.getElementById("signalBox");
     const number = document.getElementById("numberSignal");

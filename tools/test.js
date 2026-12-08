@@ -1147,3 +1147,37 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.strictEqual(stats.allNumberCounts.reduce((sum, item) => sum + item.count, 0), 10);
   assert.strictEqual(sandbox.summarize([]).streakCount, 0);
 }
+
+
+// Historical estimate probabilities are normalized, finite, and available offline.
+{
+  const vm = require("vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  const start = source.indexOf("function estimateWingoHistoricalPicks(");
+  const end = source.indexOf("\nfunction formatWingoPct(", start);
+  assert.ok(start >= 0 && end > start, "Historical estimate helper missing");
+  const sandbox = { Array, Number, String, Math, BigInt, Map };
+  vm.runInNewContext(source.slice(start, end) +
+    "\nthis.estimate = estimateWingoHistoricalPicks;", sandbox);
+  const records = Array.from({length:120}, (_, i) => ({
+    period: String(20261209000000 + i),
+    number: [8, 8, 3, 5, 2, 8, 1, 7, 0, 4][i % 10]
+  })).reverse();
+  const result = sandbox.estimate(records);
+  assert.strictEqual(result.sampleSize, 120);
+  assert.ok(Number.isInteger(result.number) && result.number >= 0 && result.number <= 9);
+  assert.ok(Number.isFinite(result.numberPct) && result.numberPct > 0 && result.numberPct <= 100);
+  assert.ok(Number.isFinite(result.sizePct) && result.sizePct >= 0 && result.sizePct <= 100);
+  assert.ok(Number.isFinite(result.colourPct) && result.colourPct > 0 && result.colourPct <= 100);
+  assert.ok(Math.abs(result.digitPct.reduce((a, b) => a + b, 0) - 100) < 1e-8);
+  assert.strictEqual(result.digitPct.length, 10);
+  assert.ok(result.topDigits.length === 3);
+  const empty = sandbox.estimate([]);
+  assert.ok(Number.isInteger(empty.number));
+  assert.ok(Math.abs(empty.digitPct.reduce((a, b) => a + b, 0) - 100) < 1e-8);
+  assert.strictEqual(empty.source, "PRIOR EST.");
+  assert.match(source, /signal\.textContent = displayPrediction\.size[\s\S]*?formatWingoPct\(sizePct\)/);
+  assert.match(source, /number\.textContent = predictedNumber \+ " · " \+ formatWingoPct\(numberPct\)/);
+  assert.match(source, /color\.textContent = predictedColour \+ " · " \+ formatWingoPct\(colourPct\)/);
+  assert.doesNotMatch(source, /NO SIGNAL · SKIP/);
+}

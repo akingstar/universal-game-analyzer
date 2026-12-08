@@ -1108,10 +1108,10 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(app, /local: false/);
   assert.match(app, /CLOUD AUTHORITATIVE/);
   assert.doesNotMatch(app, /const CLOUD_WRITES_ENABLED = true/);
-  assert.match(html, /app\.js\?v=20261209-settledfix1/);
-  assert.match(html, /pwa\.js\?v=20261209-settledfix1/);
-  assert.match(pwa, /sw\.js\?v=20261209-settledfix1/);
-  assert.match(sw, /quantterminal-v19-settledfix-20261209/);
+  assert.match(html, /app\.js\?v=20261209-settledfix2/);
+  assert.match(html, /pwa\.js\?v=20261209-settledfix2/);
+  assert.match(pwa, /sw\.js\?v=20261209-settledfix2/);
+  assert.match(sw, /quantterminal-v20-settledfix-20261209/);
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
 

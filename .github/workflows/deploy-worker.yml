@@ -61,6 +61,9 @@ jobs:
               if (response.ok && (!Array.isArray(rows) || rows.length === 0)) {
                 throw new Error(game + " Worker returned an empty successful payload");
               }
+              if (response.ok && (meta.live !== true || meta.stale === true || meta.signalAllowed !== true)) {
+                throw new Error(game + " feed is not fresh/live; stale data must not pass smoke test");
+              }
             } catch (error) {
               console.error(game + " smoke test failed:", String(error.message || error));
               process.exitCode = 1;

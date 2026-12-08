@@ -2517,6 +2517,69 @@ function escapeHtml(value) {
     })[char]);
 }
 
+function estimateWingoHistoricalPicks(records) {
+    const rows = (Array.isArray(records) ? records : [])
+        .filter(r => r && /^\d+$/.test(String(r.period ?? "")) &&
+            Number.isInteger(Number(r.number)) && Number(r.number) >= 0 && Number(r.number) <= 9)
+        .slice()
+        .sort((a, b) => {
+            const x = BigInt(a.period), y = BigInt(b.period);
+            return x > y ? -1 : x < y ? 1 : 0;
+        })
+        .slice(0, 200);
+    const digitScores = Array(10).fill(1);
+    rows.slice().reverse().forEach((row, index, arr) => {
+        const n = Number(row.number);
+        digitScores[n] += Math.pow(0.985, arr.length - 1 - index);
+    });
+    const total = digitScores.reduce((a, b) => a + b, 0);
+    const digitPct = digitScores.map(score => score / total * 100);
+    const digits = digitPct.map((pct, number) => ({ number, pct }))
+        .sort((a, b) => b.pct - a.pct || a.number - b.number);
+    const bigPct = digitPct.slice(5).reduce((a, b) => a + b, 0);
+    const smallPct = 100 - bigPct;
+    const size = bigPct >= smallPct ? "BIG" : "SMALL";
+    const sizePct = Math.max(bigPct, smallPct);
+    const colourScores = { RED: 1, GREEN: 1, VIOLET: 1 };
+    rows.forEach(row => {
+        const n = Number(row.number);
+        const colour = n === 0 || n === 5 ? "VIOLET" : n % 2 === 0 ? "RED" : "GREEN";
+        colourScores[colour] += 1;
+    });
+    const colourTotal = colourScores.RED + colourScores.GREEN + colourScores.VIOLET;
+    const colours = Object.entries(colourScores)
+        .map(([colour, score]) => ({ colour, pct: score / colourTotal * 100 }))
+        .sort((a, b) => b.pct - a.pct || a.colour.localeCompare(b.colour));
+    const streakSize = rows.length ? (Number(rows[0].number) >= 5 ? "BIG" : "SMALL") : size;
+    let streak = 0;
+    for (const row of rows) {
+        if ((Number(row.number) >= 5 ? "BIG" : "SMALL") !== streakSize) break;
+        streak++;
+    }
+    return {
+        sampleSize: rows.length,
+        number: digits[0].number,
+        numberPct: digits[0].pct,
+        digitPct,
+        topDigits: digits.slice(0, 3),
+        size,
+        sizePct,
+        bigPct,
+        smallPct,
+        colour: colours[0].colour,
+        colourPct: colours[0].pct,
+        colours,
+        streakSize,
+        streak,
+        source: rows.length ? "CACHED EST." : "PRIOR EST."
+    };
+}
+
+function formatWingoPct(value) {
+    const number = Number(value);
+    return (Number.isFinite(number) ? Math.min(100, Math.max(0, number)) : 0).toFixed(1) + "%";
+}
+
 function __sanitizeCardMetrics(card) {
     const source = card && typeof card === "object" ? card : {};
     const cleanText = (value, fallback) => {
@@ -4912,6 +4975,7 @@ function renderDashboardNow() {
     latestLiveWingoRecordsByTimeframe[tf] = validLive;
 
     const trend = classifyTrend(validLive);
+    const estimatedPicks = estimateWingoHistoricalPicks(validLive);
     const displayStats = summarizeWingoHistoryDisplay(validLive);
     const {
         big, small, numberCounts, recentTen, streakSize, streakCount,
@@ -4986,10 +5050,25 @@ function renderDashboardNow() {
         }
     }
     renderWingoPerformanceDashboard();
-    const predictedNumber = upcomingPrediction
-        ? upcomingPrediction.number : null;
-    const predictedColour = upcomingPrediction
-        ? upcomingPrediction.colour : null;
+    // Research estimate is available during stale/offline periods. It is
+    // never written to the locked ledger or used for settlement.
+    const displayPrediction = upcomingPrediction || {
+        period: validLive.length
+            ? (BigInt(validLive[0].period) + 1n).toString().padStart(String(validLive[0].period).length, "0")
+            : "ESTIMATE",
+        number: estimatedPicks.number,
+        size: estimatedPicks.size,
+        colour: estimatedPicks.colour,
+        top3Numbers: estimatedPicks.topDigits.map(x => x.number),
+        model: "cached-frequency-pattern",
+        confidence: "UNVERIFIED"
+    };
+    const predictedNumber = Number(displayPrediction.number);
+    const predictedColour = String(displayPrediction.colour || estimatedPicks.colour);
+    const numberPct = estimatedPicks.digitPct[predictedNumber] || 10;
+    const sizePct = displayPrediction.size === "BIG" ? estimatedPicks.bigPct : estimatedPicks.smallPct;
+    const colourPct = (estimatedPicks.colours.find(x => x.colour === predictedColour) || {}).pct || estimatedPicks.colourPct;
+    const estimateLabel = liveFeedReady ? "LIVE · HISTORICAL SCORE" : estimatedPicks.source;
 
     const signal = document.getElementById("signalBox");
     const number = document.getElementById("numberSignal");
@@ -4998,9 +5077,8 @@ function renderDashboardNow() {
 
     // Display the locked signal for the upcoming period.
     if (signal) {
-        signal.textContent = !upcomingPrediction
-            ? "WAIT"
-            : upcomingPrediction.size + " · NEXT ROUND";
+        signal.textContent = displayPrediction.size + " · " + formatWingoPct(sizePct) +
+            (liveFeedReady ? "" : " · CACHED EST.");
         signal.className = "text-2xl font-black " +
             (!upcomingPrediction ? "text-amber-400" :
              upcomingPrediction.size === "BIG"
@@ -5008,13 +5086,14 @@ function renderDashboardNow() {
     }
 
     if (number) {
-        number.textContent = predictedNumber === null
-            ? "Unavailable" : String(predictedNumber);
+        number.textContent = predictedNumber + " · " + formatWingoPct(numberPct) +
+            (liveFeedReady ? "" : " · EST.");
         number.className = "text-3xl font-black text-cyan-400";
     }
 
     if (color) {
-        color.textContent = predictedColour || "Unavailable";
+        color.textContent = predictedColour + " · " + formatWingoPct(colourPct) +
+            (liveFeedReady ? "" : " · EST.");
         color.className = "text-xs font-black " +
             (!predictedColour ? "text-slate-400" :
              predictedColour.includes("GREEN") ? "text-emerald-400" :
@@ -5031,19 +5110,18 @@ function renderDashboardNow() {
             : (upcomingPrediction ? String(upcomingPrediction.number) : "");
 
         pattern.style.whiteSpace = "pre-wrap";
-        pattern.textContent = !upcomingPrediction
-            ? (liveFeedReady
-                ? "Live feed has " + validLive.length + " valid results. At least 250 fresh results and a current period are required."
-                : "LIVE ANALYSIS PAUSED · Feed stale/offline. Cached history is display-only; waiting for fresh live results.")
-            : "Period: " + upcomingPrediction.period +
-              "  ·  Model: " + String(upcomingPrediction.model || "").replace(/history-v[78]-/g, "").toUpperCase() +
-              "  ·  Top-3: " + top3 +
-              "\nBacktest (" + (upcomingPrediction.backtestCount || 0) + " rounds) — " +
-              "B/S: " + Number(upcomingPrediction.historicalSizeAccuracy || 0).toFixed(1) + "%" +
-              "  ·  Top-1: " + Number(upcomingPrediction.historicalNumberAccuracy || 0).toFixed(1) + "%" +
-              "  ·  Top-3: " + Number(upcomingPrediction.historicalTop3Accuracy || 0).toFixed(1) + "%" +
-              "\nConfidence: " + (upcomingPrediction.confidence || "LOW") +
-              " (" + String(upcomingPrediction.confidenceReason || "Historical validation").replace(/guaranteed result nahi\.?/gi, "no guaranteed outcome") + ")";
+        pattern.textContent = "Period: " + displayPrediction.period +
+            "  ·  Model: " + String(displayPrediction.model || "cached-estimate").replace(/history-v[78]-/g, "").toUpperCase() +
+            "  ·  Top-3: " + displayPrediction.top3Numbers.join(" · ") +
+            "\nB/S estimate: " + formatWingoPct(sizePct) +
+            "  ·  Number estimate: " + formatWingoPct(numberPct) +
+            "  ·  Colour estimate: " + formatWingoPct(colourPct) +
+            "\nData: " + estimateLabel + " · " + estimatedPicks.sampleSize + " historical rows" +
+            (upcomingPrediction
+                ? "\nWalk-forward validation: B/S " + formatWingoPct(upcomingPrediction.historicalSizeAccuracy) +
+                  " · Top-1 " + formatWingoPct(upcomingPrediction.historicalNumberAccuracy) +
+                  " · Top-3 " + formatWingoPct(upcomingPrediction.historicalTop3Accuracy)
+                : "\nHistorical frequency/pattern estimate only; not a validated future probability.");
     }
 
     const backtestEl = document.getElementById("backtestStats");

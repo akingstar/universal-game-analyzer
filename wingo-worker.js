@@ -868,7 +868,7 @@ async function syncPredictionLedger(game, incoming) {
       if ((oldActual !== null && oldActual !== actual) ||
           (oldPredicted !== null && oldPredicted !== predicted)) continue;
     }
-    perfPatch[period] = {
+    const nextPerformance = {
       ...(oldPerf || {}), timeframe: game, period, market: item.market || "NUMBER",
       signalAllowed: item.signalAllowed === true, number: predicted, actualNumber: actual,
       size: predicted >= 5 ? "BIG" : "SMALL",
@@ -879,6 +879,14 @@ async function syncPredictionLedger(game, incoming) {
       top3Numbers: Array.isArray(item.top3Numbers) ? item.top3Numbers.slice(0, 3) : [predicted],
       evaluatedAt: item.evaluatedAt || new Date().toISOString()
     };
+    if (!oldPerf ||
+        workerActualDigit(oldPerf.number) !== predicted ||
+        workerActualDigit(oldPerf.actualNumber) !== actual ||
+        String(oldPerf.status || "").toUpperCase() !== expectedStatus ||
+        String(oldPerf.market || "NUMBER").toUpperCase() !== String(nextPerformance.market).toUpperCase() ||
+        String(oldPerf.model || "") !== String(nextPerformance.model || "")) {
+      perfPatch[period] = nextPerformance;
+    }
   }
   if (Object.keys(lockPatch).length) {
     const saved = await fetch(lockUrl, {

@@ -2398,7 +2398,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
         </div>`;
     })();
     if (!rows.length) {
-        host.innerHTML = bestTimeCard + '<p class="text-xs text-slate-400 mt-2">No locked prediction records yet.</p>';
+        host.innerHTML = bestTimeCard + '<p class="text-xs text-slate-400 mt-2">No settled prediction records yet · 50.0% neutral baseline</p>';
         return;
     }
 
@@ -4661,9 +4661,7 @@ function renderStrategyHistory(records, baseBet) {
                     pickBox.textContent = `🎯 BEST HISTORY PICK: ${winSide}  ·  ${Math.max(bigV, smallV)}/${votes.length} AGREE  ·  Top: ${topHist.name} (${topHist.rate.toFixed(1)}% · ${topHist.recentWins}/10)${_scoreTxt}`;
                 } else {
                     pickBox.className = "mt-2 px-3 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs font-bold";
-                    pickBox.textContent = liveFeedReady
-                        ? `⏸️ BEST HISTORY PICK: WAIT / SKIP (BIG ${bigV} vs SMALL ${smallV})${_scoreTxt}`
-                        : `🎯 BEST HISTORY PICK: ${estimatedPicks.size} · ${formatWingoPct(estimatedPicks.sizePct)} · CACHED EST. · ${estimatedPicks.sampleSize} history rows`;
+                    pickBox.textContent = `🎯 BEST HISTORY PICK: ${winSide || estimatedPicks.size} · ${formatWingoPct(estimatedPicks.sizePct)} · ${liveFeedReady ? "HISTORICAL EST." : "CACHED EST."} · ${estimatedPicks.sampleSize} history rows${_scoreTxt}`;
                 }
             }
         } catch (e) { console.warn("bestHistoryPick:", e); }
@@ -5035,8 +5033,8 @@ function renderDashboardNow() {
         const aiEl = document.getElementById("aiSignalBanner");
         const actionEl = document.getElementById("simpleActionLine");
         if (masterEl) masterEl.textContent = "LIVE ANALYSIS PAUSED · FEED STALE";
-        if (aiEl) aiEl.textContent = "WAIT · Fresh live results are required before any live signal.";
-        if (actionEl) actionEl.textContent = "Action: WAIT · Live feed stale/offline";
+        if (aiEl) aiEl.textContent = "CACHED ESTIMATES · Fresh live results required before live betting.";
+        if (actionEl) actionEl.textContent = "Action: ESTIMATE ONLY · Live feed stale/offline · NO LIVE BET";
     }
     const upcomingPrediction = predictionState.prediction;
     if (predictionState.storageSaved) {
@@ -6322,7 +6320,7 @@ function updateWingoTimers() {
         }
         const borderCol = isLast5 ? "#f59e0b" : "#0891b2";
         const badge = !liveReady
-            ? '<div style="font-size:11px;font-weight:800;color:#fbbf24">FEED STALE · WAIT · NO LIVE CALL</div>'
+            ? '<div style="font-size:11px;font-weight:800;color:#fbbf24">FEED STALE · CACHED ESTIMATES · LIVE CALL DISABLED</div>'
             : isLast5
                 ? '<div style="font-size:11px;font-weight:800;color:#fbbf24">LAST ' + remaining + 's · FINAL CALL: ' + escapeHtml(sigText) + ' · #' + escapeHtml(numText) + ' (' + escapeHtml(colText) + ')</div>'
                 : '<div style="font-size:10px;color:#94a3b8">Active call: <b style="color:#e2e8f0">' + escapeHtml(sigText) + ' · #' + escapeHtml(numText) + '</b> · Stake: ₹' + escapeHtml(String(stake)) + ' (' + escapeHtml(String(strat)) + ')</div>';

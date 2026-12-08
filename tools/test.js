@@ -813,7 +813,7 @@ async function saveWingoHistory(tf, records) {
   assert.strictEqual(sandbox.normalizeWingoSettlementDigit(0), 0);
   assert.strictEqual(sandbox.normalizeWingoSettlementDigit("10"), null);
   assert.strictEqual(sandbox.normalizeWingoSettlementDigit(""), null);
-  assert.match(source, /item\\.evaluatedAt \\|\\| item\\.settlementVerifiedAt \\|\\| item\\.createdAt/);
+  assert.match(source, /item\.evaluatedAt \|\| item\.settlementVerifiedAt \|\| item\.createdAt/);
 }
 
 // B/S ledger must count only unambiguous settled BIG/SMALL predictions.

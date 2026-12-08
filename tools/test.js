@@ -898,5 +898,17 @@ async function saveWingoHistory(tf, records) {
   assert.doesNotMatch(source, /"TOTAL WIN " \+ wins/);
 }
 
+
+ 
+// A failed/stale Worker feed must never fall back to cached history for a live call.
+{
+  const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  assert.match(source, /const liveFeedReady = Boolean\([\s\S]*?__wingoLiveFeedOkByTimeframe\[tf\] === true[\s\S]*?rawLive\.length/);
+  assert.match(source, /const liveSource = liveFeedReady \? rawLive : \[\]/);
+  assert.match(source, /const predictionState = liveFeedReady[\s\S]*?getLockedWingoPrediction\(tf, predictionHistory, validLive\)/);
+  assert.match(source, /FEED STALE · WAIT · cached /);
+  assert.match(source, /__wingoLiveFeedOkByTimeframe\[tf\] = false/);
+}
+
 console.log("ALL REGRESSION TESTS PASSED");
 fs.rmSync(tmp, { recursive: true, force: true });

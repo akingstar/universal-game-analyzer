@@ -800,6 +800,22 @@ async function saveWingoHistory(tf, records) {
 }
 
 
+// Number settlement totals accept legacy numeric-string fields and old timestamps.
+{
+  const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  const start = source.indexOf("function normalizeWingoSettlementDigit");
+  const end = source.indexOf("\\nfunction renderWingoHistory", start);
+  assert.ok(start >= 0 && end > start, "number settlement normalizer missing");
+  const sandbox = { Number, String };
+  vm.runInNewContext(source.slice(start, end) +
+    "\\nthis.normalizeWingoSettlementDigit = normalizeWingoSettlementDigit;", sandbox);
+  assert.strictEqual(sandbox.normalizeWingoSettlementDigit("7"), 7);
+  assert.strictEqual(sandbox.normalizeWingoSettlementDigit(0), 0);
+  assert.strictEqual(sandbox.normalizeWingoSettlementDigit("10"), null);
+  assert.strictEqual(sandbox.normalizeWingoSettlementDigit(""), null);
+  assert.match(source, /item\\.evaluatedAt \\|\\| item\\.settlementVerifiedAt \\|\\| item\\.createdAt/);
+}
+
 // B/S ledger must count only unambiguous settled BIG/SMALL predictions.
 {
   const vm = require("vm");

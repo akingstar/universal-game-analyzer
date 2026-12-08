@@ -226,6 +226,22 @@ async function fetchUpstreamWithRetry(game, env = {}) {
   throw lastError || new Error(game + " upstream unavailable");
 }
 
+function buildUnavailableHistoryPayload(game, upstreamError, fallbackError) {
+  const message = value => String(value && value.message || value || "unavailable").slice(0, 240);
+  const meta = {
+    game, stale: true, live: false, source: "none",
+    crowdDataAvailable: false, crowdSource: "none",
+    upstreamStatus: "unavailable",
+    upstreamError: message(upstreamError),
+    fallbackError: message(fallbackError),
+    latestPeriod: null, ageMinutes: null, returnedRecords: 0,
+    historyComplete: false, historyScope: "unavailable",
+    signalAllowed: false,
+    note: "No cached history could be read. Predictions are prior estimates only; live actions remain disabled."
+  };
+  return { data: { list: [] }, history: [], list: [], meta };
+}
+
 async function readLastKnownHistory(game, error) {
   const url = FIREBASE + "/universal-game-analyzer/history/wingo_" + game + ".json";
   const response = await fetch(url, {
@@ -1103,10 +1119,15 @@ export default {
           lastKnown
         }, { headers });
       } catch (error) {
+        const failure = String(error && error.message || error).slice(0, 240);
+        const lastKnown = Object.fromEntries(["30s", "1m"].map(game => [
+          game,
+          buildUnavailableHistoryPayload(game, failure, "Firebase status unavailable").meta
+        ]));
         return Response.json({
-          statusAvailable: false,
-          error: String(error.message || error)
-        }, { status: 502, headers });
+          statusAvailable: false, collection: null, lastKnown,
+          error: failure, stale: true, live: false
+        }, { status: 200, headers });
       }
     }
 
@@ -1227,14 +1248,11 @@ export default {
           headers: { ...headers, "X-Wingo-Feed": "STALE-FALLBACK" }
         });
       } catch (fallbackError) {
-        return Response.json({
-          error: "Upstream history unavailable",
-          game,
-          stale: true,
-          source: "none",
-          detail: String(error.message || error),
-          fallbackError: String(fallbackError.message || fallbackError)
-        }, { status: 502, headers });
+        const unavailable = buildUnavailableHistoryPayload(game, error, fallbackError);
+        return Response.json(unavailable, {
+          status: 200,
+          headers: { ...headers, "X-Wingo-Feed": "UNAVAILABLE-FALLBACK" }
+        });
       }
     }
   },

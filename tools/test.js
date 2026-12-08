@@ -1091,3 +1091,24 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(sw, /quantterminal-v16-cloud-20261209/);
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
+
+
+/* Stale upstream must expose last-known history for display, never for live signals. */
+{
+  const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
+  const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  assert.match(worker, /async function readLastKnownHistory\(game, error\)/);
+  assert.match(worker, /stale: true/);
+  assert.match(worker, /live: false/);
+  assert.match(worker, /source: "firebase-last-known"/);
+  assert.match(worker, /signalAllowed: false/);
+  assert.match(worker, /X-Wingo-Feed": "STALE-FALLBACK"/);
+  assert.match(worker, /history: records/);
+  assert.match(app, /sourceMeta\.stale === true/);
+  assert.match(app, /last result .* min old/);
+  assert.match(app, /FEED STALE · WAIT · cached/);
+  assert.match(app, /const liveFeedReady = Boolean\([\s\S]*?__wingoLiveFeedOkByTimeframe\[tf\] === true/);
+  assert.match(app, /const liveSource = liveFeedReady[\s\S]*?latestWingoRecordsByTimeframe\[tf\]/);
+  assert.match(app, /const predictionState = liveFeedReady[\s\S]*?getLockedWingoPrediction/);
+  assert.match(app, /LIVE ANALYSIS PAUSED · Feed stale\/offline/);
+}

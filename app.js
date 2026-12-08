@@ -2678,7 +2678,7 @@ function __sanitizeCardMetrics(card) {
         const period = cleanText(row.period, "");
         if (!/^\d+$/.test(period) || seenPeriods.has(period)) continue;
         seenPeriods.add(period);
-        const pred = normalizeSignal(row.pred != null ? row.pred : row.signal);
+        const pred = normalizeSignal(row.pred != null ? row.pred : row.signal, "WAIT");
         const actual = normalizeOutcome(row.actual);
         const pass = typeof row.pass === "boolean" ? row.pass :
             pred !== "WAIT" && actual !== "—" && pred === actual;

@@ -59,7 +59,7 @@ function normalize(row) {
 
 function getWingoPeriodAgeMs(period, now = Date.now()) {
   const value = String(period ?? "");
-  if (!/^20\\d{12}\\d*$/.test(value)) return null;
+  if (!/^20\d{12}\d*$/.test(value)) return null;
 
   const parts = value.slice(0, 14);
   const year = Number(parts.slice(0, 4));

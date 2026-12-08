@@ -3017,6 +3017,8 @@ function renderStrategyHistory(records, baseBet) {
         .reverse()
         .slice(-(tfKey === "1m" ? 1440 : 2880));
 
+    const estimatedPicks = estimateWingoHistoricalPicks(valid);
+
     const colourOf = r => {
         const raw = String(r.color || r.colour || "").toUpperCase();
         if (["RED", "GREEN", "VIOLET"].includes(raw)) return raw;

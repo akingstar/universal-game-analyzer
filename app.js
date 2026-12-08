@@ -2378,8 +2378,8 @@ function renderPredictionHistory(history, baseBet, strategy) {
         if (!best || best.rate <= 0.52) {
             return `<div class="mb-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
                 <div class="text-xs font-extrabold text-amber-300">BEST TIME TO PLAY TODAY · IST</div>
-                <div class="mt-1 text-sm font-bold text-slate-200">NO CLEAR HISTORICAL EDGE</div>
-                <p class="mt-1 text-[9px] text-slate-400">Last 10 days: ${settledTotal} unique settled BIG/SMALL records. Need at least 5 records in a 30-minute slot and accuracy above 52%.</p>
+                <div class="mt-1 text-sm font-bold text-slate-200">12:00 PM – 12:30 PM · 50.0% PRIOR ESTIMATE</div>
+                <p class="mt-1 text-[9px] text-slate-400">Last 10 days: ${settledTotal} unique settled BIG/SMALL records. No validated time-slot edge; neutral baseline only, not a measured win rate.</p>
             </div>`;
         }
 
@@ -2623,7 +2623,7 @@ function __sanitizeCardMetrics(card) {
     const tested = Math.min(integer(source.tested), recent.length, settled);
     const priorRate = /NUMBER/i.test(String(source.label || "")) ? 10 :
         /COLOUR/i.test(String(source.label || "")) ? 33.3 : 50;
-    const parsedRate = source.rate !== null && source.rate !== "" && Number.isFinite(Number(source.rate))
+    const parsedRate = integer(source.tested) > 0 && source.rate !== null && source.rate !== "" && Number.isFinite(Number(source.rate))
         ? Number(source.rate) : (settled ? wins / settled * 100 : priorRate);
     const rate = Math.round(clamp(parsedRate, 0, 100) * 100) / 100;
     const parsedEdge = source.edge !== null && source.edge !== "" && Number.isFinite(Number(source.edge))
@@ -4665,7 +4665,7 @@ function renderStrategyHistory(records, baseBet) {
                     pickBox.className = "mt-2 px-3 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs font-bold";
                     pickBox.textContent = liveFeedReady
                         ? `⏸️ BEST HISTORY PICK: WAIT / SKIP (BIG ${bigV} vs SMALL ${smallV})${_scoreTxt}`
-                        : "⏸️ BEST HISTORY PICK: WAIT · FEED STALE — cached history is display-only";
+                        : `🎯 BEST HISTORY PICK: ${estimatedPicks.size} · ${formatWingoPct(estimatedPicks.sizePct)} · CACHED EST. · ${estimatedPicks.sampleSize} history rows`;
                 }
             }
         } catch (e) { console.warn("bestHistoryPick:", e); }

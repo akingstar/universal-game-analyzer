@@ -988,8 +988,21 @@ async function collectBoth(env = {}) {
       };
       console.log("Wingo auto collection:", games[game]);
     } catch (error) {
+      let lastKnown = null;
+      try {
+        const fallback = await readLastKnownHistory(game, error);
+        lastKnown = {
+          stale: true,
+          source: fallback.meta.source,
+          latestPeriod: fallback.meta.latestPeriod,
+          ageMinutes: fallback.meta.ageMinutes,
+          records: fallback.meta.returnedRecords
+        };
+      } catch (_) {}
       games[game] = {
         ok: false,
+        stale: true,
+        lastKnown,
         error: String(error.message || error || "Unknown error")
       };
       console.error("Wingo collection failed:", game, games[game].error);
@@ -1064,10 +1077,28 @@ export default {
         }
 
         const status = await statusResponse.json();
+        const lastKnown = {};
+        for (const game of ["30s", "1m"]) {
+          try {
+            const fallback = await readLastKnownHistory(
+              game, status && status.games && status.games[game] && status.games[game].error
+                ? status.games[game].error : "status snapshot"
+            );
+            lastKnown[game] = fallback.meta;
+            delete lastKnown[game].upstreamError;
+          } catch (error) {
+            lastKnown[game] = {
+              stale: true,
+              source: "none",
+              error: String(error.message || error).slice(0, 180)
+            };
+          }
+        }
 
         return Response.json({
           statusAvailable: status !== null,
-          collection: status
+          collection: status,
+          lastKnown
         }, { headers });
       } catch (error) {
         return Response.json({

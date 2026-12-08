@@ -831,13 +831,9 @@ export default {
     }
 
     try {
-      const liveHeaders = typeof buildUpstreamHeaderProfiles === "function"
-        ? buildUpstreamHeaderProfiles(ENDPOINTS[game])[0]
-        : { "Accept": "application/json", "User-Agent": "Mozilla/5.0" };
-      const upstream = await fetch(ENDPOINTS[game], {
-        headers: liveHeaders,
-        cf: { cacheTtl: 0, cacheEverything: false }
-      });
+      // Use the same primary + fallback retry policy as scheduled collection.
+      // A primary-host outage must not disable the live dashboard route.
+      const upstream = await fetchUpstreamWithRetry(game);
 
       if (!upstream.ok)
         throw new Error("Upstream HTTP " + upstream.status);

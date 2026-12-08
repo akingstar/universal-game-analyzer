@@ -1265,7 +1265,7 @@ function summarizeWingoPerformanceRows(items) {
             rate(top3Pass, top3Items.length) + " (" + top3Items.length + " checked)",
         "RESEARCH ONLY · NOT SIGNAL-APPROVED: " + researchSettled + " settled · WIN " +
             researchWins + " · LOSS " + researchLosses + " · " + rate(researchWins, researchSettled),
-        "Excluded invalid/conflicting rows: " + conflicts.size
+        "Conflicting duplicate periods excluded: " + conflicts.size
     ];
 }
 

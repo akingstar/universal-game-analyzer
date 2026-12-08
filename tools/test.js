@@ -1012,19 +1012,18 @@ async function saveWingoHistory(tf, records) {
 
 
  
-// A failed/stale Worker feed must never fall back to cached history for a live call.
+// Direct upstream is authoritative; a failed request clears history instead of restoring cache.
 {
   const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
-  assert.match(source, /const liveFeedReady = Boolean\([\s\S]*?__wingoLiveFeedOkByTimeframe\[tf\] === true[\s\S]*?rawLive\.length/);
-  assert.match(source, /const liveSource = liveFeedReady[\s\S]*?latestWingoRecordsByTimeframe\[tf\]/,
-    "Cached records may populate descriptive analytics while live signals stay gated");
-  assert.match(source, /const predictionState = liveFeedReady[\s\S]*?getLockedWingoPrediction\(tf, predictionHistory, validLive\)/);
-  assert.match(source, /FEED STALE · CACHED EST. /);
-  assert.match(source, /__wingoLiveFeedOkByTimeframe\[tf\] = false/);
+  assert.match(source, /latestWingoRecordsByTimeframe\[tf\] = liveRecords/);
+  assert.match(source, /latestLiveWingoRecordsByTimeframe\[tf\] = liveRecords/);
+  assert.match(source, /Never restore prior\/local\/Firebase rows after an upstream failure/);
+  assert.match(source, /latestWingoRecordsByTimeframe\[tf\] = \[\]/);
+  assert.match(source, /LIVE FEED UNAVAILABLE · NO CACHED HISTORY/);
+  assert.doesNotMatch(source, /mergeWingoRecords\(saved,\s*quickMerged\)/);
+  assert.doesNotMatch(source, /loadSavedWingoHistory|saveWingoHistory/);
 }
 
-
- 
 // Cached strategy metadata must not overwrite WAIT while the live feed is stale.
 {
   const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
@@ -1103,38 +1102,19 @@ fs.rmSync(tmp, { recursive: true, force: true });
 }
 
 
-/* Stale upstream must expose last-known history for display, never for live signals. */
+/* Worker history route has no Firebase/local/edge-cache fallback. */
 {
   const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
   const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
-  assert.match(worker, /async function readLastKnownHistory\(game, error\)/);
-  assert.match(worker, /stale: true/);
-  assert.match(worker, /live: false/);
-  assert.match(worker, /source: "firebase-last-known"/);
-  assert.match(worker, /signalAllowed: false/);
-  assert.match(worker, /crowdDataAvailable: false/);
-  assert.match(worker, /crowdSource: "none"/);
-  assert.match(worker, /X-Wingo-Feed": "STALE-FALLBACK"/);
-  assert.match(worker, /history: records/);
-  assert.match(worker, /lastKnown\[game\] = fallback\.meta/);
-  assert.match(worker, /lastKnown,/);
-  assert.match(worker, /function buildUnavailableHistoryPayload\(game, upstreamError, fallbackError\)/);
-  assert.match(worker, /X-Wingo-Feed": "UNAVAILABLE-FALLBACK"/);
-  assert.match(worker, /statusAvailable: false,[\s\S]*?status: 200/);
-  assert.doesNotMatch(worker, /error: "Upstream history unavailable",[\s\S]*?status: 502/);
+  assert.doesNotMatch(worker, /readLastKnownHistory|buildUnavailableHistoryPayload|STALE-FALLBACK|__wingo_edge_cache|readLatestStoredPeriod/);
+  assert.match(worker, /Original upstream unavailable\. No cached history fallback is used\./);
+  assert.match(worker, /status: 502/);
   assert.match(app, /sourceMeta\.stale === true/);
-  assert.match(app, /__wingoStaleUpstreamRecordsByTimeframe/);
-  assert.match(app, /cached history display only · live signals disabled/);
-  assert.match(app, /mergeWingoRecords\(\s*saved,\s*staleUpstreamRows,\s*latestWingoRecordsByTimeframe\[tf\] \|\| \[\]\s*\)/);
-  assert.match(app, /last result .* min old/);
-  assert.match(app, /FEED STALE · CACHED EST./);
-  assert.match(app, /const liveFeedReady = Boolean\([\s\S]*?__wingoLiveFeedOkByTimeframe\[tf\] === true/);
-  assert.match(app, /const liveSource = liveFeedReady[\s\S]*?latestWingoRecordsByTimeframe\[tf\]/);
-  assert.match(app, /const predictionState = liveFeedReady[\s\S]*?getLockedWingoPrediction/);
-  assert.match(app, /Data: " \+ estimateLabel \+ " · " \+ estimatedPicks\.sampleSize/);
-  assert.match(app, /CACHED EST\./);
+  assert.match(app, /original feed only · live calls paused/);
+  assert.match(app, /latestWingoRecordsByTimeframe\[tf\] = liveRecords/);
+  assert.match(app, /latestWingoRecordsByTimeframe\[tf\] = \[\]/);
+  assert.doesNotMatch(app, /loadSavedWingoHistory|saveWingoHistory|__fbCache|__wingoStaleUpstreamRecordsByTimeframe/);
 }
-
 
 /* Cached/live history display metrics must use the same newest-first 10-row window. */
 {
@@ -1250,26 +1230,14 @@ fs.rmSync(tmp, { recursive: true, force: true });
 }
 
 {
-  const vm = require("vm");
-  const source = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
-  const start = source.indexOf("function buildUnavailableHistoryPayload(");
-  const end = source.indexOf("\nasync function readLastKnownHistory", start);
-  assert.ok(start >= 0 && end > start, "Structured Worker fallback helper missing");
-  const sandbox = { String, Object };
-  vm.runInNewContext(source.slice(start, end) + "\nthis.build = buildUnavailableHistoryPayload;", sandbox);
-  const result = sandbox.build("30s", "upstream HTTP 502", "Firebase HTTP 503");
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(result.data.list)), []);
-  assert.strictEqual(result.meta.stale, true);
-  assert.strictEqual(result.meta.live, false);
-  assert.strictEqual(result.meta.signalAllowed, false);
-  assert.strictEqual(result.meta.returnedRecords, 0);
-  assert.strictEqual(result.meta.source, "none");
-  assert.match(result.meta.upstreamError, /502/);
-  assert.match(result.meta.fallbackError, /503/);
+  const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
+  assert.match(worker, /Original upstream unavailable\. No cached history fallback is used\./);
+  assert.match(worker, /status: 502/);
+  assert.doesNotMatch(worker, /readLastKnownHistory|buildUnavailableHistoryPayload/);
 }
 
 
-// Upstream cache busting and freshness-independent acceptance tests.
+// Upstream cache busting and freshness validation tests.
 {
   const vm = require("vm");
   const source = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
@@ -1278,7 +1246,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.ok(start >= 0 && end > start, "Worker upstream validation helpers missing");
   const sandbox = { Array, BigInt, Date, Math, Number, Object, String, URL };
   vm.runInNewContext(source.slice(start, end) +
-    "\nthis.validate = validateWingoPayload; this.accepts = isUpstreamAtLeastAsNewAsStored; this.cacheBust = buildCacheBustedUrl;",
+    "\nthis.validate = validateWingoPayload; this.cacheBust = buildCacheBustedUrl;",
     sandbox);
   const now = Date.UTC(2026, 11, 9, 0, 0, 0);
   const payload = { data: { list: [
@@ -1289,9 +1257,6 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.strictEqual(validated.latestPeriod, "20261208100052572");
   assert.strictEqual(validated.records.length, 2);
   assert.strictEqual(validated.stale, true);
-  assert.strictEqual(sandbox.accepts("20261208100052572", "20261208100052418"), true);
-  assert.strictEqual(sandbox.accepts("20261208100052418", "20261208100052418"), true);
-  assert.strictEqual(sandbox.accepts("20261208100052417", "20261208100052418"), false);
   assert.throws(() => sandbox.validate("30s", { data: { list: [] } }, now), /no valid periods/);
   const parsed = new URL(sandbox.cacheBust(
     "https://draw.example/history.json?game=30s&lang=en", 1765248000123, 0.5

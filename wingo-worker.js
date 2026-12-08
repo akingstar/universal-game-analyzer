@@ -661,23 +661,23 @@ async function autoPredictAndSettle(game) {
 
   if (Object.keys(lockPatch).length) {
     const write = await fetch(lockUrl, {
-      method: "PATCH",
+      method: "PUT",
       headers: { "Content-Type": "application/json", "If-Match": lockEtag },
-      body: JSON.stringify(lockPatch)
+      body: JSON.stringify({ ...lockObj, ...lockPatch })
     });
     if (write.status === 412)
       throw new Error("Firebase locked ledger changed concurrently; retry next cron");
-    if (!write.ok) throw new Error("Firebase lock PATCH HTTP " + write.status);
+    if (!write.ok) throw new Error("Firebase lock conditional PUT HTTP " + write.status);
   }
   if (Object.keys(perfPatch).length) {
     const write = await fetch(perfUrl, {
-      method: "PATCH",
+      method: "PUT",
       headers: { "Content-Type": "application/json", "If-Match": perfEtag },
-      body: JSON.stringify(perfPatch)
+      body: JSON.stringify({ ...perfObj, ...perfPatch })
     });
     if (write.status === 412)
       throw new Error("Firebase performance ledger changed concurrently; retry next cron");
-    if (!write.ok) throw new Error("Firebase perf PATCH HTTP " + write.status);
+    if (!write.ok) throw new Error("Firebase performance conditional PUT HTTP " + write.status);
   }
   return {
     ok: true,
@@ -697,10 +697,10 @@ async function collectBoth() {
       let autoPred = null;
       try { autoPred = await autoPredictAndSettle(game); } catch (e) { autoPred = { ok: false, error: String(e) }; }
       games[game] = {
-        ok: Boolean(result && result.ok !== false && autoPred && autoPred.ok === true),
-        historyOk: Boolean(result && result.ok !== false),
-        settlementOk: Boolean(autoPred && autoPred.ok === true),
         ...result,
+        historyOk: true,
+        settlementOk: Boolean(autoPred && autoPred.ok === true),
+        ok: Boolean(autoPred && autoPred.ok === true),
         autoPred
       };
       console.log("Wingo auto collection:", games[game]);

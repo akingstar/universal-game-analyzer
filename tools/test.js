@@ -142,12 +142,12 @@ async function saveWingoHistory(tf, records) {
 {
   const workerSource = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
   const start = workerSource.indexOf("function getWingoPeriodAgeMs(");
-  const end = workerSource.indexOf("\\nfunction assertFreshWingoPayload", start);
+  const end = workerSource.indexOf("\nfunction assertFreshWingoPayload", start);
   assert.notStrictEqual(start, -1, "Wingo period freshness helper missing");
   assert.notStrictEqual(end, -1, "Wingo period freshness helper boundary missing");
   const sandbox = { Date, Math };
   vm.runInNewContext(workerSource.slice(start, end) +
-    "\\nthis.getWingoPeriodAgeMs = getWingoPeriodAgeMs;", sandbox);
+    "\nthis.getWingoPeriodAgeMs = getWingoPeriodAgeMs;", sandbox);
 
   const now = Date.UTC(2026, 11, 9, 5, 30, 30);
   assert.strictEqual(
@@ -159,7 +159,7 @@ async function saveWingoHistory(tf, records) {
     sandbox.getWingoPeriodAgeMs("20261208100052411", now) > 300000,
     "A stale prior-day period must be detected"
   );
-  assert.match(workerSource, /assertFreshWingoPayload\\(game, data\\)/);
+  assert.match(workerSource, /assertFreshWingoPayload\(game, data\)/);
   assert.match(workerSource, /Stale Wingo upstream/);
 }
 

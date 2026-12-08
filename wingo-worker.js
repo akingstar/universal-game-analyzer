@@ -59,31 +59,103 @@ function normalize(row) {
   };
 }
 
-function getWingoPeriodAgeMs(period, now = Date.now()) {
-  const value = String(period ?? "");
-  if (!/^20\d{12}\d*$/.test(value)) return null;
+function getWingoPeriodAgeMs() {
+  // WinGo issue IDs are opaque identifiers (date + game/round sequence),
+  // not timestamps. Never parse their digits as wall-clock time.
+  return null;
+}
 
-  const parts = value.slice(0, 14);
-  const year = Number(parts.slice(0, 4));
-  const month = Number(parts.slice(4, 6));
-  const day = Number(parts.slice(6, 8));
-  const hour = Number(parts.slice(8, 10));
-  const minute = Number(parts.slice(10, 12));
-  const second = Number(parts.slice(12, 14));
+async function confirmWingoFreshness(game, validation) {
+  const url = FIREBASE + "/universal-game-analyzer/feed_monitor/" + game + ".json";
+  const now = Date.now();
+  const intervalMs = game === "30s" ? 30000 : 60000;
+  const maxAgeMs = intervalMs * 3;
+  const current = String(validation.latestPeriod || "");
+  if (!/^\d{14,}$/.test(current)) {
+    validation.stale = true;
+    validation.live = false;
+    validation.signalAllowed = false;
+    validation.freshnessStatus = "invalid-period";
+    return validation;
+  }
 
-  const wallClock = Date.UTC(year, month - 1, day, hour, minute, second);
-  const check = new Date(wallClock);
-  if (check.getUTCFullYear() !== year ||
-      check.getUTCMonth() !== month - 1 ||
-      check.getUTCDate() !== day ||
-      hour > 23 || minute > 59 || second > 59) return null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    const read = await fetch(url, {
+      headers: { "Accept": "application/json", "X-Firebase-ETag": "true" },
+      cf: { cacheTtl: 0, cacheEverything: false }
+    });
+    if (!read.ok) throw new Error(game + " feed monitor read HTTP " + read.status);
+    const etag = read.headers.get("ETag");
+    if (!etag) throw new Error(game + " feed monitor ETag unavailable");
+    const stored = await read.json();
+    const state = stored && typeof stored === "object" && !Array.isArray(stored)
+      ? stored : null;
+    const previous = String(state?.latestPeriod || "");
+    let next = state;
+    let advanced = false;
 
-  // WinGo issue IDs may encode UTC or India local time. Compare both
-  // interpretations so timezone differences cannot make a stale feed look live.
-  return Math.min(
-    Math.abs(now - wallClock),
-    Math.abs(now - (wallClock - 330 * 60 * 1000))
-  );
+    if (!state || !/^\d{14,}$/.test(previous)) {
+      next = {
+        latestPeriod: current,
+        previousPeriod: null,
+        firstSeenAt: now,
+        lastAdvancedAt: now,
+        confirmations: 1,
+        confirmed: false,
+        checkedAt: now
+      };
+    } else if (BigInt(current) > BigInt(previous)) {
+      const lastAdvancedAt = Number(state.lastAdvancedAt) || now;
+      const recentAdvance = now - lastAdvancedAt <= maxAgeMs;
+      const confirmations = recentAdvance ? Math.min(2, Number(state.confirmations || 1) + 1) : 1;
+      next = {
+        latestPeriod: current,
+        previousPeriod: previous,
+        firstSeenAt: Number(state.firstSeenAt) || now,
+        lastAdvancedAt: now,
+        confirmations,
+        confirmed: confirmations >= 2,
+        checkedAt: now
+      };
+      advanced = true;
+    } else {
+      next = { ...state, checkedAt: now };
+    }
+
+    if (next !== state && (
+      !state ||
+      next.latestPeriod !== state.latestPeriod ||
+      next.confirmations !== state.confirmations ||
+      next.confirmed !== state.confirmed
+    )) {
+      const write = await fetch(url, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "If-Match": etag },
+        body: JSON.stringify(next),
+        cf: { cacheTtl: 0, cacheEverything: false }
+      });
+      if (write.status === 412) continue;
+      if (!write.ok) throw new Error(game + " feed monitor write HTTP " + write.status);
+    }
+
+    const periodRegressed = BigInt(current) < BigInt(previous || current);
+    const ageMs = Math.max(0, now - (Number(next.lastAdvancedAt) || now));
+    const confirmed = next.confirmed === true && !periodRegressed;
+    validation.ageMs = ageMs;
+    validation.ageMinutes = Number((ageMs / 60000).toFixed(2));
+    validation.maxAgeMs = maxAgeMs;
+    validation.stale = !confirmed || ageMs > maxAgeMs;
+    validation.live = !validation.stale;
+    validation.signalAllowed = !validation.stale;
+    validation.periodAdvanced = advanced;
+    validation.freshnessStatus = validation.stale
+      ? (periodRegressed ? "period-regressed" : confirmed ? "round-not-advancing" : "confirming-round-advancement")
+      : "rounds-advancing";
+    validation.freshnessSource = "firebase-period-advance-monitor";
+    return validation;
+  }
+
+  throw new Error(game + " feed monitor changed concurrently; retry");
 }
 
 function validateWingoPayload(game, data, now = Date.now()) {
@@ -182,6 +254,7 @@ async function fetchUpstreamWithRetry(game, env = {}) {
           try {
             const data = await response.clone().json();
             const validation = validateWingoPayload(game, data);
+            await confirmWingoFreshness(game, validation);
             console.log("Wingo upstream checked:", game, targetUrl,
               "stale=" + validation.stale, "latest=" + validation.latestPeriod);
             if (validation.stale) {

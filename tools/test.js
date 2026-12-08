@@ -1207,14 +1207,14 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.strictEqual(priorShare.bs.source, "PRIOR EST.");
   assert.strictEqual(priorShare.bs.pct.BIG, 50);
   assert.ok(priorShare.digits.every(item => item.pct === 10));
-  assert.match(source, /signal\\.textContent = displayPrediction\\.size[\\s\\S]*?formatWingoPct\\(sizePct\\)/);
-  assert.match(source, /number\\.textContent = predictedNumber \\+ " · " \\+ formatWingoPct\\(numberPct\\)/);
-  assert.match(source, /color\\.textContent = predictedColour \\+ " · " \\+ formatWingoPct\\(colourPct\\)/);
-  assert.match(source, /renderWingoConsensusPanel\\(cards, valid/);
-  assert.match(source, /feedEstimateStatus/);
-  assert.match(source, /estimateOnly: true/);
-  assert.doesNotMatch(source, /No number frequency data available/);
-  assert.doesNotMatch(source, /NO SIGNAL · SKIP/);
+  assert.ok(source.includes("signal.textContent = displayPrediction.size + \" · \" + formatWingoPct(sizePct)"));
+  assert.ok(source.includes("number.textContent = predictedNumber + \" · \" + formatWingoPct(numberPct)"));
+  assert.ok(source.includes("color.textContent = predictedColour + \" · \" + formatWingoPct(colourPct)"));
+  assert.ok(source.includes("renderWingoConsensusPanel(cards, valid"));
+  assert.ok(source.includes("feedEstimateStatus"));
+  assert.ok(source.includes("estimateOnly: true"));
+  assert.ok(!source.includes("No number frequency data available"));
+  assert.ok(!source.includes("NO SIGNAL · SKIP"));
 }
 
 console.log("ALL REGRESSION TESTS PASSED");

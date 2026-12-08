@@ -4452,7 +4452,7 @@ function renderStrategyHistory(records, baseBet) {
                                         <th class="px-1 py-1">Actual</th>
                                         <th class="px-1 py-1">Result</th>
                                     </tr></thead>
-                                    <tbody>${recent || '<tr><td colspan="4" class="p-2 text-slate-500">No signals yet</td></tr>'}</tbody>
+                                    <tbody>${recent || '<tr><td colspan="4" class="p-2 text-slate-500">No historical rows yet · 50.0% prior baseline</td></tr>'}</tbody>
                                 </table>
                             </div>
                         </div>`;
@@ -4696,7 +4696,7 @@ function renderStrategyHistory(records, baseBet) {
             </p>
         </div>
         <details open class="mt-2"><summary class="cursor-pointer text-xs font-bold text-cyan-300 mb-2">▼ Minimize / Expand Strategy Cards (${cards.length})</summary><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">${html}</div></details>
-        ${waitingDisplayCards.length ? `<details class="mt-3 rounded-lg border border-slate-800 bg-slate-950 p-3"><summary class="cursor-pointer text-xs font-bold text-slate-400">Show ${waitingDisplayCards.length} waiting / skipped strategies (NO SIGNAL · SKIP)</summary><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 mt-3">${waitingDisplayCards.map((c) => {
+        ${waitingDisplayCards.length ? `<details class="mt-3 rounded-lg border border-slate-800 bg-slate-950 p-3"><summary class="cursor-pointer text-xs font-bold text-slate-400">Show ${waitingDisplayCards.length} additional strategies · cached estimates</summary><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 mt-3">${waitingDisplayCards.map((c) => {
     const bsP = bsByName[c.name]?.next || "WAIT";
     const colP = colByName[c.name]?.next || "WAIT";
     const numP = numByName[c.name]?.next || "—";

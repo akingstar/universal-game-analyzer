@@ -474,13 +474,9 @@ function calculateHistoricalBacktest(records) {
 }
 function updateSettings() {
     const stakeInput = document.getElementById("baseBetSetting");
-    const strategyInput = document.getElementById("strategySetting");
-
     const stake = Number(stakeInput && stakeInput.value);
-    const strategy = strategyInput && strategyInput.value;
 
     if ([10, 50, 100, 500].includes(stake)) globalState.baseBet = stake;
-    // Ignore any UI request to enable Martingale.
     globalState.strategy = "flat";
 
     saveState();
@@ -5698,18 +5694,38 @@ function summarizeWingoBsLedger(predictions, records, statsResetAt = 0) {
         catch (_) { return ""; }
     };
     const byPeriod = new Map();
+    const conflictedPeriods = new Set();
 
     for (const item of Array.isArray(predictions) ? predictions : []) {
         if (!item || !/^\d+$/.test(String(item.period))) continue;
         const period = canonical(item.period);
         if (!period || !["BIG", "SMALL"].includes(
             String(item.size || "").trim().toUpperCase()
-        )) continue;
+        ) || conflictedPeriods.has(period)) continue;
 
         const previous = byPeriod.get(period);
-        if (!previous || ["MATCH", "MISS", "EXPIRED"].includes(
-            String(item.status || "").toUpperCase()
-        )) byPeriod.set(period, item);
+        if (!previous) {
+            byPeriod.set(period, item);
+            continue;
+        }
+
+        const previousStatus = String(previous.status || "").toUpperCase();
+        const currentStatus = String(item.status || "").toUpperCase();
+        const terminal = status => ["MATCH", "MISS", "EXPIRED"].includes(status);
+        if (terminal(previousStatus) && terminal(currentStatus)) {
+            const previousActual = wingoActualNumber(previous.actualNumber);
+            const currentActual = wingoActualNumber(item.actualNumber);
+            if (previousStatus !== currentStatus ||
+                String(previous.size).toUpperCase() !== String(item.size).toUpperCase() ||
+                (previousActual !== null && currentActual !== null &&
+                    previousActual !== currentActual)) {
+                byPeriod.delete(period);
+                conflictedPeriods.add(period);
+                continue;
+            }
+        } else if (terminal(currentStatus)) {
+            byPeriod.set(period, item);
+        }
     }
 
     let wins = 0;
@@ -6777,17 +6793,20 @@ function runStrategyEnsembleAnalyzer(seq, tf = "30s") {
     let weights = new Array(K).fill(1 / K);
     const eta = 0.5;
     let holdHits = 0, holdCount = 0;
+    let holdoutWeights = null;
 
     for (let i = startIdx; i < seq.length; i++) {
         const y = seq[i];
         const ctxBuckets = getContextBuckets(seq, i, tf);
         const preds = new Array(K);
         let ensProb = 0;
+        if (i === holdStart) holdoutWeights = weights.slice();
+        const predictionWeights = i >= holdStart ? holdoutWeights : weights;
 
         for (let k = 0; k < K; k++) {
             const p = Math.min(0.99, Math.max(0.01, Number(STRATEGY_REGISTRY[k].predict(seq, i)) || 0.5));
             preds[k] = p;
-            ensProb += weights[k] * p;
+            ensProb += predictionWeights[k] * p;
 
             const pass = (p >= 0.5 ? 1 : 0) === y ? 1 : 0;
             stats[k].n++;
@@ -6956,8 +6975,8 @@ function renderStrategyEnsemblePanel() {
             <span class="text-[10px] text-slate-400">Bonferroni α = ${res.bonfAlpha.toFixed(4)} (K=${res.strategies.length})</span>
         </div>
         <div class="mt-2 rounded-lg border border-slate-800 bg-slate-900/80 p-2.5">
-            <div class="font-black text-base ${sigCls}">${escapeHtml(res.signal)} · Prob BIG: ${pctDisplay}</div>
-            <div class="text-[10px] text-slate-300 mt-0.5">Hold-out: ${h.hits}/${h.n} (${h.accuracy.toFixed(1)}%), z=${h.z.toFixed(2)}, p=${h.p.toExponential(2)}</div>
+            <div class="font-black text-base ${sigCls}">${escapeHtml(res.signal)} · Model tilt BIG: ${pctDisplay}</div>
+            <div class="text-[10px] text-slate-300 mt-0.5">Untouched walk-forward validation: ${h.hits}/${h.n} (${h.accuracy.toFixed(1)}%), z=${h.z.toFixed(2)}, p=${h.p.toExponential(2)}</div>
             <div class="text-[10px] text-amber-300 mt-1 font-semibold">Wingo random hai. Ye tool past results ka statistics dikhata hai, outcome predict nahi karta.</div>
         </div>
         <details open class="mt-2.5">

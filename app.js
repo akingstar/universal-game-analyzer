@@ -1535,7 +1535,7 @@ async function syncWingoPredictionCloud(tf) {
     };
 
     const patchNewRows = async (path, rows, immutable = false) => {
-        if (!CLOUD_WRITES_ENABLED) return 0;
+        throw new Error("Direct browser Firebase writes are disabled; use the Cloudflare Worker");
         const existing = await readRemote(path);
         const existingByPeriod = new Map(
             existing
@@ -1761,41 +1761,68 @@ async function syncWingoPredictionCloud(tf) {
             true
         );
 
-        // Preserve merged data locally before attempting cloud writes.
-        localLockedStore[tf] = locked;
+        // Worker validates candidates against authoritative cloud history and
+        // performs ETag-protected Firebase writes. Browser never writes Firebase.
+        const pushResponse = await fetchWithTimeout(
+            WINGO_HISTORY_URL + "/predictions/sync?game=" + encodeURIComponent(tf),
+            {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ locked, performance })
+            },
+            10000
+        );
+        const pushResult = await pushResponse.json().catch(() => ({}));
+        if (!pushResponse.ok || pushResult.ok !== true)
+            throw new Error(pushResult.error || "Cloud prediction sync HTTP " + pushResponse.status);
+
+        // Re-read the cloud snapshot. Only confirmed cloud rows populate local cache.
+        const [cloudLegacyLocked, cloudIndexedLocked, cloudLegacyPerformance, cloudIndexedPerformance] =
+            await Promise.all([
+                readRemote(lockedPath),
+                readRemote(lockedPath + "/byPeriod"),
+                readRemote(performancePath),
+                readRemote(performancePath + "/byPeriod")
+            ]);
+        const cloudLocked = mergeRows(
+            [...cloudLegacyLocked, ...cloudIndexedLocked], [], false
+        );
+        const cloudLockedPerformance = cloudLocked
+            .filter(item => ["MATCH", "MISS"].includes(String(item.status || "").toUpperCase()))
+            .map(item => ({
+                timeframe: tf, period: String(item.period),
+                market: item.market || "NUMBER",
+                number: Number(item.number),
+                actualNumber: Number(item.actualNumber ??
+                    (item.settlementRecord && item.settlementRecord.number)),
+                status: String(item.status).toUpperCase(),
+                size: String(item.size || "").toUpperCase(),
+                actualSize: String(item.actualSize || "").toUpperCase(),
+                colour: String(item.colour || "").toUpperCase(),
+                actualColour: String(item.actualColour || "").toUpperCase(),
+                model: String(item.model || "unknown"),
+                top3Numbers: Array.isArray(item.top3Numbers) ? item.top3Numbers : []
+            }));
+        const cloudPerformance = mergeRows([
+            ...cloudLockedPerformance,
+            ...cloudLegacyPerformance.map(item => ({ ...item, timeframe: tf })),
+            ...cloudIndexedPerformance.map(item => ({ ...item, timeframe: tf }))
+        ], [], true);
+        localLockedStore[tf] = cloudLocked;
         localStorage.setItem(lockedKey, JSON.stringify(localLockedStore));
-
         const otherTimeframes = Array.isArray(allLocalPerformance)
-            ? allLocalPerformance.filter(
-                x => x && x.timeframe !== tf
-            )
-            : [];
-
+            ? allLocalPerformance.filter(x => x && x.timeframe !== tf) : [];
         localStorage.setItem(
             performanceKey,
-            JSON.stringify(
-                [...otherTimeframes, ...performance]
-            )
+            JSON.stringify([...otherTimeframes, ...cloudPerformance])
         );
-
-        // Period-keyed PATCH avoids replacing the entire cloud history.
-        const [lockedWritten, performanceWritten] = await Promise.all([
-            patchNewRows(lockedPath + "/byPeriod", locked, true),
-            patchNewRows(performancePath + "/byPeriod", performance)
-        ]);
-
-        // Automatic deletion is disabled: cloud history is append-only.
-        const lockedPruned = 0;
-
         const result = {
-            ok: true,
-            local: !CLOUD_WRITES_ENABLED,
-            timeframe: tf,
-            locked: locked.length,
-            performance: performance.length,
-            lockedWritten,
-            performanceWritten,
-            lockedPruned
+            ok: true, local: false, timeframe: tf,
+            locked: cloudLocked.length, performance: cloudPerformance.length,
+            lockedWritten: Number(pushResult.lockedAccepted) || 0,
+            performanceWritten: Number(pushResult.performanceVerified) || 0,
+            cloudLatestPeriod: pushResult.latestPeriod || null,
+            cloudNextPeriod: pushResult.nextPeriod || null
         };
 
         window.__wingoPredictionCloudStatus =
@@ -1803,11 +1830,9 @@ async function syncWingoPredictionCloud(tf) {
         window.__wingoPredictionCloudStatus[tf] = result;
 
         if (typeof setIntegrationStatus === "function" && globalState.activeTimeframe === tf) {
-            if (result.local) {
-                setIntegrationStatus("firebaseStatus", "Local only (" + tf.toUpperCase() + ") · cloud writes disabled", false);
-            } else {
-                setIntegrationStatus("firebaseStatus", "Cloud synced (" + tf.toUpperCase() + ")", true);
-            }
+            setIntegrationStatus("firebaseStatus",
+                "CLOUD AUTHORITATIVE · " + tf.toUpperCase() + " · " +
+                result.locked + " locked · " + result.performance + " evaluated", true);
         }
         console.info("Prediction cloud sync verified:", result);
         return result;

@@ -4481,11 +4481,11 @@ function renderStrategyHistory(records, baseBet) {
                     <span class="text-[10px] font-bold text-emerald-300 whitespace-nowrap shrink-0">${(parseFloat(c.rate) || 0).toFixed(1)}% (${c.edge >= 0 ? "+" : ""}${(c.edge || 0).toFixed(1)}%) · ${escapeHtml(c.label || "Analysis")}</span>
                 </div>
                 <p class="text-[10px] text-slate-500 mt-1">NEXT · ${period}</p>
-                <p class="font-black text-lg ${signalClass} mt-1">${escapeHtml((c.next && c.next !== "WAIT") ? c.next : "NO SIGNAL · SKIP")}</p>
+                <p class="font-black text-lg ${signalClass} mt-1">${escapeHtml(c.next)} · ${formatWingoPct(c.estimatePct)} <span class="text-[9px] text-amber-300">${escapeHtml(c.estimateSource)}</span></p>
                 <div class="flex flex-wrap gap-1.5 mt-1.5 text-[9px]">
-                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 font-bold">B/S: ${(bsByName[c.name]?.next) || (c.label === "BIG / SMALL" ? (c.next || "WAIT") : "—")} ${bsByName[c.name] && bsByName[c.name].tested > 0 ? ` (${(parseFloat(bsByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
-                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-bold">Col: ${(colByName[c.name]?.next) || (c.label === "COLOUR" ? (c.next || "WAIT") : "—")} ${colByName[c.name] && colByName[c.name].tested > 0 ? ` (${(parseFloat(colByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
-                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300 font-bold">#: ${(numByName[c.name]?.next) || (c.label === "NUMBER (0–9)" ? (c.next || "—") : "—")} ${numByName[c.name] && numByName[c.name].tested > 0 ? ` (${(parseFloat(numByName[c.name].rate) || 0).toFixed(1)}%)` : ""}</span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300 font-bold">B/S: ${(bsByName[c.name]?.next) || estimatedPicks.size} (${formatWingoPct(bsByName[c.name]?.rate ?? estimatedPicks.sizePct)})</span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300 font-bold">Col: ${(colByName[c.name]?.next) || estimatedPicks.colour} (${formatWingoPct(colByName[c.name]?.rate ?? estimatedPicks.colourPct)})</span>
+                    <span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300 font-bold">#: ${(numByName[c.name]?.next) || estimatedPicks.number} (${formatWingoPct(numByName[c.name]?.rate ?? estimatedPicks.numberPct)})</span>
                 </div>
                 <p class="text-[9px] text-slate-400 mt-1">
                     RAW: ${escapeHtml(c.rawNext || "WAIT")} · LAST 50: ${last50Wins}/${last50Len} PASS (last 10)
@@ -4493,7 +4493,7 @@ function renderStrategyHistory(records, baseBet) {
                 </p>
                 <div class="grid grid-cols-3 gap-1 mt-2 text-center">
                     <div><p class="text-[9px] text-slate-500">HIT RATE</p>
-                        <strong class="text-xs">${c.rate === null ? "—" : c.rate.toFixed(1) + "%"}</strong></div>
+                        <strong class="text-xs">${formatWingoPct(c.estimatePct)}</strong></div>
                     <div><p class="text-[9px] text-slate-500">PASS</p>
                         <strong class="text-xs text-emerald-400">${c.wins}</strong></div>
                     <div><p class="text-[9px] text-slate-500">FAIL</p>

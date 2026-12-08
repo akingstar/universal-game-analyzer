@@ -1115,3 +1115,35 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(app, /const predictionState = liveFeedReady[\s\S]*?getLockedWingoPrediction/);
   assert.match(app, /LIVE ANALYSIS PAUSED · Feed stale\/offline/);
 }
+
+
+/* Cached/live history display metrics must use the same newest-first 10-row window. */
+{
+  const vm = require("vm");
+  const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const start = source.indexOf("function summarizeWingoHistoryDisplay(");
+  const end = source.indexOf("\nfunction renderDashboard(", start);
+  assert.ok(start >= 0 && end > start, "Shared Wingo display metrics helper missing");
+  const sandbox = { Array, Number, String, Math };
+  vm.runInNewContext(source.slice(start, end) +
+    "\nthis.summarize = summarizeWingoHistoryDisplay;", sandbox);
+  const rows = [
+    [8, "BIG"], [7, "BIG"], [9, "BIG"], [2, "SMALL"], [8, "BIG"],
+    [1, "SMALL"], [8, "BIG"], [4, "SMALL"], [7, "BIG"], [3, "SMALL"],
+    [6, "BIG"]
+  ].map(([number], index) => ({
+    period: String(20261209100000 + 11 - index),
+    number
+  }));
+  const stats = sandbox.summarize(rows);
+  assert.strictEqual(stats.recentTen.length, 10);
+  assert.strictEqual(stats.big, 6);
+  assert.strictEqual(stats.small, 4);
+  assert.strictEqual(stats.streakSize, "BIG");
+  assert.strictEqual(stats.streakCount, 3);
+  assert.strictEqual(stats.numberCounts[8], 3);
+  assert.strictEqual(stats.highestFrequency, 3);
+  assert.strictEqual(stats.mostFrequentNumbers, "8");
+  assert.strictEqual(stats.allNumberCounts.reduce((sum, item) => sum + item.count, 0), 10);
+  assert.strictEqual(sandbox.summarize([]).streakCount, 0);
+}

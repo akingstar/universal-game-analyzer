@@ -1064,9 +1064,9 @@ function recordWingoPerformance(tf, history) {
             number: predicted,
             actualNumber: actual,
             size: String(x.size || (predicted >= 5 ? "BIG" : "SMALL")).toUpperCase(),
-            actualSize: String(x.actualSize || "").trim().toUpperCase(),
+            actualSize: String(x.actualSize || wingoActualSize(actual)).trim().toUpperCase(),
             colour: String(x.colour || "").trim().toUpperCase(),
-            actualColour: String(x.actualColour || "").trim().toUpperCase(),
+            actualColour: String(x.actualColour || wingoActualColour(actual)).trim().toUpperCase(),
             model: String(x.model || "unknown").replace(/history-v[78]-/g, ""),
             top3Numbers: top3
         };
@@ -1675,12 +1675,14 @@ async function syncWingoPredictionCloud(tf) {
                 ).toUpperCase(),
                 actualSize: String(
                     item.actualSize ||
-                    (item.settlementRecord && item.settlementRecord.size) || ""
+                    (item.settlementRecord && item.settlementRecord.size) ||
+                    wingoActualSize(item.actualNumber)
                 ).trim().toUpperCase(),
                 colour: String(item.colour || "").trim().toUpperCase(),
                 actualColour: String(
                     item.actualColour ||
-                    (item.settlementRecord && item.settlementRecord.colour) || ""
+                    (item.settlementRecord && item.settlementRecord.colour) ||
+                    wingoActualColour(item.actualNumber)
                 ).trim().toUpperCase(),
                 model: String(item.model || "unknown")
                     .replace(/history-v[78]-/g, ""),
@@ -5630,6 +5632,25 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
     }
 }
 
+function wingoActualNumber(value) {
+    if (value === null || value === undefined || String(value).trim() === "") return null;
+    const number = Number(value);
+    return Number.isInteger(number) && number >= 0 && number <= 9 ? number : null;
+}
+
+function wingoActualSize(value) {
+    const number = wingoActualNumber(value);
+    return number === null ? "" : number >= 5 ? "BIG" : "SMALL";
+}
+
+function wingoActualColour(value) {
+    const number = wingoActualNumber(value);
+    if (number === null) return "";
+    if (number === 0) return "RED/VIOLET";
+    if (number === 5) return "GREEN/VIOLET";
+    return number % 2 === 0 ? "RED" : "GREEN";
+}
+
 function renderWingoHistory(records) {
     const box = document.getElementById("wingoHistory");
     if (!box) return;
@@ -5696,26 +5717,24 @@ function renderWingoHistory(records) {
     let bsPasses = 0;
     let bsWaiting = 0;
 
+    // Pass/wait counts remain tied to displayed history, but settled B/S
+    // totals come only from the independent B/S prediction ledger.
     for (const record of Array.isArray(records) ? records : []) {
         const period = canonical(record && record.period);
         const prediction = period ? bsByPeriod.get(period) : null;
+        if (!prediction || prediction.status === "EXPIRED") bsPasses++;
+        else if (prediction.status === "PENDING") bsWaiting++;
+    }
 
-        if (!prediction || prediction.status === "EXPIRED") {
-            bsPasses++;
-            continue;
-        }
-        if (prediction.status === "PENDING") {
-            bsWaiting++;
-            continue;
-        }
-
+    for (const prediction of bsByPeriod.values()) {
+        if (!prediction || !["MATCH", "MISS"].includes(String(prediction.status || "").toUpperCase())) continue;
         const settledAt = Date.parse(
             prediction.evaluatedAt || prediction.settlementVerifiedAt || ""
         );
         if (!(settledAt > statsResetAt)) continue;
 
-        const predictedSize = String(prediction.size || "").toUpperCase();
-        const actualSize = String(prediction.actualSize || "").toUpperCase();
+        const predictedSize = String(prediction.size || "").trim().toUpperCase();
+        const actualSize = String(prediction.actualSize || wingoActualSize(prediction.actualNumber)).trim().toUpperCase();
         if (!["BIG", "SMALL"].includes(predictedSize) ||
             !["BIG", "SMALL"].includes(actualSize)) {
             bsPasses++;
@@ -5802,7 +5821,7 @@ function renderWingoHistory(records) {
 
         const bsPrediction = period ? bsByPeriod.get(period) : null;
         const bsPredictedSize = String(bsPrediction?.size || "").toUpperCase();
-        const bsActualSize = String(bsPrediction?.actualSize || "").toUpperCase();
+        const bsActualSize = String(bsPrediction?.actualSize || wingoActualSize(bsPrediction?.actualNumber)).toUpperCase();
         const bsLabel = !bsPrediction || bsPrediction.status === "EXPIRED"
             ? "PASS"
             : bsPrediction.status === "PENDING"

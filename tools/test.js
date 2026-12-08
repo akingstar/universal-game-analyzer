@@ -1025,7 +1025,7 @@ async function saveWingoHistory(tf, records) {
 // Cached strategy metadata must not overwrite WAIT while the live feed is stale.
 {
   const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
-  assert.match(source, /function applyStrategyMeta\(meta\)[\s\S]*?if \(!liveReady\)[\s\S]*?sigEl\.textContent = "WAIT"/);
+  assert.match(source, /function applyStrategyMeta\(meta\)[\s\S]*?if \(!liveReady\)[\s\S]*?ESTIMATE ONLY · LIVE ACTION DISABLED/);
   assert.match(source, /FEED STALE · WAIT · NO LIVE CALL/);
   assert.match(source, /LIVE ANALYSIS PAUSED · FEED STALE/);
   assert.match(source, /const displayPrediction = upcomingPrediction \|\|/);

@@ -1381,17 +1381,13 @@ function renderWingoPerformanceDashboard() {
 
         const cloud = window.__wingoPredictionCloudStatus &&
             window.__wingoPredictionCloudStatus[tf];
-        let cloudSummary = CLOUD_WRITES_ENABLED
-            ? "syncing..."
-            : "disabled · local only";
-        if (CLOUD_WRITES_ENABLED && cloud && typeof cloud === "object") {
-            cloudSummary =
-                "ok=" + String(cloud.ok) +
-                ", locked=" + String(cloud.locked ?? "—") +
-                ", performance=" + String(cloud.performance ?? "—") +
-                ", lockedWritten=" + String(cloud.lockedWritten ?? "—") +
-                ", performanceWritten=" + String(cloud.performanceWritten ?? "—") +
-                (!cloud.ok && cloud.error ? ", error=" + String(cloud.error) : "");
+        let cloudSummary = "cloud sync pending";
+        if (cloud && typeof cloud === "object") {
+            cloudSummary = cloud.ok
+                ? "authoritative · locked=" + String(cloud.locked ?? "—") +
+                    " · performance=" + String(cloud.performance ?? "—") +
+                    " · accepted=" + String(cloud.lockedWritten ?? "—")
+                : "unavailable" + (cloud.error ? " · " + String(cloud.error) : "");
         }
 
         lines.push(
@@ -5549,6 +5545,8 @@ function extractWingoRows(payload) {
         payload && payload.data,
         payload && payload.data && payload.data.list,
         payload && payload.data && payload.data.records,
+        payload && payload.data && payload.data.history,
+        payload && payload.history,
         payload && payload.list,
         payload && payload.records,
         payload && payload.result

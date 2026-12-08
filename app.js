@@ -5979,6 +5979,12 @@ function summarizeWingoBsLedger(predictions, records, statsResetAt = 0) {
     };
 }
 
+function normalizeWingoSettlementDigit(value) {
+    if (value === null || value === undefined || String(value).trim() === "") return null;
+    const number = Number(value);
+    return Number.isInteger(number) && number >= 0 && number <= 9 ? number : null;
+}
+
 function renderWingoHistory(records) {
     const box = document.getElementById("wingoHistory");
     if (!box) return;
@@ -6011,16 +6017,21 @@ function renderWingoHistory(records) {
     const numberConflicts = new Set();
     for (const item of predictions) {
         if (!item || !["MATCH", "MISS"].includes(String(item.status || "").toUpperCase())) continue;
-        if (!Number.isInteger(item.actualNumber) ||
-            item.actualNumber < 0 || item.actualNumber > 9) continue;
+        const actualNumber = normalizeWingoSettlementDigit(
+            item.actualNumber ?? (item.settlementRecord && item.settlementRecord.number)
+        );
+        const predictedNumber = normalizeWingoSettlementDigit(item.number);
+        if (actualNumber === null) continue;
 
         const period = canonical(item.period);
         if (!period || numberConflicts.has(period)) continue;
         const status = String(item.status).toUpperCase();
         const prior = numberRowsByPeriod.get(period);
-        const settledAt = Date.parse(item.evaluatedAt || item.settlementVerifiedAt || "");
-        const hasPredictedNumber = Number.isInteger(item.number) && item.number >= 0 && item.number <= 9;
-        if (hasPredictedNumber && ((item.number === item.actualNumber ? "MATCH" : "MISS") !== status)) {
+        const settledAt = Date.parse(
+            item.evaluatedAt || item.settlementVerifiedAt || item.createdAt || ""
+        ) || 0;
+        const hasPredictedNumber = predictedNumber !== null;
+        if (hasPredictedNumber && ((predictedNumber === actualNumber ? "MATCH" : "MISS") !== status)) {
             numberConflicts.add(period);
             settledByPeriod.delete(period);
             countedSettledByPeriod.delete(period);
@@ -6028,15 +6039,15 @@ function renderWingoHistory(records) {
             continue;
         }
         if (prior && (prior.status !== status ||
-            prior.actualNumber !== item.actualNumber ||
-            prior.number !== item.number)) {
+            prior.actualNumber !== actualNumber ||
+            prior.number !== predictedNumber)) {
             countedSettledByPeriod.delete(period);
             settledByPeriod.delete(period);
             numberRowsByPeriod.delete(period);
             numberConflicts.add(period);
             continue;
         }
-        const entry = { status, actualNumber: item.actualNumber, number: item.number };
+        const entry = { status, actualNumber, number: predictedNumber };
         numberRowsByPeriod.set(period, entry);
         settledByPeriod.set(period, status);
         if (settledAt > statsResetAt) countedSettledByPeriod.set(period, entry);

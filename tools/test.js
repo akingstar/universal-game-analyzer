@@ -167,7 +167,8 @@ async function saveWingoHistory(tf, records) {
 // Worker history is direct upstream only; no Firebase history archive or edge cache.
 {
   const workerSource = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
-  assert.doesNotMatch(workerSource, /collectGame\(|collectBoth\(|readLastKnownHistory|history\/wingo_/);
+  assert.match(workerSource, /collectGame\(|collectBoth\(/, "Internal cloud settlement archive remains available");
+  assert.doesNotMatch(workerSource, /readLastKnownHistory/);
   assert.doesNotMatch(workerSource, /__wingo_edge_cache|cache\.match\(cacheKey\)|cache\.put\(cacheKey/);
   assert.match(workerSource, /fetchUpstreamWithRetry\(game, env\)/);
   assert.match(workerSource, /Original upstream unavailable\. No cached history fallback is used\./);

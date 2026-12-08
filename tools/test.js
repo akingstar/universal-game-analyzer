@@ -862,3 +862,12 @@ async function saveWingoHistory(tf, records) {
 
 console.log("ALL REGRESSION TESTS PASSED");
 fs.rmSync(tmp, { recursive: true, force: true });
+
+/* Wingo dashboard must not call local-only persistence cloud-synced. */
+{
+  const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  assert.match(source, /cs && cs\.ok && cs\.local[\s\S]*?Local only \(/);
+  assert.match(source, /if \(result\.local\)[\s\S]*?Local only \(/);
+  assert.match(source, /NUMBER LEDGER WIN[\s\S]*?NUMBER LEDGER SETTLED/);
+  assert.doesNotMatch(source, /"TOTAL WIN " \+ wins/);
+}

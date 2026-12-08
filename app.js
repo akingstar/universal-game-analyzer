@@ -1215,7 +1215,7 @@ function summarizeWingoPerformanceRows(items) {
     const digitOf = value => {
         if (value === null || value === undefined || String(value).trim() === "") return null;
         const text = String(value).trim();
-        return /^\\d$/.test(text) ? Number(text) : null;
+        return /^\d$/.test(text) ? Number(text) : null;
     };
     const byPeriod = new Map();
     const conflicts = new Set();
@@ -1223,7 +1223,7 @@ function summarizeWingoPerformanceRows(items) {
         if (!item || typeof item !== "object" || Array.isArray(item)) continue;
         if (item.market && String(item.market).toUpperCase() !== "NUMBER") continue;
         const rawPeriod = String(item.period ?? "");
-        if (!/^\\d+$/.test(rawPeriod)) continue;
+        if (!/^\d+$/.test(rawPeriod)) continue;
         const predicted = digitOf(item.number);
         const actual = digitOf(item.actualNumber);
         const status = String(item.status || "").toUpperCase();

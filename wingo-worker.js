@@ -634,6 +634,25 @@ function workerActualDigit(value) {
   return Number(text);
 }
 
+function buildWorkerHistoryMap(historyObject) {
+  const history = new Map();
+  const conflicts = new Set();
+  for (const [key, row] of Object.entries(historyObject || {})) {
+    const rawPeriod = String(row?.issueNumber ?? row?.period ?? key);
+    const digit = workerActualDigit(row?.number ?? row?.result);
+    if (!/^\\d+$/.test(rawPeriod) || digit === null) continue;
+    const period = BigInt(rawPeriod).toString();
+    if (conflicts.has(period)) continue;
+    if (history.has(period) && history.get(period) !== digit) {
+      history.delete(period);
+      conflicts.add(period);
+    } else if (!history.has(period)) {
+      history.set(period, digit);
+    }
+  }
+  return { history, conflicts };
+}
+
 async function autoPredictAndSettle(game) {
   const lockUrl = FIREBASE + "/universal-game-analyzer/predictions/locked/" + game + "/byPeriod.json";
   const perfUrl = FIREBASE + "/universal-game-analyzer/predictions/performance/" + game + "/byPeriod.json";
@@ -660,20 +679,7 @@ async function autoPredictAndSettle(game) {
   if (!lockEtag || !perfEtag)
     throw new Error("Firebase ETag missing; refusing non-conditional settlement writes");
 
-  const histMap = new Map();
-  for (const [k, v] of Object.entries(histObj)) {
-    const pStr = String(v?.issueNumber ?? v?.period ?? k);
-    const n = workerActualDigit(v?.number ?? v?.result);
-    if (/^\d+$/.test(pStr) && n !== null) {
-      const period = BigInt(pStr).toString();
-      if (histMap.has(period) && histMap.get(period) !== n) {
-        histMap.delete(period);
-        console.warn(game + " conflicting Firebase history period excluded:", period);
-      } else if (!histMap.has(period)) {
-        histMap.set(period, n);
-      }
-    }
-  }
+  const { history: histMap } = buildWorkerHistoryMap(histObj);
   if (histMap.size < 60)
     return { ok: false, reason: "insufficient history: " + histMap.size };
 
@@ -881,21 +887,7 @@ async function syncPredictionLedger(game, incoming) {
   if (!lockEtag || !perfEtag) throw new Error("Firebase ETag missing; cloud write refused");
   const lockObject = lockRaw && typeof lockRaw === "object" && !Array.isArray(lockRaw) ? lockRaw : {};
   const perfObject = perfRaw && typeof perfRaw === "object" && !Array.isArray(perfRaw) ? perfRaw : {};
-  const history = new Map();
-  const historyConflicts = new Set();
-  for (const [key, row] of Object.entries(historyObject || {})) {
-    const rawPeriod = String(row?.issueNumber ?? row?.period ?? key);
-    const digit = workerActualDigit(row?.number ?? row?.result);
-    if (!/^\d+$/.test(rawPeriod) || digit === null) continue;
-    const period = BigInt(rawPeriod).toString();
-    if (historyConflicts.has(period)) continue;
-    if (history.has(period) && history.get(period) !== digit) {
-      history.delete(period);
-      historyConflicts.add(period);
-    } else if (!history.has(period)) {
-      history.set(period, digit);
-    }
-  }
+  const { history } = buildWorkerHistoryMap(historyObject);
   if (!history.size) throw new Error("Cloud history is empty; refusing prediction sync");
   const sortedPeriods = [...history.keys()].sort((a, b) => BigInt(a) < BigInt(b) ? -1 : 1);
   const latestPeriod = sortedPeriods[sortedPeriods.length - 1];

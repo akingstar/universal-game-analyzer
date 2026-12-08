@@ -1302,7 +1302,7 @@ function renderWingoPerformanceDashboard() {
 
         return [
             "VALIDATED NUMBER LEDGER WIN " + wins + " · LOSS " + losses,
-            "VALIDATED NUMBER SETTLED " + settled + " · WIN RATE " + winRate,
+            "NUMBER LEDGER SETTLED (VALIDATED) " + settled + " · WIN RATE " + winRate,
             "Validated calls: " + validated.length,
             "NUMBER exact PASS " + wins + " · FAIL " + losses +
                 " · " + rate(wins, settled),

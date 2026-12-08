@@ -1211,6 +1211,64 @@ function refreshQuickSignalSummary() {
     } catch (_) {}
 }
 
+function summarizeWingoPerformanceRows(items) {
+    const digitOf = value => {
+        if (value === null || value === undefined || String(value).trim() === "") return null;
+        const text = String(value).trim();
+        return /^\\d$/.test(text) ? Number(text) : null;
+    };
+    const byPeriod = new Map();
+    const conflicts = new Set();
+    for (const item of Array.isArray(items) ? items : []) {
+        if (!item || typeof item !== "object" || Array.isArray(item)) continue;
+        if (item.market && String(item.market).toUpperCase() !== "NUMBER") continue;
+        const rawPeriod = String(item.period ?? "");
+        if (!/^\\d+$/.test(rawPeriod)) continue;
+        const predicted = digitOf(item.number);
+        const actual = digitOf(item.actualNumber);
+        const status = String(item.status || "").toUpperCase();
+        if (predicted === null || actual === null || !["MATCH", "MISS"].includes(status)) continue;
+        if ((actual === predicted ? "MATCH" : "MISS") !== status) continue;
+        const period = BigInt(rawPeriod).toString();
+        if (conflicts.has(period)) continue;
+        const validated = item.market === "NUMBER" && item.signalAllowed === true;
+        const top3 = Array.isArray(item.top3Numbers)
+            ? item.top3Numbers.map(digitOf).filter(value => value !== null).slice(0, 3)
+            : [];
+        const row = { period, predicted, actual, status, validated, top3, model: String(item.model || "") };
+        const previous = byPeriod.get(period);
+        if (!previous) { byPeriod.set(period, row); continue; }
+        const same = previous.predicted === row.predicted &&
+            previous.actual === row.actual && previous.status === row.status &&
+            previous.validated === row.validated && previous.model === row.model &&
+            JSON.stringify(previous.top3) === JSON.stringify(row.top3);
+        if (!same) { byPeriod.delete(period); conflicts.add(period); }
+    }
+    const rows = [...byPeriod.values()];
+    const validated = rows.filter(row => row.validated);
+    const research = rows.filter(row => !row.validated);
+    const wins = list => list.filter(row => row.predicted === row.actual).length;
+    const losses = list => list.filter(row => row.predicted !== row.actual).length;
+    const validatedWins = wins(validated), validatedLosses = losses(validated);
+    const researchWins = wins(research), researchLosses = losses(research);
+    const settled = validatedWins + validatedLosses;
+    const researchSettled = researchWins + researchLosses;
+    const top3Items = validated.filter(row => row.top3.length > 0);
+    const top3Pass = top3Items.filter(row => row.top3.includes(row.actual)).length;
+    const rate = (n, d) => d ? (n / d * 100).toFixed(1) + "%" : "—";
+    return [
+        "VALIDATED NUMBER LEDGER WIN " + validatedWins + " · LOSS " + validatedLosses,
+        "NUMBER LEDGER SETTLED (VALIDATED) " + settled + " · WIN RATE " + rate(validatedWins, settled),
+        "Validated calls: " + validated.length,
+        "NUMBER exact PASS " + validatedWins + " · FAIL " + validatedLosses + " · " + rate(validatedWins, settled),
+        "Top-3 PASS " + top3Pass + " · FAIL " + (top3Items.length - top3Pass) + " · " +
+            rate(top3Pass, top3Items.length) + " (" + top3Items.length + " checked)",
+        "RESEARCH ONLY · NOT SIGNAL-APPROVED: " + researchSettled + " settled · WIN " +
+            researchWins + " · LOSS " + researchLosses + " · " + rate(researchWins, researchSettled),
+        "Excluded invalid/conflicting rows: " + conflicts.size
+    ];
+}
+
 function renderWingoPerformanceDashboard() {
     const source = document.getElementById("detectedPattern");
     if (!source) return;
@@ -1239,62 +1297,7 @@ function renderWingoPerformanceDashboard() {
         return;
     }
 
-    function summarize(items) {
-        const validated = items.filter(x =>
-            x && x.market === "NUMBER" && x.signalAllowed === true
-        );
-        const research = items.filter(x =>
-            x && !(x.market === "NUMBER" && x.signalAllowed === true)
-        );
-        const wins = validated.filter(x =>
-            Number.isInteger(Number(x.number)) &&
-            Number.isInteger(Number(x.actualNumber)) &&
-            Number(x.number) === Number(x.actualNumber)
-        ).length;
-        const losses = validated.filter(x =>
-            Number.isInteger(Number(x.number)) &&
-            Number.isInteger(Number(x.actualNumber)) &&
-            Number(x.number) !== Number(x.actualNumber)
-        ).length;
-        const settled = wins + losses;
-        const winRate = settled ? (wins / settled * 100).toFixed(1) + "%" : "—";
-        const researchWins = research.filter(x =>
-            Number.isInteger(Number(x.number)) &&
-            Number.isInteger(Number(x.actualNumber)) &&
-            Number(x.number) === Number(x.actualNumber)
-        ).length;
-        const researchLosses = research.filter(x =>
-            Number.isInteger(Number(x.number)) &&
-            Number.isInteger(Number(x.actualNumber)) &&
-            Number(x.number) !== Number(x.actualNumber)
-        ).length;
-        const researchSettled = researchWins + researchLosses;
-        const researchRate = researchSettled
-            ? (researchWins / researchSettled * 100).toFixed(1) + "%"
-            : "—";
-        const top3Items = validated.filter(x =>
-            Array.isArray(x.top3Numbers) && x.top3Numbers.length > 0
-        );
-        const top3Pass = top3Items.filter(x =>
-            x.top3Numbers.includes(Number(x.actualNumber))
-        ).length;
-        const rate = (n, d) => d ? (n / d * 100).toFixed(1) + "%" : "—";
-
-        return [
-            "VALIDATED NUMBER LEDGER WIN " + wins + " · LOSS " + losses,
-            "NUMBER LEDGER SETTLED (VALIDATED) " + settled + " · WIN RATE " + winRate,
-            "Validated calls: " + validated.length,
-            "NUMBER exact PASS " + wins + " · FAIL " + losses +
-                " · " + rate(wins, settled),
-            "Top-3 PASS " + top3Pass + " · FAIL " +
-                (top3Items.length - top3Pass) + " · " +
-                rate(top3Pass, top3Items.length) +
-                " (" + top3Items.length + " checked)",
-            "RESEARCH ONLY · NOT SIGNAL-APPROVED: " + researchSettled +
-                " settled · WIN " + researchWins + " · LOSS " +
-                researchLosses + " · " + researchRate
-        ];
-    }
+    const summarize = items => summarizeWingoPerformanceRows(items);
 
     const lines = ["LIVE PREDICTION PERFORMANCE"];
 

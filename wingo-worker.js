@@ -251,6 +251,8 @@ async function readLastKnownHistory(game, error) {
       stale: true,
       live: false,
       source: "firebase-last-known",
+      crowdDataAvailable: false,
+      crowdSource: "none",
       upstreamStatus: "unavailable-or-stale",
       upstreamError: String(error && error.message || error || "upstream unavailable").slice(0, 240),
       latestPeriod,
@@ -1176,6 +1178,8 @@ export default {
         ...data,
         meta: {
           game,
+          crowdDataAvailable: false,
+          crowdSource: "none",
           firebaseCollection: {
             status: "queued",
             note: "Append-only Firebase save runs in the background; check Worker logs for its result."

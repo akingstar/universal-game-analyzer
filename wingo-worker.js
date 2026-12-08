@@ -113,20 +113,6 @@ function buildCacheBustedUrl(targetUrl, timestamp = Date.now(), randomValue = Ma
   url.searchParams.set("r", String(randomValue).replace(/^0\./, "") || "0");
   return url.toString();
 }
-async function readLatestStoredPeriod(game) {
-  const url = FIREBASE + "/universal-game-analyzer/history/wingo_" + game + ".json";
-  const response = await fetch(url, {
-    headers: { "Accept": "application/json", "Cache-Control": "no-cache, no-store", "Pragma": "no-cache" },
-    cache: "no-store"
-  });
-  if (!response.ok) throw new Error(game + " Firebase comparison HTTP " + response.status);
-  const stored = await response.json();
-  const rows = stored && typeof stored === "object" && !Array.isArray(stored) ? Object.values(stored) : [];
-  const periods = rows.map(normalize).filter(Boolean).map(row => row.issueNumber);
-  periods.sort((a, b) => BigInt(a) > BigInt(b) ? -1 : BigInt(a) < BigInt(b) ? 1 : 0);
-  return periods[0] || null;
-}
-
 function buildUpstreamHeaderProfiles(targetUrl) {
   let origin = "";
   try {
@@ -161,11 +147,6 @@ function buildUpstreamHeaderProfiles(targetUrl) {
 
 async function fetchUpstreamWithRetry(game, env = {}) {
   const retryable = new Set([408, 425, 429, 500, 502, 503, 504]);
-  let storedLatestPeriod = null;
-  try { storedLatestPeriod = await readLatestStoredPeriod(game); }
-  catch (error) {
-    console.warn("Wingo stored-period comparison unavailable:", game, String(error.message || error));
-  }
   const botEndpoint = game === "30s"
     ? "https://api.wingobot.com/v2/30-sec-game-history"
     : "https://api.wingobot.com/v2/1-min-game-history";
@@ -205,15 +186,9 @@ async function fetchUpstreamWithRetry(game, env = {}) {
           try {
             const data = await response.clone().json();
             const validation = validateWingoPayload(game, data);
-            if (!isUpstreamAtLeastAsNewAsStored(validation.latestPeriod, storedLatestPeriod)) {
-              lastError = new Error("Older Wingo upstream (" + game + "): upstream period " +
-                validation.latestPeriod + " is older than Firebase period " + storedLatestPeriod);
-              console.warn("Wingo upstream older than stored history:", game, targetUrl);
-              break;
-            }
             console.log("Wingo upstream selected:", game, targetUrl,
               "stale=" + validation.stale, "latest=" + validation.latestPeriod);
-            return { response, data, validation, storedLatestPeriod };
+            return { response, data, validation };
           } catch (error) {
             lastError = error;
             console.warn("Wingo upstream payload rejected:", game, targetUrl, String(error.message || error));
@@ -271,46 +246,6 @@ function buildUnavailableHistoryPayload(game, upstreamError, fallbackError) {
     note: "No cached history could be read. Predictions are prior estimates only; live actions remain disabled."
   };
   return { data: { list: [] }, history: [], list: [], meta };
-}
-
-async function readLastKnownHistory(game, error) {
-  const url = FIREBASE + "/universal-game-analyzer/history/wingo_" + game + ".json";
-  const response = await fetch(url, {
-    headers: { "Accept": "application/json" },
-    cf: { cacheTtl: 0, cacheEverything: false }
-  });
-  if (!response.ok) throw new Error(game + " Firebase fallback HTTP " + response.status);
-  const stored = await response.json();
-  const rows = stored && typeof stored === "object" && !Array.isArray(stored)
-    ? Object.values(stored) : [];
-  const records = rows.map(normalize).filter(Boolean);
-  records.sort((a, b) => {
-    const x = BigInt(a.issueNumber), y = BigInt(b.issueNumber);
-    return x > y ? -1 : x < y ? 1 : 0;
-  });
-  if (!records.length) throw new Error(game + " has no last-known Firebase history");
-  const latestPeriod = records[0].issueNumber;
-  const ageMs = getWingoPeriodAgeMs(latestPeriod);
-  return {
-    history: records,
-    meta: {
-      game,
-      stale: true,
-      live: false,
-      source: "firebase-last-known",
-      crowdDataAvailable: false,
-      crowdSource: "none",
-      upstreamStatus: "unavailable-or-stale",
-      upstreamError: String(error && error.message || error || "upstream unavailable").slice(0, 240),
-      latestPeriod,
-      ageMinutes: ageMs === null ? null : Math.round(ageMs / 60000),
-      returnedRecords: records.length,
-      historyComplete: true,
-      historyScope: "stored-history",
-      signalAllowed: false,
-      note: "Last-known history is display/backtest-only. Fresh upstream data is required for live signals."
-    }
-  };
 }
 
 async function collectGame(game, suppliedData = null, env = {}) {
@@ -1130,44 +1065,13 @@ export default {
             cf: { cacheTtl: 0, cacheEverything: false }
           }
         );
-
-        if (!statusResponse.ok) {
-          throw new Error("Firebase status HTTP " + statusResponse.status);
-        }
-
+        if (!statusResponse.ok) throw new Error("Worker status HTTP " + statusResponse.status);
         const status = await statusResponse.json();
-        const lastKnown = {};
-        for (const game of ["30s", "1m"]) {
-          try {
-            const fallback = await readLastKnownHistory(
-              game, status && status.games && status.games[game] && status.games[game].error
-                ? status.games[game].error : "status snapshot"
-            );
-            lastKnown[game] = fallback.meta;
-            delete lastKnown[game].upstreamError;
-          } catch (error) {
-            lastKnown[game] = {
-              stale: true,
-              source: "none",
-              error: String(error.message || error).slice(0, 180)
-            };
-          }
-        }
-
-        return Response.json({
-          statusAvailable: status !== null,
-          collection: status,
-          lastKnown
-        }, { headers });
+        return Response.json({ statusAvailable: status !== null, collection: status }, { headers });
       } catch (error) {
-        const failure = String(error && error.message || error).slice(0, 240);
-        const lastKnown = Object.fromEntries(["30s", "1m"].map(game => [
-          game,
-          buildUnavailableHistoryPayload(game, failure, "Firebase status unavailable").meta
-        ]));
         return Response.json({
-          statusAvailable: false, collection: null, lastKnown,
-          error: failure, stale: true, live: false
+          statusAvailable: false, collection: null,
+          error: String(error && error.message || error).slice(0, 240)
         }, { status: 200, headers });
       }
     }
@@ -1180,33 +1084,6 @@ export default {
         { status: 400, headers }
       );
 
-    // Normalize the cache key so frontend timestamp parameters
-    // cannot bypass the short edge cache.
-    const cache = typeof caches !== "undefined" ? caches.default : null;
-    const cacheUrl = new URL(request.url);
-    cacheUrl.pathname = "/__wingo_edge_cache";
-    cacheUrl.search = "?game=" + encodeURIComponent(game);
-    const cacheKey = new Request(cacheUrl.toString(), { method: "GET" });
-
-    if (cache) {
-      try {
-        const cached = await cache.match(cacheKey);
-        if (cached) {
-          return new Response(cached.body, {
-            status: cached.status,
-            statusText: cached.statusText,
-            headers: {
-              ...Object.fromEntries(cached.headers),
-              ...headers,
-              "X-Edge-Cache": "HIT"
-            }
-          });
-        }
-      } catch (cacheError) {
-        console.warn("Wingo edge cache read failed:", cacheError);
-      }
-    }
-
     try {
       // Use the same primary + fallback retry policy as scheduled collection.
       // A primary-host outage must not disable the live dashboard route.
@@ -1215,34 +1092,12 @@ export default {
       const validation = upstream.validation;
       const rows = validation.records;
 
-      // Reuse this successful live response for the existing
-      // ETag-protected, append-only Firebase collector.
-      const bgTask = (async () => {
-        try {
-          const collectionResult = await collectGame(game, data);
-          console.log(game + " live Firebase history collection:", JSON.stringify(collectionResult));
-          if (!validation.stale && typeof autoPredictAndSettle === "function") {
-            try { await autoPredictAndSettle(game); } catch (_) {}
-          }
-        } catch (collectionError) {
-          console.error(
-            game + " live Firebase collection failed:",
-            String(collectionError.message || collectionError)
-          );
-        }
-      })();
-      if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(bgTask);
-
       const payload = {
         ...data,
         meta: {
           game,
           crowdDataAvailable: false,
           crowdSource: "none",
-          firebaseCollection: {
-            status: "queued",
-            note: "Append-only Firebase save runs in the background; check Worker logs for its result."
-          },
           returnedRecords: rows.length,
           latestPeriod: validation.latestPeriod,
           ageMinutes: validation.ageMinutes,
@@ -1262,23 +1117,6 @@ export default {
         }
       };
 
-      // Cache only successful normalized-game responses for five seconds.
-      // Browser responses remain no-store; only the Cloudflare edge cache
-      // uses this short TTL.
-      if (cache && !validation.stale) {
-        try {
-          const cacheable = Response.json(payload, {
-            headers: {
-              ...headers,
-              "Cache-Control": "public, max-age=0, s-maxage=5"
-            }
-          });
-          await cache.put(cacheKey, cacheable);
-        } catch (cacheError) {
-          console.warn("Wingo edge cache write failed:", cacheError);
-        }
-      }
-
       return Response.json(payload, {
         headers: {
           ...headers, "X-Edge-Cache": "MISS",
@@ -1287,25 +1125,23 @@ export default {
       });
 
     } catch (error) {
-      console.warn("Wingo live route falling back to last-known history:", game,
-        String(error && error.message || error));
-      try {
-        const fallback = await readLastKnownHistory(game, error);
-        return Response.json(fallback, {
-          status: 200,
-          headers: { ...headers, "X-Wingo-Feed": "STALE-FALLBACK" }
-        });
-      } catch (fallbackError) {
-        const unavailable = buildUnavailableHistoryPayload(game, error, fallbackError);
-        return Response.json(unavailable, {
-          status: 200,
-          headers: { ...headers, "X-Wingo-Feed": "UNAVAILABLE-FALLBACK" }
-        });
-      }
+      const detail = String(error && error.message || error || "Upstream unavailable").slice(0, 240);
+      console.warn("Wingo original upstream unavailable:", game, detail);
+      return Response.json({
+        data: { list: [] }, history: [], list: [],
+        meta: {
+          game, stale: true, live: false, source: "none",
+          latestPeriod: null, ageMinutes: null, returnedRecords: 0,
+          crowdDataAvailable: false, crowdSource: "none",
+          signalAllowed: false, upstreamStatus: "unavailable",
+          upstreamError: detail,
+          note: "Original upstream unavailable. No cached history fallback is used."
+        }
+      }, { status: 502, headers: { ...headers, "X-Wingo-Feed": "UNAVAILABLE" } });
     }
   },
 
-  async scheduled(controller, env, ctx) {
-    ctx.waitUntil(collectBoth(env));
+  async scheduled() {
+    console.log("Scheduled Firebase history archive disabled; dashboard reads original upstream only.");
   }
 };

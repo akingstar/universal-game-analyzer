@@ -39,7 +39,7 @@
 
   if (CONFIG.sw && "serviceWorker" in navigator) {
     window.addEventListener("load", function () {
-      navigator.serviceWorker.register(CONFIG.base + "sw.js?v=20261209-settledfix1").catch(function (error) {
+      navigator.serviceWorker.register(CONFIG.base + "sw.js?v=20261209-settledfix2").catch(function (error) {
         console.warn("Service worker update failed:", error);
       });
     });

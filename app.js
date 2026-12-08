@@ -2666,6 +2666,8 @@ function __sanitizeCardMetrics(card) {
         const text = cleanText(value, "").toUpperCase();
         return /^(BIG|SMALL|RED|GREEN|VIOLET|RED\/VIOLET|GREEN\/VIOLET|[0-9])$/.test(text) ? text : fallback;
     };
+    const sourcePick = cleanText(source.next, "").toUpperCase();
+    const hasModelPick = /^(BIG|SMALL|RED|GREEN|VIOLET|RED\/VIOLET|GREEN\/VIOLET|[0-9])$/.test(sourcePick);
     const normalizeOutcome = value => {
         const text = cleanText(value, "").toUpperCase();
         return /^(BIG|SMALL|RED|GREEN|VIOLET|RED\/VIOLET|GREEN\/VIOLET|[0-9])$/.test(text) ? text : "—";
@@ -2709,7 +2711,8 @@ function __sanitizeCardMetrics(card) {
         rawNext: normalizeSignal(source.rawNext, normalizeSignal(source.next)), recent,
         estimatePct: source.estimatePct !== null && source.estimatePct !== "" &&
             Number.isFinite(Number(source.estimatePct)) ? clamp(Number(source.estimatePct), 0, 100) : rate,
-        estimateSource: cleanText(source.estimateSource, "PRIOR EST.") };
+        estimateSource: cleanText(source.estimateSource, "PRIOR EST."),
+        hasModelPick: typeof source.hasModelPick === "boolean" ? source.hasModelPick : hasModelPick };
 }
 
 let martingaleSimulationCache = null;
@@ -4391,7 +4394,8 @@ function renderStrategyHistory(records, baseBet) {
             return { ...card, next,
                 estimatePct: Number.isFinite(Number(card.estimatePct)) ? card.estimatePct :
                     Number.isFinite(Number(card.rate)) ? card.rate : baseline,
-                estimateSource: card.estimateSource || (valid.length ? "CACHED EST." : "PRIOR EST.") };
+                estimateSource: card.estimateSource || (valid.length ? "CACHED EST." : "PRIOR EST."),
+                estimateOnly: card.estimateOnly === true || card.hasModelPick !== true };
         }).slice(0, 40);
     const waitingDisplayCards = [];
     const cards = activeDisplayCards;

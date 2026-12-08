@@ -5615,13 +5615,13 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             stale: sourceMeta.stale === true,
             live: sourceMeta.live !== false && sourceMeta.stale !== true,
             source: String(sourceMeta.source || "upstream"),
-            ageMinutes: Number.isFinite(Number(sourceMeta.ageMinutes))
+            ageMinutes: sourceMeta.ageMinutes !== null && sourceMeta.ageMinutes !== undefined && Number.isFinite(Number(sourceMeta.ageMinutes))
                 ? Number(sourceMeta.ageMinutes) : null,
             upstreamError: String(sourceMeta.upstreamError || "")
         } : null;
 
         if (sourceMeta && sourceMeta.stale === true) {
-            const age = Number.isFinite(Number(sourceMeta.ageMinutes))
+            const age = sourceMeta.ageMinutes !== null && sourceMeta.ageMinutes !== undefined && Number.isFinite(Number(sourceMeta.ageMinutes))
                 ? " · last result " + Number(sourceMeta.ageMinutes) + " min old"
                 : "";
             throw new Error("STALE UPSTREAM · " + String(sourceMeta.source || "last-known") + age +

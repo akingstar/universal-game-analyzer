@@ -5802,21 +5802,35 @@ function renderWingoHistory(records) {
 
     const settledByPeriod = new Map();
     const countedSettledByPeriod = new Map();
+    const numberConflicts = new Set();
     for (const item of predictions) {
-        if (!item || !["MATCH", "MISS"].includes(item.status)) continue;
+        if (!item || !["MATCH", "MISS"].includes(String(item.status || "").toUpperCase())) continue;
         if (!Number.isInteger(item.actualNumber) ||
             item.actualNumber < 0 || item.actualNumber > 9) continue;
 
         const period = canonical(item.period);
-        if (period) {
-            settledByPeriod.set(period, item.status);
-            const settledAt = Date.parse(item.evaluatedAt || item.settlementVerifiedAt || "");
-            if (settledAt > statsResetAt) countedSettledByPeriod.set(period, item.status);
+        if (!period || numberConflicts.has(period)) continue;
+        const status = String(item.status).toUpperCase();
+        const prior = countedSettledByPeriod.get(period);
+        const settledAt = Date.parse(item.evaluatedAt || item.settlementVerifiedAt || "");
+        const validStatus = Number.isInteger(item.number) && item.number >= 0 && item.number <= 9
+            ? (item.number === item.actualNumber ? "MATCH" : "MISS")
+            : status;
+        if (prior && (prior.status !== status ||
+            prior.actualNumber !== item.actualNumber ||
+            prior.number !== item.number)) {
+            countedSettledByPeriod.delete(period);
+            settledByPeriod.delete(period);
+            numberConflicts.add(period);
+            continue;
         }
+        const entry = { status, actualNumber: item.actualNumber, number: item.number };
+        settledByPeriod.set(period, validStatus);
+        if (settledAt > statsResetAt) countedSettledByPeriod.set(period, entry);
     }
 
-    const wins = [...countedSettledByPeriod.values()].filter(x => x === "MATCH").length;
-    const losses = [...countedSettledByPeriod.values()].filter(x => x === "MISS").length;
+    const wins = [...countedSettledByPeriod.values()].filter(x => x.status === "MATCH").length;
+    const losses = [...countedSettledByPeriod.values()].filter(x => x.status === "MISS").length;
     const total = wins + losses;
     const percent = total ? (wins / total * 100).toFixed(1) : "0.0";
 
@@ -6932,7 +6946,17 @@ function renderStrategyEnsemblePanel() {
     }
 
     const lastP = sorted.length ? String(sorted[sorted.length - 1].period) : "";
-    const cacheK = tf + "|" + sorted.length + "|" + lastP;
+    // Include the complete normalized sequence in the cache key so corrected/backfilled
+    // history with unchanged row count and latest period still refreshes the analysis.
+    let historyHash = 2166136261;
+    for (const row of sorted) {
+        const token = String(row.period) + ":" + String(row.number) + ";";
+        for (let i = 0; i < token.length; i++) {
+            historyHash ^= token.charCodeAt(i);
+            historyHash = Math.imul(historyHash, 16777619);
+        }
+    }
+    const cacheK = tf + "|" + sorted.length + "|" + lastP + "|" + (historyHash >>> 0);
     if (panel.__key === cacheK) return;
     panel.__key = cacheK;
 

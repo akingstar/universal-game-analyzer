@@ -5717,6 +5717,7 @@ function summarizeWingoBsLedger(predictions, records, statsResetAt = 0) {
             const currentActual = wingoActualNumber(item.actualNumber);
             if (previousStatus !== currentStatus ||
                 String(previous.size).toUpperCase() !== String(item.size).toUpperCase() ||
+                Number(previous.number) !== Number(item.number) ||
                 (previousActual !== null && currentActual !== null &&
                     previousActual !== currentActual)) {
                 byPeriod.delete(period);

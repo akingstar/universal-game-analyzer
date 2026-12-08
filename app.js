@@ -2720,7 +2720,7 @@ function __sanitizeCardMetrics(card) {
         rawNext: normalizeSignal(source.rawNext, normalizeSignal(source.next)), recent,
         estimatePct: source.estimatePct !== null && source.estimatePct !== "" &&
             Number.isFinite(Number(source.estimatePct)) ? clamp(Number(source.estimatePct), 0, 100) : rate,
-        estimateSource: cleanText(source.estimateSource, "PRIOR EST."),
+        estimateSource: cleanText(source.estimateSource, ""),
         hasModelPick: typeof source.hasModelPick === "boolean" ? source.hasModelPick : hasModelPick };
 }
 
@@ -4395,14 +4395,14 @@ function renderStrategyHistory(records, baseBet) {
     const activeDisplayCards = fallbackPool
         .map(__sanitizeCardMetrics)
         .map(card => {
-            const next = card.next && card.next !== "WAIT" ? card.next :
-                /NUMBER/i.test(card.label) ? String(estimatedPicks.number) :
-                /COLOUR/i.test(card.label) ? estimatedPicks.colour : estimatedPicks.size;
             const baseline = /NUMBER/i.test(card.label) ? estimatedPicks.numberPct :
                 /COLOUR/i.test(card.label) ? estimatedPicks.colourPct : estimatedPicks.sizePct;
-            return { ...card, next,
-                estimatePct: Number.isFinite(Number(card.estimatePct)) ? card.estimatePct :
-                    Number.isFinite(Number(card.rate)) ? card.rate : baseline,
+            const next = card.hasModelPick && card.next && card.next !== "WAIT" ? card.next :
+                /NUMBER/i.test(card.label) ? String(estimatedPicks.number) :
+                /COLOUR/i.test(card.label) ? estimatedPicks.colour : estimatedPicks.size;
+            const estimatePct = card.hasModelPick && Number.isFinite(Number(card.estimatePct))
+                ? card.estimatePct : baseline;
+            return { ...card, next, estimatePct,
                 estimateSource: card.estimateSource || (valid.length ? "CACHED EST." : "PRIOR EST."),
                 estimateOnly: card.estimateOnly === true || card.hasModelPick !== true };
         }).slice(0, 40);
@@ -5179,10 +5179,16 @@ function renderDashboardNow() {
         model: "cached-frequency-pattern",
         confidence: "UNVERIFIED"
     };
-    const predictedNumber = Number(displayPrediction.number);
-    const predictedColour = String(displayPrediction.colour || estimatedPicks.colour);
+    const rawPredictedNumber = Number(displayPrediction.number);
+    const predictedNumber = Number.isInteger(rawPredictedNumber) && rawPredictedNumber >= 0 && rawPredictedNumber <= 9
+        ? rawPredictedNumber : estimatedPicks.number;
+    const rawPredictedSize = String(displayPrediction.size || "").toUpperCase();
+    const predictedSize = ["BIG", "SMALL"].includes(rawPredictedSize) ? rawPredictedSize : estimatedPicks.size;
+    const rawPredictedColour = String(displayPrediction.colour || "").toUpperCase();
+    const predictedColour = /^(RED|GREEN|VIOLET|RED\/VIOLET|GREEN\/VIOLET)$/.test(rawPredictedColour)
+        ? rawPredictedColour : estimatedPicks.colour;
     const numberPct = estimatedPicks.digitPct[predictedNumber] || 10;
-    const sizePct = displayPrediction.size === "BIG" ? estimatedPicks.bigPct : estimatedPicks.smallPct;
+    const sizePct = predictedSize === "BIG" ? estimatedPicks.bigPct : estimatedPicks.smallPct;
     const colourPct = getWingoColourEventPct(predictedColour, estimatedPicks.digitPct);
     const estimateLabel = liveFeedReady ? "LIVE · HISTORICAL SCORE" : estimatedPicks.source;
     const feedStatusEl = document.getElementById("feedEstimateStatus");
@@ -5200,11 +5206,11 @@ function renderDashboardNow() {
 
     // Display the locked signal for the upcoming period.
     if (signal) {
-        signal.textContent = displayPrediction.size + " · " + formatWingoPct(sizePct) +
+        signal.textContent = predictedSize + " · " + formatWingoPct(sizePct) +
             (liveFeedReady ? "" : " · CACHED EST.");
         signal.className = "text-2xl font-black " +
             (!upcomingPrediction ? "text-amber-400" :
-             upcomingPrediction.size === "BIG"
+             predictedSize === "BIG"
                 ? "text-emerald-400" : "text-rose-400");
     }
 

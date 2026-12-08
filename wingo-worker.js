@@ -453,13 +453,23 @@ function workerSelectModel(history) {
 }
 
 async function autoPredictAndSettle(game) {
-  const [histRes, lockRes] = await Promise.all([
+  const lockUrl = FIREBASE + "/universal-game-analyzer/predictions/locked/" + game + "/byPeriod.json";
+  const perfUrl = FIREBASE + "/universal-game-analyzer/predictions/performance/" + game + "/byPeriod.json";
+  const [histRes, lockRes, perfRes] = await Promise.all([
     fetch(FIREBASE + "/universal-game-analyzer/history/wingo_" + game + ".json"),
-    fetch(FIREBASE + "/universal-game-analyzer/predictions/locked/" + game + "/byPeriod.json")
+    fetch(lockUrl, { headers: { "X-Firebase-ETag": "true" } }),
+    fetch(perfUrl, { headers: { "X-Firebase-ETag": "true" } })
   ]);
-  if (!histRes.ok) return { ok: false, reason: "history HTTP " + histRes.status };
+  if (!histRes.ok) throw new Error("Firebase history GET HTTP " + histRes.status);
+  if (!lockRes.ok) throw new Error("Firebase locked GET HTTP " + lockRes.status);
+  if (!perfRes.ok) throw new Error("Firebase performance GET HTTP " + perfRes.status);
+
   const histObj = (await histRes.json()) || {};
-  const lockObj = lockRes.ok ? ((await lockRes.json()) || {}) : {};
+  const lockObj = (await lockRes.json()) || {};
+  const perfObj = (await perfRes.json()) || {};
+  const lockEtag = lockRes.headers.get("ETag");
+  const perfEtag = perfRes.headers.get("ETag");
+  if (!lockEtag || !perfEtag) throw new Error("Firebase ETag missing; refusing non-conditional settlement writes");
 
   const histMap = new Map();
   for (const [k, v] of Object.entries(histObj)) {
@@ -485,40 +495,82 @@ async function autoPredictAndSettle(game) {
   const colOf = n => n === 0 ? "RED/VIOLET" : n === 5 ? "GREEN/VIOLET" : (n % 2 === 0 ? "RED" : "GREEN");
   const sizeOf = n => n >= 5 ? "BIG" : "SMALL";
 
-  // 1. Settle pending or expire old >50 periods
+  // Settle pending rows, repair already-settled rows, and recreate missing performance entries.
   for (const [k, item] of Object.entries(lockObj)) {
-    if (!item || item.status !== "PENDING") continue;
-    const pKey = /^\d+$/.test(String(item.period || k)) ? BigInt(String(item.period || k)).toString() : "";
+    if (!item) continue;
+    const pRaw = String(item.period || k);
+    const pKey = /^\d+$/.test(pRaw) ? BigInt(pRaw).toString() : "";
     if (!pKey) continue;
-    if (histMap.has(pKey)) {
-      const aNum = histMap.get(pKey);
-      const settled = {
+
+    const status = String(item.status || "").toUpperCase();
+    if (!["PENDING", "MATCH", "MISS", "EXPIRED"].includes(status)) continue;
+
+    let settled = item;
+    if (status === "PENDING" && histMap.has(pKey)) {
+      const actual = histMap.get(pKey);
+      settled = {
         ...item,
-        actualNumber: aNum,
-        actualSize: sizeOf(aNum),
-        actualColour: colOf(aNum),
-        status: aNum === Number(item.number) ? "MATCH" : "MISS",
+        actualNumber: actual,
+        actualSize: sizeOf(actual),
+        actualColour: colOf(actual),
+        status: actual === Number(item.number) ? "MATCH" : "MISS",
         settlementSource: "CLOUDFLARE_CRON",
-        evaluatedAt: nowIso
+        evaluatedAt: item.evaluatedAt || nowIso
       };
       lockPatch[pKey] = settled;
-      perfPatch[pKey] = {
+    } else if (status === "PENDING" && latestBig - BigInt(pKey) > 50n) {
+      lockPatch[pKey] = { ...item, status: "EXPIRED", evaluatedAt: item.evaluatedAt || nowIso };
+      continue;
+    } else if (status === "MATCH" || status === "MISS") {
+      const actual = Number.isInteger(Number(item.actualNumber)) && Number(item.actualNumber) >= 0 && Number(item.actualNumber) <= 9
+        ? Number(item.actualNumber) : histMap.get(pKey);
+      if (actual === undefined) continue;
+      const corrected = {
+        ...item,
+        actualNumber: actual,
+        actualSize: item.actualSize || sizeOf(actual),
+        actualColour: item.actualColour || colOf(actual)
+      };
+      if (corrected.actualNumber !== item.actualNumber ||
+          corrected.actualSize !== item.actualSize ||
+          corrected.actualColour !== item.actualColour) lockPatch[pKey] = corrected;
+      settled = corrected;
+    } else {
+      continue;
+    }
+
+    if (["MATCH", "MISS"].includes(String(settled.status || "").toUpperCase())) {
+      const actual = Number(settled.actualNumber);
+      if (!Number.isInteger(actual) || actual < 0 || actual > 9) continue;
+      const existingPerf = perfObj[pKey] && typeof perfObj[pKey] === "object" ? perfObj[pKey] : {};
+      const predicted = Number(settled.number);
+      const expectedStatus = actual === predicted ? "MATCH" : "MISS";
+      const perfRow = {
+        ...existingPerf,
         timeframe: game,
         period: pKey,
-        number: Number(item.number),
-        actualNumber: aNum,
-        status: settled.status,
-        size: String(item.size || sizeOf(Number(item.number))).toUpperCase(),
-        model: String(item.model || "unknown").replace(/history-v[78]-/g, ""),
-        top3Numbers: Array.isArray(item.top3Numbers) ? item.top3Numbers : [Number(item.number)],
-        evaluatedAt: nowIso
+        number: predicted,
+        actualNumber: actual,
+        actualSize: sizeOf(actual),
+        actualColour: colOf(actual),
+        status: expectedStatus,
+        size: String(settled.size || sizeOf(predicted)).toUpperCase(),
+        colour: String(settled.colour || colOf(predicted)).toUpperCase(),
+        model: String(settled.model || existingPerf.model || "unknown").replace(/history-v[78]-/g, ""),
+        top3Numbers: Array.isArray(settled.top3Numbers) ? settled.top3Numbers : [predicted],
+        evaluatedAt: settled.evaluatedAt || existingPerf.evaluatedAt || nowIso
       };
-    } else if (latestBig - BigInt(pKey) > 50n) {
-      lockPatch[pKey] = { ...item, status: "EXPIRED", evaluatedAt: nowIso };
+      if (!perfObj[pKey] ||
+          perfObj[pKey].actualSize !== perfRow.actualSize ||
+          perfObj[pKey].actualColour !== perfRow.actualColour ||
+          perfObj[pKey].actualNumber !== perfRow.actualNumber ||
+          perfObj[pKey].status !== perfRow.status) {
+        perfPatch[pKey] = perfRow;
+      }
     }
   }
 
-  // 2. Lock nextPeriod prediction if not already present
+  // Lock only the next not-yet-drawn period; never backfill a prediction after its result exists.
   if (!lockObj[nextPeriod] && !lockPatch[nextPeriod]) {
     const sampleNums = sortedPeriods.map(pk => histMap.get(pk));
     const res = workerSelectModel(sampleNums);
@@ -534,26 +586,30 @@ async function autoPredictAndSettle(game) {
       status: "PENDING",
       sampleSize: sampleNums.length,
       model: "history-v8-" + res.method,
-      signalAllowed: true,
-      signalFilterReason: "24/7 worker auto prediction",
-      validationScore: 50,
+      signalAllowed: false,
+      signalFilterReason: "Experimental background prediction; not validated for betting",
+      validationScore: 0,
       createdAt: nowIso
     };
   }
 
   if (Object.keys(lockPatch).length) {
-    const lockRes = await fetch(
-      FIREBASE + "/universal-game-analyzer/predictions/locked/" + game + "/byPeriod.json",
-      { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(lockPatch) }
-    );
-    if (!lockRes.ok) throw new Error("Firebase lock PATCH HTTP " + lockRes.status);
+    const write = await fetch(lockUrl, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "If-Match": lockEtag },
+      body: JSON.stringify(lockPatch)
+    });
+    if (write.status === 412) throw new Error("Firebase locked ledger changed concurrently; retry next cron");
+    if (!write.ok) throw new Error("Firebase lock PATCH HTTP " + write.status);
   }
   if (Object.keys(perfPatch).length) {
-    const perfRes = await fetch(
-      FIREBASE + "/universal-game-analyzer/predictions/performance/" + game + "/byPeriod.json",
-      { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(perfPatch) }
-    );
-    if (!perfRes.ok) throw new Error("Firebase perf PATCH HTTP " + perfRes.status);
+    const write = await fetch(perfUrl, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "If-Match": perfEtag },
+      body: JSON.stringify(perfPatch)
+    });
+    if (write.status === 412) throw new Error("Firebase performance ledger changed concurrently; retry next cron");
+    if (!write.ok) throw new Error("Firebase perf PATCH HTTP " + write.status);
   }
   return { ok: true, lockedPatched: Object.keys(lockPatch).length, perfPatched: Object.keys(perfPatch).length, nextPeriod };
 }
@@ -568,7 +624,13 @@ async function collectBoth() {
       const result = await collectGame(game);
       let autoPred = null;
       try { autoPred = await autoPredictAndSettle(game); } catch (e) { autoPred = { ok: false, error: String(e) }; }
-      games[game] = { ok: true, ...result, autoPred };
+      games[game] = {
+        ok: Boolean(result && result.ok !== false && autoPred && autoPred.ok === true),
+        historyOk: Boolean(result && result.ok !== false),
+        settlementOk: Boolean(autoPred && autoPred.ok === true),
+        ...result,
+        autoPred
+      };
       console.log("Wingo auto collection:", games[game]);
     } catch (error) {
       games[game] = {

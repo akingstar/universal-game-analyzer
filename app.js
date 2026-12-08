@@ -4547,7 +4547,13 @@ function renderStrategyHistory(records, baseBet) {
                         item.actual = _recMap.get(String(item.period));
                     }
                 }
-                const isActivePick = Boolean(winSide && topHist && topHist.next === winSide);
+                const liveFeedReady = Boolean(
+                    window.__wingoLiveFeedOkByTimeframe &&
+                    window.__wingoLiveFeedOkByTimeframe[tfKey] === true &&
+                    Array.isArray(window.latestLiveWingoRecordsByTimeframe?.[tfKey]) &&
+                    window.latestLiveWingoRecordsByTimeframe[tfKey].length
+                );
+                const isActivePick = Boolean(liveFeedReady && winSide && topHist && topHist.next === winSide);
                 if (isActivePick && period) {
                     const _curP = String(period);
                     const _ex = _slog.find(x => x && String(x.period) === _curP);
@@ -4568,7 +4574,9 @@ function renderStrategyHistory(records, baseBet) {
                     pickBox.textContent = `🎯 BEST HISTORY PICK: ${winSide}  ·  ${Math.max(bigV, smallV)}/${votes.length} AGREE  ·  Top: ${topHist.name} (${topHist.rate.toFixed(1)}% · ${topHist.recentWins}/10)${_scoreTxt}`;
                 } else {
                     pickBox.className = "mt-2 px-3 py-2 rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-200 text-xs font-bold";
-                    pickBox.textContent = `⏸️ BEST HISTORY PICK: WAIT / SKIP (BIG ${bigV} vs SMALL ${smallV})${_scoreTxt}`;
+                    pickBox.textContent = liveFeedReady
+                        ? `⏸️ BEST HISTORY PICK: WAIT / SKIP (BIG ${bigV} vs SMALL ${smallV})${_scoreTxt}`
+                        : "⏸️ BEST HISTORY PICK: WAIT · FEED STALE — cached history is display-only";
                 }
             }
         } catch (e) { console.warn("bestHistoryPick:", e); }
@@ -4674,7 +4682,7 @@ function renderStrategyHistory(records, baseBet) {
         _aiStrong = Boolean(aiStrong);
         _aiLine = aiRes
             ? (aiStrong
-                ? `🤖 AI REAL SIGNAL: ${aiRes.bsLabel} (${aiRes.bsConf}% conf · 60r acc ${aiRes.bsAcc60}%) · ${aiRes.colLabel} · #${aiRes.digit} ✅`
+                ? `🤖 AI B/S SIGNAL: ${aiRes.bsLabel} (${aiRes.bsConf}% conf · 60r acc ${aiRes.bsAcc60}%) · ${aiRes.colLabel} ✅`
                 : `🤖 AI FILTER: WAIT (Edge ${aiRes.bsConf}% ${!aiMatchesTop ? "≠ Top Strategy" : "< 56%"} · Skip weak round)`)
             : "";
         const masterRes = computeMasterCompressed(
@@ -4684,7 +4692,7 @@ function renderStrategyHistory(records, baseBet) {
             sizeSequence
         );
         _masterLine = masterRes
-            ? `👑 MASTER COMPRESSED (${masterRes.regime}): ${masterRes.bs} (${masterRes.bsVotes} · ${masterRes.bsPct}%) · ${masterRes.col} (${masterRes.colVotes}) · #${masterRes.num}`
+            ? `👑 MASTER COMPRESSED (${masterRes.regime}): ${masterRes.bs} (${masterRes.bsVotes} · ${masterRes.bsPct}%) · ${masterRes.col} (${masterRes.colVotes})`
             : "";
         if (_masterLine) {
             let mBox = document.getElementById("masterCompressedBanner");
@@ -6595,6 +6603,11 @@ function fastFetchOnClose(tf) {
 
 // ---- Hardcore Exact Pattern Twin + Multi-Signal Card ----
 function renderHardcorePatternCard() {
+    // Removed: this legacy card inferred BIG/SMALL directly from digit-pattern twins.
+    const existingCard = document.getElementById("hardcorePatternCard");
+    if (existingCard) existingCard.remove();
+    return;
+/*
     const patAnchor = document.getElementById("detectedPattern");
     const host = (patAnchor && patAnchor.parentNode) || (document.getElementById("strategyHistory") && document.getElementById("strategyHistory").parentNode);
     if (!host) return;
@@ -6688,6 +6701,7 @@ function renderHardcorePatternCard() {
             (digTwin ? '<div>🔢 Digits [' + digTwin.pat + '] → <b>' + digTwin.tot + '</b> matches: <b class="text-slate-200">' + digTwin.bsWin + ' ' + digTwin.bsPct.toFixed(1) + '%</b> (' + digTwin.big + 'B/' + digTwin.small + 'S) · ' + digTwin.colWin + ' · Top #: ' + digTwin.topDigits.join(", ") + '</div>' : '<div>🔢 Digits Twin: <span class="text-slate-500">No ≥4 matches yet</span></div>') +
             (bsTwin ? '<div>📊 B/S [' + bsTwin.pat + '] → <b>' + bsTwin.tot + '</b> matches: <b class="text-slate-200">' + bsTwin.bsWin + ' ' + bsTwin.bsPct.toFixed(1) + '%</b> (' + bsTwin.big + 'B/' + bsTwin.small + 'S) · ' + bsTwin.colWin + '</div>' : '<div>📊 B/S Twin: <span class="text-slate-500">No ≥6 matches yet</span></div>') +
         '</div>';
+*/
 }
 
 

@@ -1078,10 +1078,10 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(worker, /env\.WINGOBOT_API_KEY/);
   assert.match(worker, /predictions\/sync/);
   assert.match(worker, /Origin not allowed/);
-  assert.doesNotMatch(worker, /If-Match|history\/wingo_/,
-    "The live history route no longer writes or reads cached draw history");
-  assert.doesNotMatch(worker, /CLOUD_HISTORY_VERIFIED/,
-    "Cached draw-history verification path must remain removed");
+  assert.match(worker, /If-Match/);
+  assert.match(worker, /history\/wingo_/,
+    "Firebase draw history remains an internal verification ledger, not a UI fallback");
+  assert.match(worker, /CLOUD_HISTORY_VERIFIED/);
   assert.match(worker, /market !== "NUMBER"/);
   assert.match(worker, /accepted\.status/);
   assert.match(app, /cloudKnownPeriods/);
@@ -1106,7 +1106,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
 {
   const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
   const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
-  assert.doesNotMatch(worker, /readLastKnownHistory|buildUnavailableHistoryPayload|STALE-FALLBACK|__wingo_edge_cache|readLatestStoredPeriod|collectGame\(|collectBoth\(/);
+  assert.doesNotMatch(worker, /readLastKnownHistory|buildUnavailableHistoryPayload|STALE-FALLBACK|__wingo_edge_cache|readLatestStoredPeriod|isUpstreamAtLeastAsNewAsStored/);
   assert.match(worker, /Original upstream unavailable\. No cached history fallback is used\./);
   assert.match(worker, /status: 502/);
   assert.match(app, /sourceMeta\.stale === true/);
@@ -1233,7 +1233,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
   assert.match(worker, /Original upstream unavailable\. No cached history fallback is used\./);
   assert.match(worker, /status: 502/);
-  assert.doesNotMatch(worker, /readLastKnownHistory|buildUnavailableHistoryPayload|collectGame\(|collectBoth\(/);
+  assert.doesNotMatch(worker, /readLastKnownHistory|buildUnavailableHistoryPayload/);
 }
 
 

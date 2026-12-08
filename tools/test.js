@@ -1342,7 +1342,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.ok(summary.includes("Validated calls: 2"));
   assert.ok(summary.includes("Top-3 PASS 1 · FAIL 1 · 50.0% (2 checked)"));
   assert.ok(summary.includes("RESEARCH ONLY · NOT SIGNAL-APPROVED: 1 settled · WIN 1 · LOSS 0 · 100.0%"));
-  assert.ok(summary.includes("Excluded invalid/conflicting rows: 1"));
+  assert.ok(summary.includes("Conflicting duplicate periods excluded: 1"));
 }
 
 /* A conflicting result for one normalized round must never re-enter the settlement history map. */

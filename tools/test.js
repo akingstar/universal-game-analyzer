@@ -1002,7 +1002,7 @@ async function saveWingoHistory(tf, records) {
 {
   const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
   assert.match(source, /cs && cs\.ok && cs\.local[\s\S]*?Local only \(/);
-  assert.match(source, /if \(result\.local\)[\s\S]*?Local only \(/);
+  assert.match(source, /CLOUD AUTHORITATIVE/);
   assert.match(source, /NUMBER LEDGER WIN[\s\S]*?NUMBER LEDGER SETTLED/);
   assert.doesNotMatch(source, /"TOTAL WIN " \+ wins/);
 }

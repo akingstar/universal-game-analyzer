@@ -1368,4 +1368,31 @@ fs.rmSync(tmp, { recursive: true, force: true });
 }
 
 
+
+/* Client must trust the Worker round-advance monitor, never parse opaque period IDs as timestamps. */
+{
+  const vm = require("vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  const start = source.indexOf("function assertFreshWingoClientRecords(");
+  const end = source.indexOf("\n\nconst wingoFetchLocks", start);
+  assert.ok(start >= 0 && end > start, "Worker-confirmed client freshness validator missing");
+  const sandbox = { Array, Number, String, Error };
+  vm.runInNewContext(source.slice(start, end) +
+    "\nthis.assertFresh = assertFreshWingoClientRecords;", sandbox);
+  const opaquePeriods = [{ period: "20261208100052814", number: 7 }];
+  assert.doesNotThrow(() => sandbox.assertFresh("30s", opaquePeriods, {
+    stale: false, live: true, signalAllowed: true,
+    freshnessSource: "firebase-period-advance-monitor",
+    freshnessStatus: "rounds-advancing", ageMinutes: 0.2
+  }));
+  assert.throws(() => sandbox.assertFresh("30s", opaquePeriods, {
+    stale: true, live: false, signalAllowed: false,
+    freshnessSource: "firebase-period-advance-monitor",
+    freshnessStatus: "round-not-advancing", ageMinutes: 0.2
+  }), /not confirmed|round advancement/i);
+  assert.throws(() => sandbox.assertFresh("30s", opaquePeriods, null),
+    /metadata missing/i);
+  assert.doesNotMatch(source, /getWingoClientPeriodAgeMs/);
+}
+
 console.log("ALL REGRESSION TESTS PASSED");

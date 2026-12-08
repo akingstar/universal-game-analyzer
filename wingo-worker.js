@@ -579,7 +579,10 @@ async function autoPredictAndSettle(game) {
         status: expectedStatus,
         evaluatedAt: item.evaluatedAt || item.settlementVerifiedAt || nowIso
       };
-      if (corrected.actualNumber !== item.actualNumber ||
+      if (corrected.number !== item.number ||
+          corrected.size !== item.size ||
+          corrected.colour !== item.colour ||
+          corrected.actualNumber !== item.actualNumber ||
           corrected.actualSize !== item.actualSize ||
           corrected.actualColour !== item.actualColour ||
           corrected.status !== status ||

@@ -1314,7 +1314,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(worker, /let bestStale = null/);
   assert.match(worker, /if \(validation\.stale\)[\s\S]*?bestStale = \{ response, data, validation \}[\s\S]*?break/);
   assert.match(worker, /if \(bestStale\)[\s\S]*?return bestStale/);
-  assert.match(worker, /if \(!validation\.stale\)[\s\S]*?return \{ response, data, validation \}/);
+  assert.match(worker, /if \(validation\.stale\)[\s\S]*?break;[\s\S]*?return \{ response, data, validation \};/);
 }
 
 console.log("ALL REGRESSION TESTS PASSED");

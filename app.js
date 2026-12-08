@@ -610,25 +610,6 @@ function renderTimeframeComparison() {
 }
 
 
-async function loadArchivedComparisonTimeframes() {
-    for (const tf of ["3m", "5m"]) {
-        try {
-            const saved = await loadSavedWingoHistory(tf);
-            latestWingoRecordsByTimeframe[tf] = mergeWingoRecords(saved);
-        } catch (error) {
-            console.warn("Comparison history " + tf + ":", error);
-            latestWingoRecordsByTimeframe[tf] = [];
-        }
-    }
-
-
-}
-
-
-
-
-
-
 const __wingoModelCache = new Map();
 
 function makeWingoModelCacheKey(records) {
@@ -5431,11 +5412,6 @@ let wingoSourceMetaByTimeframe = {
 let wingoHistoryLoaded = false;
 let wingoFetchInProgress = false;
 
-function firebaseWingoHistoryUrl(tf) {
-    return FIREBASE_DATABASE_URL +
-        "/universal-game-analyzer/history/wingo_" + tf + ".json";
-}
-
 function mergeWingoRecords(...groups) {
     const unique = new Map();
     const conflicts = new Set();
@@ -5501,18 +5477,7 @@ function mergeWingoRecords(...groups) {
             return x > y ? -1 : x < y ? 1 : 0;
         });
 }
-async function loadSavedWingoHistory(tf) {
-    const response = await fetch(firebaseWingoHistoryUrl(tf), {
-        cache: "no-store"
-    });
-    if (!response.ok)
-        throw new Error("Firebase history HTTP " + response.status);
-    const saved = await response.json();
-    if (!saved || typeof saved !== "object") return [];
-    return Object.values(saved).map(normalizeWingoRecord).filter(Boolean);
-}
-
-async function saveWingoHistory(tf, records) {
+function saveWingoHistory(tf, records) {
     if (!CLOUD_WRITES_ENABLED) return;
     if (!["30s", "1m"].includes(tf))
         throw new Error("Invalid Wingo history timeframe");
@@ -5859,18 +5824,11 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         } : null;
 
         if (sourceMeta && sourceMeta.stale === true) {
-            // Keep valid stale upstream rows for HISTORY DISPLAY only.
-            // The catch path merges them with the full Firebase/local cache;
-            // they are never promoted to live signal or settlement data.
-            const staleRows = mergeWingoRecords(extractWingoRows(payload));
-            window.__wingoStaleUpstreamRecordsByTimeframe =
-                window.__wingoStaleUpstreamRecordsByTimeframe || {};
-            window.__wingoStaleUpstreamRecordsByTimeframe[tf] = staleRows;
             const age = sourceMeta.ageMinutes !== null && sourceMeta.ageMinutes !== undefined && Number.isFinite(Number(sourceMeta.ageMinutes))
                 ? " · last result " + Number(sourceMeta.ageMinutes) + " min old"
                 : "";
-            throw new Error("STALE UPSTREAM · " + String(sourceMeta.source || "last-known") + age +
-                " · cached history display only · live signals disabled");
+            throw new Error("STALE UPSTREAM · " + String(sourceMeta.source || "upstream") + age +
+                " · original feed only · live calls paused");
         }
 
         const rows = extractWingoRows(payload);
@@ -5898,57 +5856,21 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             window[_retryTimerKey] = null;
         }
 
-        // Display live results immediately, before Firebase is contacted.
+                // Original upstream is the sole history source: replace, never merge cached rows.
+        const prevTopPeriod = String(latestWingoRecordsByTimeframe[tf]?.[0]?.period || "");
+        const newTopPeriod = String(liveRecords[0]?.period || "");
         window.__wingoLastSuccessAt = Date.now();
         latestLiveWingoRecordsByTimeframe[tf] = liveRecords;
-        const prevTopPeriod = latestWingoRecordsByTimeframe[tf]?.[0]?.period ? String(latestWingoRecordsByTimeframe[tf][0].period) : "";
-        const quickMerged = mergeWingoRecords(latestWingoRecordsByTimeframe[tf] || [], liveRecords);
-        const newTopPeriod = quickMerged?.[0]?.period ? String(quickMerged[0].period) : "";
-        latestWingoRecordsByTimeframe[tf] = quickMerged;
-
-        // Paint new live result IMMEDIATELY without waiting for Firebase
-        if (isActive() && (!__hadData || newTopPeriod !== prevTopPeriod)) {
-            latestWingoRecords = quickMerged;
-            renderWingoHistory(quickMerged);
+        latestWingoRecordsByTimeframe[tf] = liveRecords;
+        const trustedLiveRecords = liveRecords;
+        const merged = liveRecords;
+        if (isActive()) {
+            latestWingoRecords = liveRecords;
+            renderWingoHistory(liveRecords);
         }
-
-        // Only fetch full Firebase history once every 5 minutes; use memory cache in between
-        window.__fbCache = window.__fbCache || {};
-        window.__fbCacheAt = window.__fbCacheAt || {};
-        const _fbFresh = Array.isArray(window.__fbCache[tf]) && window.__fbCache[tf].length && (Date.now() - (window.__fbCacheAt[tf] || 0) < 300000);
-        const saved = _fbFresh ? window.__fbCache[tf] : await settleWithin(
-            loadSavedWingoHistory(tf).catch(error => {
-                console.warn("Saved " + tf + " history:", error);
-                return [];
-            }),
-            4000,
-            []
-        );
-        if (Array.isArray(saved) && saved.length) {
-            window.__fbCache[tf] = saved;
-            window.__fbCacheAt[tf] = Date.now();
-        }
-
-        const merged = saved.length ? mergeWingoRecords(saved, quickMerged) : quickMerged;
-        latestWingoRecordsByTimeframe[tf] = merged;
-        if (isActive() && !__hadData) {
-            latestWingoRecords = merged;
-            renderWingoHistory(merged);
-        }
-
-        // Only conflict-free live results may settle predictions.
-        const mergedByPeriod = new Map(
-            merged.map(record => [record.period, record.number])
-        );
-        const trustedLiveRecords = liveRecords.filter(record =>
-            mergedByPeriod.has(record.period) &&
-            mergedByPeriod.get(record.period) === record.number
-        );
-
-        latestLiveWingoRecordsByTimeframe[tf] = trustedLiveRecords;
 
         const automaticPredictionState =
-            getLockedWingoPrediction(tf, merged, trustedLiveRecords);
+            getLockedWingoPrediction(tf, liveRecords, trustedLiveRecords);
 
         if (automaticPredictionState.storageSaved) {
             recordWingoPerformance(tf, automaticPredictionState.history);
@@ -5984,7 +5906,7 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         if (isActive()) {
             const topAfter = merged?.[0]?.period ? String(merged[0].period) : "";
             latestWingoRecords = merged;
-            if (!__hadData || topAfter !== newTopPeriod || saved.length > 0) {
+            if (!__hadData || newTopPeriod !== prevTopPeriod) {
                 renderWingoHistory(merged);
             }
 
@@ -5998,20 +5920,10 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
                         : " · PREDICTION CLOUD ERROR: " + String(cloudSyncResult.error || "Unknown error").slice(0, 180) + ""),
                 cloudSyncResult.ok
             );
-            if (!__hadData || topAfter !== prevTopPeriod || saved.length > 0) {
+            if (!__hadData || newTopPeriod !== prevTopPeriod) {
                 renderDashboard();
             }
         }
-
-        // Saving to Firebase is also time-limited and cannot block refreshes.
-        await settleWithin(
-            saveWingoHistory(tf, trustedLiveRecords).catch(error => {
-                console.warn("Firebase " + tf + " history save:", error);
-                return null;
-            }),
-            5000,
-            null
-        );
 
     } catch (error) {
         console.warn(tf + " live history:", error);
@@ -6028,45 +5940,18 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             window.__wingoLiveFeedOkByTimeframe[tf] = false;
         }
 
-        // If Worker fails, try showing locally saved Firebase history.
-        const saved = await settleWithin(
-            loadSavedWingoHistory(tf).catch(() => []),
-            5000,
-            []
-        );
-
-        const staleUpstreamRows =
-            window.__wingoStaleUpstreamRecordsByTimeframe &&
-            Array.isArray(window.__wingoStaleUpstreamRecordsByTimeframe[tf])
-                ? window.__wingoStaleUpstreamRecordsByTimeframe[tf]
-                : [];
-
-        const cached = mergeWingoRecords(
-            saved,
-            staleUpstreamRows,
-            latestWingoRecordsByTimeframe[tf] || []
-        );
-
-        latestWingoRecordsByTimeframe[tf] = cached;
-
+        // Never restore prior/local/Firebase rows after an upstream failure.
+        latestWingoRecordsByTimeframe[tf] = [];
+        latestLiveWingoRecordsByTimeframe[tf] = [];
         if (isActive()) {
-            latestWingoRecords = cached;
-            if (cached.length) renderWingoHistory(cached);
-
+            latestWingoRecords = [];
+            renderWingoHistory([]);
             setIntegrationStatus(
                 "apiStatus",
-                cached.length
-                    ? "FEED STALE · CACHED EST. · " + tf + " history (" + cached.length + " records)" +
-                        (wingoSourceMetaByTimeframe[tf] && wingoSourceMetaByTimeframe[tf].ageMinutes !== null
-                            ? " · last result " + wingoSourceMetaByTimeframe[tf].ageMinutes + " min old" : "") +
-                        (wingoSourceMetaByTimeframe[tf] && wingoSourceMetaByTimeframe[tf].source
-                            ? " · source " + wingoSourceMetaByTimeframe[tf].source : "") + " · " +
-                        String(window.__wingoLastFeedErrorByTimeframe[tf] || "upstream unavailable").slice(0, 110)
-                    : tf + " live feed unavailable · cached/prior estimate shown · " +
-                        String(window.__wingoLastFeedErrorByTimeframe[tf] || "retrying").slice(0, 110),
+                "LIVE FEED UNAVAILABLE · NO CACHED HISTORY · " +
+                    String(window.__wingoLastFeedErrorByTimeframe[tf] || "retrying").slice(0, 140),
                 false
             );
-            // Recalculate the visible prediction after cached history refresh.
             renderDashboard();
         }
     } finally {
@@ -6426,20 +6311,9 @@ try { const savedTf = localStorage.getItem("wingo_active_tf"); if (savedTf === "
 switchTimeframe(globalState.activeTimeframe);
 loadFirebaseState();
 window.__wingoHistoryReady = true;
-loadArchivedComparisonTimeframes();
+// Archived Firebase timeframes are not loaded into the live dashboard.
 renderTimeframeComparison();
-if (typeof loadSavedWingoHistory === "function") {
-    const bootTf = globalState.activeTimeframe || "30s";
-    loadSavedWingoHistory(bootTf).then(rows => {
-        if (Array.isArray(rows) && rows.length && (!latestWingoRecordsByTimeframe[bootTf] || !latestWingoRecordsByTimeframe[bootTf].length)) {
-            latestWingoRecordsByTimeframe[bootTf] = rows;
-            if (globalState.activeTimeframe === bootTf) {
-                renderWingoHistory(rows);
-                renderDashboard();
-            }
-        }
-    }).catch(() => {});
-}
+// No boot-time Firebase history restore; original upstream is authoritative.
 fetchWingoHistory("30s");
 setTimeout(() => fetchWingoHistory("1m"), 600);
 

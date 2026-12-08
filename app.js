@@ -2588,6 +2588,62 @@ function escapeHtml(value) {
     })[char]);
 }
 
+function __sanitizeCardMetrics(card) {
+    const source = card && typeof card === "object" ? card : {};
+    const cleanText = (value, fallback) => {
+        const text = String(value == null ? "" : value).replace(/\s+/g, " ").trim();
+        return text || fallback;
+    };
+    const integer = value => {
+        const number = Number(value);
+        return Number.isFinite(number) ? Math.max(0, Math.floor(number)) : 0;
+    };
+    const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
+    const normalizeSignal = value => {
+        const text = cleanText(value, "").toUpperCase();
+        return /^(BIG|SMALL|RED|GREEN|VIOLET|WAIT|[0-9])$/.test(text) ? text : "WAIT";
+    };
+    const normalizeOutcome = value => {
+        const text = cleanText(value, "").toUpperCase();
+        return /^(BIG|SMALL|RED|GREEN|VIOLET|RED\/VIOLET|GREEN\/VIOLET|[0-9])$/.test(text) ? text : "—";
+    };
+    const sourceRows = Array.isArray(source.recent) ? source.recent : [];
+    const seenPeriods = new Set();
+    const newestFirst = [];
+    for (let i = sourceRows.length - 1; i >= 0; i--) {
+        const row = sourceRows[i];
+        if (!row || typeof row !== "object") continue;
+        const period = cleanText(row.period, "");
+        if (!/^\d+$/.test(period) || seenPeriods.has(period)) continue;
+        seenPeriods.add(period);
+        const pred = normalizeSignal(row.pred != null ? row.pred : row.signal);
+        const actual = normalizeOutcome(row.actual);
+        const pass = typeof row.pass === "boolean" ? row.pass :
+            pred !== "WAIT" && actual !== "—" && pred === actual;
+        newestFirst.push({ ...row, period,
+            pred: pred === "WAIT" ? "—" : pred,
+            signal: pred === "WAIT" ? "—" : pred,
+            actual, pass });
+    }
+    const recent = newestFirst.reverse();
+    const wins = integer(source.wins), losses = integer(source.losses);
+    const settled = wins + losses;
+    const tested = Math.min(integer(source.tested), recent.length, settled);
+    const parsedRate = source.rate !== null && source.rate !== "" && Number.isFinite(Number(source.rate))
+        ? Number(source.rate) : (settled ? wins / settled * 100 : 0);
+    const rate = Math.round(clamp(parsedRate, 0, 100) * 100) / 100;
+    const parsedEdge = source.edge !== null && source.edge !== "" && Number.isFinite(Number(source.edge))
+        ? Number(source.edge) : rate - 50;
+    const edge = Math.round(clamp(parsedEdge, -100, 100) * 100) / 100;
+    return { ...source,
+        name: cleanText(source.name, "Unnamed strategy"),
+        label: cleanText(source.label, "Analysis"),
+        wins, losses, tested,
+        recentWins: recent.slice(-10).filter(row => row.pass === true).length,
+        rate, edge, next: normalizeSignal(source.next),
+        rawNext: normalizeSignal(source.rawNext), recent };
+}
+
 let martingaleSimulationCache = null;
 
 function renderMartingaleStrategyCard() {
@@ -2689,7 +2745,7 @@ function makeStrategyHistoryCacheKey(records, timeframe) {
         hashB = (Math.imul(hashB, 33) ^ code) >>> 0;
     }
 
-    return String(timeframe || "30s") + ":" + rows.length + ":" +
+    return "strategy-cards-v2:" + String(timeframe || "30s") + ":" + rows.length + ":" +
         (hashA >>> 0).toString(36) + ":" + hashB.toString(36);
 }
 
@@ -2908,18 +2964,22 @@ function applyStrategyMeta(meta) {
 window.__stratTableData = window.__stratTableData || {};
 window.__stratTablePage = window.__stratTablePage || {};
 function renderStratPageHtml(rows, page) {
+    const safeRows = __sanitizeCardMetrics({ recent: rows }).recent;
     const pageSize = 50;
-    const totalPages = Math.max(1, Math.ceil(rows.length / pageSize));
-    const cur = Math.max(0, Math.min(page, totalPages - 1));
-    const slice = rows.slice(cur * pageSize, (cur + 1) * pageSize);
+    const requestedPage = Number.isFinite(Number(page)) ? Math.floor(Number(page)) : 0;
+    const totalPages = Math.max(1, Math.ceil(safeRows.length / pageSize));
+    const cur = Math.max(0, Math.min(requestedPage, totalPages - 1));
+    const slice = safeRows.slice(cur * pageSize, (cur + 1) * pageSize);
     const body = slice.map(r => `
         <tr class="border-t border-slate-800">
-            <td class="px-2 py-1 font-mono">${r.period}</td>
-            <td class="px-2 py-1">${r.signal}</td>
-            <td class="px-2 py-1">${r.actual}</td>
-            <td class="px-2 py-1 font-bold ${r.pass ? "text-emerald-400" : "text-rose-400"}">${r.pass ? "PASS" : "FAIL"}</td>
+            <td class="px-2 py-1 font-mono">${escapeHtml(r.period || "—")}</td>
+            <td class="px-2 py-1">${escapeHtml(r.signal || r.pred || "—")}</td>
+            <td class="px-2 py-1">${escapeHtml(r.actual || "—")}</td>
+            <td class="px-2 py-1 font-bold ${r.pass === true ? "text-emerald-400" : "text-rose-400"}">${r.pass === true ? "PASS" : "FAIL"}</td>
         </tr>`).join("");
-    return { body, cur, totalPages, start: cur * pageSize + 1, end: Math.min(rows.length, (cur + 1) * pageSize) };
+    return { body, cur, totalPages,
+        start: safeRows.length ? cur * pageSize + 1 : 0,
+        end: Math.min(safeRows.length, (cur + 1) * pageSize) };
 }
 function turnStratPage(uid, delta) {
     const rows = window.__stratTableData[uid];
@@ -2936,6 +2996,7 @@ function turnStratPage(uid, delta) {
 function renderStrategyHistory(records, baseBet) {
     const host = document.getElementById("strategyHistory");
     if (!host) return;
+    window.__wingoLastCards = [];
     const tfKey = globalState?.activeTimeframe || "30s";
     const cacheKey = makeStrategyHistoryCacheKey(records, tfKey);
     if (window.__strategyHtmlCache[cacheKey]) {
@@ -4181,8 +4242,8 @@ function renderStrategyHistory(records, baseBet) {
         ["Modulus Sum-3 %10", a => a.length >= 3 ? String((Number(a[a.length-1]) + Number(a[a.length-2]) + Number(a[a.length-3])) % 10) : "0"]
     ];
 
-    const bsAll = makeCards("BIG / SMALL", sizeSequence);
-    const colAll = makeCards("COLOUR", colourSequence);
+    const bsAll = makeCards("BIG / SMALL", sizeSequence).map(__sanitizeCardMetrics);
+    const colAll = makeCards("COLOUR", colourSequence).map(__sanitizeCardMetrics);
     const numCapableConfigs = configs.filter(([name]) =>
         name.startsWith("Ashk-") ||
         name.startsWith("Pattern-Echo") ||
@@ -4195,8 +4256,8 @@ function renderStrategyHistory(records, baseBet) {
         name.includes("Markov") ||
         name.includes("CDM")
     );
-    const numAll = makeCards("NUMBER (0–9)", numberSequence, numCapableConfigs);
-    const numExtra = makeCards("NUMBER (0–9)", numberSequence, numberConfigs);
+    const numAll = makeCards("NUMBER (0–9)", numberSequence, numCapableConfigs).map(__sanitizeCardMetrics);
+    const numExtra = makeCards("NUMBER (0–9)", numberSequence, numberConfigs).map(__sanitizeCardMetrics);
 
     const bsByName = Object.fromEntries(bsAll.map(c => [c.name, c]));
     const colByName = Object.fromEntries(colAll.map(c => [c.name, c]));
@@ -4210,7 +4271,7 @@ function renderStrategyHistory(records, baseBet) {
     ].map(c => {
         const base = c.label === "NUMBER (0–9)" ? 10 : c.label === "COLOUR" ? 48 : 50;
         const edge = (parseFloat(c.rate) || 0) - base;
-        return { ...c, edge };
+        return __sanitizeCardMetrics({ ...c, edge });
     }).sort((a, b) =>
         b.edge - a.edge ||
         (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0) ||
@@ -4235,7 +4296,9 @@ function renderStrategyHistory(records, baseBet) {
     const fallbackPool = filteredCards.length ? filteredCards : allCards;
     const activeDisplayCards = fallbackPool.filter(c => c.next && c.next !== "WAIT").slice(0, 40);
     const waitingDisplayCards = fallbackPool.filter(c => !c.next || c.next === "WAIT").slice(0, 20);
-    const cards = activeDisplayCards.length ? activeDisplayCards : fallbackPool.slice(0, 20);
+    const cards = (activeDisplayCards.length ? activeDisplayCards : fallbackPool.slice(0, 20))
+        .map(__sanitizeCardMetrics);
+    window.__wingoLastCards = cards.map(__sanitizeCardMetrics);
     const hiddenWeakCount = allCards.length - cards.length;
 
     if (!cards.length) {
@@ -4356,12 +4419,13 @@ function renderStrategyHistory(records, baseBet) {
                     const wins = rows.filter(r => r.pass).length;
                     const losses = rows.length - wins;
                     const rate = rows.length ? (wins / rows.length * 100).toFixed(1) : "—";
-                    const recent = rows.slice(-20).reverse().map(r => `
+                    const recentRows = __sanitizeCardMetrics({ recent: rows }).recent;
+                    const recent = recentRows.slice(-20).reverse().map(r => `
                         <tr class="border-t border-slate-800">
-                            <td class="px-1 py-1.5 font-mono" title="${r.period}">${String(r.period).slice(-6)}</td>
-                            <td class="px-1 py-1.5">${r.signal}</td>
-                            <td class="px-1 py-1.5">${r.actual}</td>
-                            <td class="px-1 py-1.5 font-bold ${r.pass ? "text-emerald-400" : "text-rose-400"}">${r.pass ? "PASS" : "FAIL"}</td>
+                            <td class="px-1 py-1.5 font-mono" title="${escapeHtml(r.period)}">${escapeHtml(String(r.period).slice(-6))}</td>
+                            <td class="px-1 py-1.5">${escapeHtml(r.signal || r.pred || "—")}</td>
+                            <td class="px-1 py-1.5">${escapeHtml(r.actual || "—")}</td>
+                            <td class="px-1 py-1.5 font-bold ${r.pass === true ? "text-emerald-400" : "text-rose-400"}">${r.pass === true ? "PASS" : "FAIL"}</td>
                         </tr>
                     `).join("");
 
@@ -5147,7 +5211,15 @@ function renderDashboardNow() {
     setText("statSmall", String(small));
 
     renderPredictionHistory(predictionState.history, baseBet, strategy);
-    renderStrategyHistory(latestWingoRecordsByTimeframe[tf] || validLive, baseBet);
+    try {
+        renderStrategyHistory(latestWingoRecordsByTimeframe[tf] || validLive, baseBet);
+    } catch (error) {
+        console.error("Strategy dashboard render failed:", error);
+        const strategyHost = document.getElementById("strategyHistory");
+        if (strategyHost) strategyHost.textContent = "Strategy analysis unavailable: " +
+            String(error && error.message ? error.message : error).slice(0, 180);
+        window.__wingoLastCards = [];
+    }
     if (window.__savedScrollY > 80) {
         const sy = window.__savedScrollY;
         requestAnimationFrame(() => {

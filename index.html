@@ -160,14 +160,10 @@
                             <option value="500">500</option>
                         </select>
                     </label>
-                    <label class="text-[10px] text-slate-400">
+                    <div class="text-[10px] text-slate-400">
                         Strategy
-                        <select id="strategySetting" onchange="updateSettings()"
-                            class="mt-1 w-full rounded-lg bg-slate-800 text-slate-100 p-2">
-                            <option value="flat">Flat</option>
-                            <option value="martingale">Martingale</option>
-                        </select>
-                    </label>
+                        <div class="mt-1 w-full rounded-lg bg-slate-800 text-emerald-300 p-2 font-bold">Flat · Locked</div>
+                    </div>
                 </div>
             </div>
             <p id="backtestStats" aria-live="polite" class="text-xs leading-relaxed text-slate-300 mt-3 p-3 rounded-xl bg-slate-900/70 border border-slate-800 text-left">
@@ -210,6 +206,6 @@
             </section>
     </main>
 
-    <script src="app.js?v=prediction-v8-20261203"></script>
+    <script src="app.js?v=ledger-fix-20261209"></script>
 <script src="/universal-game-analyzer/pwa.js" defer></script></body>
 </html>

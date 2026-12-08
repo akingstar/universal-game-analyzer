@@ -474,13 +474,9 @@ function calculateHistoricalBacktest(records) {
 }
 function updateSettings() {
     const stakeInput = document.getElementById("baseBetSetting");
-    const strategyInput = document.getElementById("strategySetting");
-
     const stake = Number(stakeInput && stakeInput.value);
-    const strategy = strategyInput && strategyInput.value;
 
     if ([10, 50, 100, 500].includes(stake)) globalState.baseBet = stake;
-    // Ignore any UI request to enable Martingale.
     globalState.strategy = "flat";
 
     saveState();
@@ -1064,9 +1060,9 @@ function recordWingoPerformance(tf, history) {
             number: predicted,
             actualNumber: actual,
             size: String(x.size || (predicted >= 5 ? "BIG" : "SMALL")).toUpperCase(),
-            actualSize: String(x.actualSize || "").trim().toUpperCase(),
+            actualSize: String(x.actualSize || wingoActualSize(actual)).trim().toUpperCase(),
             colour: String(x.colour || "").trim().toUpperCase(),
-            actualColour: String(x.actualColour || "").trim().toUpperCase(),
+            actualColour: String(x.actualColour || wingoActualColour(actual)).trim().toUpperCase(),
             model: String(x.model || "unknown").replace(/history-v[78]-/g, ""),
             top3Numbers: top3
         };
@@ -1085,7 +1081,8 @@ function recordWingoPerformance(tf, history) {
         if (index >= 0) {
             const previous = rows[index];
 
-            // Settled performance records are immutable.
+            // Keep settlement outcomes immutable; fill only derived metadata
+            // that older Worker versions omitted from otherwise valid rows.
             if (Number(previous.actualNumber) !== item.actualNumber ||
                 Number(previous.number) !== item.number) {
                 console.warn(
@@ -1093,6 +1090,23 @@ function recordWingoPerformance(tf, history) {
                     tf,
                     item.period
                 );
+                continue;
+            }
+            if (!String(previous.actualSize || "").trim() && item.actualSize) {
+                previous.actualSize = item.actualSize;
+                changed = true;
+            }
+            if (!String(previous.actualColour || "").trim() && item.actualColour) {
+                previous.actualColour = item.actualColour;
+                changed = true;
+            }
+            if (!String(previous.size || "").trim() && item.size) {
+                previous.size = item.size;
+                changed = true;
+            }
+            if (!String(previous.colour || "").trim() && item.colour) {
+                previous.colour = item.colour;
+                changed = true;
             }
             continue;
         }
@@ -1675,12 +1689,14 @@ async function syncWingoPredictionCloud(tf) {
                 ).toUpperCase(),
                 actualSize: String(
                     item.actualSize ||
-                    (item.settlementRecord && item.settlementRecord.size) || ""
+                    (item.settlementRecord && item.settlementRecord.size) ||
+                    wingoActualSize(item.actualNumber)
                 ).trim().toUpperCase(),
                 colour: String(item.colour || "").trim().toUpperCase(),
                 actualColour: String(
                     item.actualColour ||
-                    (item.settlementRecord && item.settlementRecord.colour) || ""
+                    (item.settlementRecord && item.settlementRecord.colour) ||
+                    wingoActualColour(item.actualNumber)
                 ).trim().toUpperCase(),
                 model: String(item.model || "unknown")
                     .replace(/history-v[78]-/g, ""),
@@ -1858,7 +1874,30 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
     for (const item of list) {
         if (item.status !== "MATCH" && item.status !== "MISS") continue;
 
-        const expectedSize = item.actualNumber >= 5 ? "BIG" : "SMALL";
+        const recoveredActual = wingoActualNumber(
+            item.actualNumber ??
+            (item.settlementRecord && item.settlementRecord.number)
+        );
+        if (recoveredActual !== null) {
+            if (item.actualNumber !== recoveredActual) {
+                item.actualNumber = recoveredActual;
+                changed = true;
+            }
+            if (!String(item.actualSize || "").trim()) {
+                item.actualSize = wingoActualSize(recoveredActual);
+                changed = true;
+            }
+            if (!String(item.actualColour || "").trim()) {
+                item.actualColour = wingoActualColour(recoveredActual);
+                changed = true;
+            }
+            if (!item.evaluatedAt && Number.isFinite(Date.parse(item.settlementVerifiedAt || ""))) {
+                item.evaluatedAt = item.settlementVerifiedAt;
+                changed = true;
+            }
+        }
+
+        const expectedSize = wingoActualSize(item.actualNumber);
         const actualSize = String(item.actualSize || "").trim().toUpperCase();
         const actualColour = String(item.actualColour || "").trim().toUpperCase();
         const validColours = item.actualNumber === 0 || item.actualNumber === 5
@@ -5630,6 +5669,111 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
     }
 }
 
+function wingoActualNumber(value) {
+    if (value === null || value === undefined || String(value).trim() === "") return null;
+    const number = Number(value);
+    return Number.isInteger(number) && number >= 0 && number <= 9 ? number : null;
+}
+
+function wingoActualSize(value) {
+    const number = wingoActualNumber(value);
+    return number === null ? "" : number >= 5 ? "BIG" : "SMALL";
+}
+
+function wingoActualColour(value) {
+    const number = wingoActualNumber(value);
+    if (number === null) return "";
+    if (number === 0) return "RED/VIOLET";
+    if (number === 5) return "GREEN/VIOLET";
+    return number % 2 === 0 ? "RED" : "GREEN";
+}
+
+function summarizeWingoBsLedger(predictions, records, statsResetAt = 0) {
+    const canonical = value => {
+        try { return BigInt(String(value)).toString(); }
+        catch (_) { return ""; }
+    };
+    const byPeriod = new Map();
+    const conflictedPeriods = new Set();
+
+    for (const item of Array.isArray(predictions) ? predictions : []) {
+        if (!item || !/^\d+$/.test(String(item.period))) continue;
+        const period = canonical(item.period);
+        if (!period || !["BIG", "SMALL"].includes(
+            String(item.size || "").trim().toUpperCase()
+        ) || conflictedPeriods.has(period)) continue;
+
+        const previous = byPeriod.get(period);
+        if (!previous) {
+            byPeriod.set(period, item);
+            continue;
+        }
+
+        const previousStatus = String(previous.status || "").toUpperCase();
+        const currentStatus = String(item.status || "").toUpperCase();
+        const terminal = status => ["MATCH", "MISS", "EXPIRED"].includes(status);
+        if (terminal(previousStatus) && terminal(currentStatus)) {
+            const previousActual = wingoActualNumber(previous.actualNumber);
+            const currentActual = wingoActualNumber(item.actualNumber);
+            if (previousStatus !== currentStatus ||
+                String(previous.size).toUpperCase() !== String(item.size).toUpperCase() ||
+                Number(previous.number) !== Number(item.number) ||
+                (previousActual !== null && currentActual !== null &&
+                    previousActual !== currentActual)) {
+                byPeriod.delete(period);
+                conflictedPeriods.add(period);
+                continue;
+            }
+        } else if (terminal(currentStatus)) {
+            byPeriod.set(period, item);
+        }
+    }
+
+    let wins = 0;
+    let losses = 0;
+    let passes = 0;
+    let waiting = 0;
+
+    for (const record of Array.isArray(records) ? records : []) {
+        const period = canonical(record && record.period);
+        const prediction = period ? byPeriod.get(period) : null;
+        if (!prediction || String(prediction.status).toUpperCase() === "EXPIRED") passes++;
+        else if (String(prediction.status).toUpperCase() === "PENDING") waiting++;
+    }
+
+    for (const prediction of byPeriod.values()) {
+        if (!prediction || !["MATCH", "MISS"].includes(String(prediction.status || "").toUpperCase())) continue;
+        const settledAt = Date.parse(
+            prediction.evaluatedAt || prediction.settlementVerifiedAt || ""
+        );
+        if (!(settledAt > statsResetAt)) continue;
+
+        const predictedSize = String(prediction.size || "").trim().toUpperCase();
+        const actualSize = String(
+            prediction.actualSize || wingoActualSize(prediction.actualNumber)
+        ).trim().toUpperCase();
+        if (!["BIG", "SMALL"].includes(predictedSize) ||
+            !["BIG", "SMALL"].includes(actualSize)) {
+            passes++;
+        } else if (predictedSize === actualSize) {
+            wins++;
+        } else {
+            losses++;
+        }
+    }
+
+    const total = wins + losses;
+    return {
+        byPeriod,
+        wins,
+        losses,
+        passes,
+        waiting,
+        total,
+        percent: total ? (wins / total * 100).toFixed(1) : "0.0"
+    };
+}
+
 function renderWingoHistory(records) {
     const box = document.getElementById("wingoHistory");
     if (!box) return;
@@ -5658,76 +5802,55 @@ function renderWingoHistory(records) {
 
     const settledByPeriod = new Map();
     const countedSettledByPeriod = new Map();
+    const numberRowsByPeriod = new Map();
+    const numberConflicts = new Set();
     for (const item of predictions) {
-        if (!item || !["MATCH", "MISS"].includes(item.status)) continue;
+        if (!item || !["MATCH", "MISS"].includes(String(item.status || "").toUpperCase())) continue;
         if (!Number.isInteger(item.actualNumber) ||
             item.actualNumber < 0 || item.actualNumber > 9) continue;
 
         const period = canonical(item.period);
-        if (period) {
-            settledByPeriod.set(period, item.status);
-            const settledAt = Date.parse(item.evaluatedAt || item.settlementVerifiedAt || "");
-            if (settledAt > statsResetAt) countedSettledByPeriod.set(period, item.status);
+        if (!period || numberConflicts.has(period)) continue;
+        const status = String(item.status).toUpperCase();
+        const prior = numberRowsByPeriod.get(period);
+        const settledAt = Date.parse(item.evaluatedAt || item.settlementVerifiedAt || "");
+        const hasPredictedNumber = Number.isInteger(item.number) && item.number >= 0 && item.number <= 9;
+        if (hasPredictedNumber && ((item.number === item.actualNumber ? "MATCH" : "MISS") !== status)) {
+            numberConflicts.add(period);
+            settledByPeriod.delete(period);
+            countedSettledByPeriod.delete(period);
+            numberRowsByPeriod.delete(period);
+            continue;
         }
+        if (prior && (prior.status !== status ||
+            prior.actualNumber !== item.actualNumber ||
+            prior.number !== item.number)) {
+            countedSettledByPeriod.delete(period);
+            settledByPeriod.delete(period);
+            numberRowsByPeriod.delete(period);
+            numberConflicts.add(period);
+            continue;
+        }
+        const entry = { status, actualNumber: item.actualNumber, number: item.number };
+        numberRowsByPeriod.set(period, entry);
+        settledByPeriod.set(period, status);
+        if (settledAt > statsResetAt) countedSettledByPeriod.set(period, entry);
     }
 
-    const wins = [...countedSettledByPeriod.values()].filter(x => x === "MATCH").length;
-    const losses = [...countedSettledByPeriod.values()].filter(x => x === "MISS").length;
+    const wins = [...countedSettledByPeriod.values()].filter(x => x.status === "MATCH").length;
+    const losses = [...countedSettledByPeriod.values()].filter(x => x.status === "MISS").length;
     const total = wins + losses;
     const percent = total ? (wins / total * 100).toFixed(1) : "0.0";
 
-    // Separate BIG/SMALL display-only results; prediction logic/storage untouched.
-    const bsByPeriod = new Map();
-    for (const item of predictions) {
-        if (!item || !/^\d+$/.test(String(item.period))) continue;
-        const period = canonical(item.period);
-        if (!period || !["BIG", "SMALL"].includes(
-            String(item.size || "").trim().toUpperCase()
-        )) continue;
-
-        const previous = bsByPeriod.get(period);
-        if (!previous || ["MATCH", "MISS", "EXPIRED"].includes(item.status)) {
-            bsByPeriod.set(period, item);
-        }
-    }
-
-    let bsWins = 0;
-    let bsLosses = 0;
-    let bsPasses = 0;
-    let bsWaiting = 0;
-
-    for (const record of Array.isArray(records) ? records : []) {
-        const period = canonical(record && record.period);
-        const prediction = period ? bsByPeriod.get(period) : null;
-
-        if (!prediction || prediction.status === "EXPIRED") {
-            bsPasses++;
-            continue;
-        }
-        if (prediction.status === "PENDING") {
-            bsWaiting++;
-            continue;
-        }
-
-        const settledAt = Date.parse(
-            prediction.evaluatedAt || prediction.settlementVerifiedAt || ""
-        );
-        if (!(settledAt > statsResetAt)) continue;
-
-        const predictedSize = String(prediction.size || "").toUpperCase();
-        const actualSize = String(prediction.actualSize || "").toUpperCase();
-        if (!["BIG", "SMALL"].includes(predictedSize) ||
-            !["BIG", "SMALL"].includes(actualSize)) {
-            bsPasses++;
-        } else if (predictedSize === actualSize) {
-            bsWins++;
-        } else {
-            bsLosses++;
-        }
-    }
-
-    const bsTotal = bsWins + bsLosses;
-    const bsPercent = bsTotal ? (bsWins / bsTotal * 100).toFixed(1) : "0.0";
+    // Keep B/S evaluation independent from the exact-number settlement totals.
+    const bsSummary = summarizeWingoBsLedger(predictions, records, statsResetAt);
+    const bsByPeriod = bsSummary.byPeriod;
+    const bsWins = bsSummary.wins;
+    const bsLosses = bsSummary.losses;
+    const bsPasses = bsSummary.passes;
+    const bsWaiting = bsSummary.waiting;
+    const bsTotal = bsSummary.total;
+    const bsPercent = bsSummary.percent;
 
     box.replaceChildren();
 
@@ -5802,7 +5925,7 @@ function renderWingoHistory(records) {
 
         const bsPrediction = period ? bsByPeriod.get(period) : null;
         const bsPredictedSize = String(bsPrediction?.size || "").toUpperCase();
-        const bsActualSize = String(bsPrediction?.actualSize || "").toUpperCase();
+        const bsActualSize = String(bsPrediction?.actualSize || wingoActualSize(bsPrediction?.actualNumber)).toUpperCase();
         const bsLabel = !bsPrediction || bsPrediction.status === "EXPIRED"
             ? "PASS"
             : bsPrediction.status === "PENDING"
@@ -6693,17 +6816,20 @@ function runStrategyEnsembleAnalyzer(seq, tf = "30s") {
     let weights = new Array(K).fill(1 / K);
     const eta = 0.5;
     let holdHits = 0, holdCount = 0;
+    let holdoutWeights = null;
 
     for (let i = startIdx; i < seq.length; i++) {
         const y = seq[i];
         const ctxBuckets = getContextBuckets(seq, i, tf);
         const preds = new Array(K);
         let ensProb = 0;
+        if (i === holdStart) holdoutWeights = weights.slice();
+        const predictionWeights = i >= holdStart ? holdoutWeights : weights;
 
         for (let k = 0; k < K; k++) {
             const p = Math.min(0.99, Math.max(0.01, Number(STRATEGY_REGISTRY[k].predict(seq, i)) || 0.5));
             preds[k] = p;
-            ensProb += weights[k] * p;
+            ensProb += predictionWeights[k] * p;
 
             const pass = (p >= 0.5 ? 1 : 0) === y ? 1 : 0;
             stats[k].n++;
@@ -6828,7 +6954,17 @@ function renderStrategyEnsemblePanel() {
     }
 
     const lastP = sorted.length ? String(sorted[sorted.length - 1].period) : "";
-    const cacheK = tf + "|" + sorted.length + "|" + lastP;
+    // Include the complete normalized sequence in the cache key so corrected/backfilled
+    // history with unchanged row count and latest period still refreshes the analysis.
+    let historyHash = 2166136261;
+    for (const row of sorted) {
+        const token = String(row.period) + ":" + String(row.number) + ";";
+        for (let i = 0; i < token.length; i++) {
+            historyHash ^= token.charCodeAt(i);
+            historyHash = Math.imul(historyHash, 16777619);
+        }
+    }
+    const cacheK = tf + "|" + sorted.length + "|" + lastP + "|" + (historyHash >>> 0);
     if (panel.__key === cacheK) return;
     panel.__key = cacheK;
 
@@ -6872,8 +7008,8 @@ function renderStrategyEnsemblePanel() {
             <span class="text-[10px] text-slate-400">Bonferroni α = ${res.bonfAlpha.toFixed(4)} (K=${res.strategies.length})</span>
         </div>
         <div class="mt-2 rounded-lg border border-slate-800 bg-slate-900/80 p-2.5">
-            <div class="font-black text-base ${sigCls}">${escapeHtml(res.signal)} · Prob BIG: ${pctDisplay}</div>
-            <div class="text-[10px] text-slate-300 mt-0.5">Hold-out: ${h.hits}/${h.n} (${h.accuracy.toFixed(1)}%), z=${h.z.toFixed(2)}, p=${h.p.toExponential(2)}</div>
+            <div class="font-black text-base ${sigCls}">${escapeHtml(res.signal)} · Model tilt BIG: ${pctDisplay}</div>
+            <div class="text-[10px] text-slate-300 mt-0.5">Untouched walk-forward validation: ${h.hits}/${h.n} (${h.accuracy.toFixed(1)}%), z=${h.z.toFixed(2)}, p=${h.p.toExponential(2)}</div>
             <div class="text-[10px] text-amber-300 mt-1 font-semibold">Wingo random hai. Ye tool past results ka statistics dikhata hai, outcome predict nahi karta.</div>
         </div>
         <details open class="mt-2.5">

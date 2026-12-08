@@ -772,7 +772,34 @@ async function saveWingoHistory(tf, records) {
 
 }
 
-// Strategy Ensemble + Behaviour Matrix Tests (A, B, C)
+
+// B/S ledger must count only unambiguous settled BIG/SMALL predictions.
+{
+  const vm = require("vm");
+  const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  const start = source.indexOf("function summarizeWingoBsLedger");
+  const end = source.indexOf("\nfunction renderWingoHistory", start);
+  assert.ok(start >= 0 && end > start, "B/S summary helper missing");
+  const sandbox = {
+    Map, Set, String, Number, Date, BigInt, Array,
+    wingoActualNumber: value => Number.isInteger(value) && value >= 0 && value <= 9 ? value : null,
+    wingoActualSize: value => Number.isInteger(value) && value >= 0 && value <= 9 ? (value >= 5 ? "BIG" : "SMALL") : ""
+  };
+  vm.runInNewContext(source.slice(start, end) +
+    "\nthis.summarizeWingoBsLedger = summarizeWingoBsLedger;", sandbox);
+  const rows = [
+    { period: "101", size: "BIG", actualNumber: 8, status: "MATCH", evaluatedAt: "2026-12-08T00:00:00Z" },
+    { period: "102", size: "BIG", actualNumber: 2, status: "MISS", evaluatedAt: "2026-12-08T00:00:00Z" },
+    { period: "103", size: "SMALL", actualNumber: 1, status: "MATCH", evaluatedAt: "2026-12-08T00:00:00Z" },
+    { period: "104", size: "BIG", actualNumber: 7, status: "MATCH", evaluatedAt: "2026-12-08T00:00:00Z" },
+    { period: "104", size: "SMALL", actualNumber: 7, status: "MISS", evaluatedAt: "2026-12-08T00:00:00Z" }
+  ];
+  const summary = sandbox.summarizeWingoBsLedger(rows, [], 0);
+  assert.strictEqual(summary.wins, 2, "B/S wins must count only valid settled B/S predictions");
+  assert.strictEqual(summary.losses, 1, "B/S losses must count only valid settled B/S predictions");
+  assert.strictEqual(summary.total, 3, "Conflicting duplicate period must be excluded from B/S total");
+}
+\n// Strategy Ensemble + Behaviour Matrix Tests (A, B, C)
 {
   const ensVm = require("vm");
   const ensSrc = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
@@ -812,6 +839,7 @@ async function saveWingoHistory(tf, records) {
     biasedSeq.push(rndB() < pSame ? prev : 1 - prev);
   }
   const resB = ensSandbox.runStrategyEnsembleAnalyzer(biasedSeq, "30s");
+  assert.ok(resB.holdout.n === 100, "Validation must use the fixed final 100-round holdout");
   assert.notStrictEqual(resB.signal, "WAIT: No statistical edge", "Biased sequence should detect statistical edge");
   assert.ok(resB.holdout.z > 2, "Holdout z-score should exceed 2 on biased sequence, got " + resB.holdout.z);
 

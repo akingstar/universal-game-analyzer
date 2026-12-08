@@ -28,3 +28,42 @@ jobs:
             WINGOBOT_API_KEY
         env:
           WINGOBOT_API_KEY: ${{ secrets.WINGOBOT_API_KEY }}
+      - name: Smoke test deployed 30s and 1m feeds
+        env:
+          WORKER_URL: https://quant-wingo-proxy.akingstar205.workers.dev
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.WORKER_URL;
+          for (const game of ["30s", "1m"]) {
+            const url = base + "/?game=" + game;
+            try {
+              const response = await fetch(url, {
+                headers: { "Origin": "https://akingstar.github.io" },
+                signal: AbortSignal.timeout(20000)
+              });
+              const body = await response.json();
+              const meta = body?.meta || {};
+              const rows = body?.data?.list || body?.data?.records ||
+                body?.data?.history || body?.history || body?.list || [];
+              console.log(JSON.stringify({
+                game, http: response.status, source: meta.source || "unknown",
+                live: meta.live === true, stale: meta.stale === true,
+                signalAllowed: meta.signalAllowed === true,
+                latestPeriod: meta.latestPeriod || null,
+                ageMinutes: meta.ageMinutes ?? null,
+                returnedRecords: meta.returnedRecords ?? rows.length,
+                upstreamStatus: meta.upstreamStatus || "unknown",
+                upstreamError: meta.upstreamError || null
+              }));
+              if (!response.ok && response.status !== 502) {
+                throw new Error(game + " Worker smoke test HTTP " + response.status);
+              }
+              if (response.ok && (!Array.isArray(rows) || rows.length === 0)) {
+                throw new Error(game + " Worker returned an empty successful payload");
+              }
+            } catch (error) {
+              console.error(game + " smoke test failed:", String(error.message || error));
+              process.exitCode = 1;
+            }
+          }
+          NODE

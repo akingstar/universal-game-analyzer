@@ -1321,11 +1321,11 @@ fs.rmSync(tmp, { recursive: true, force: true });
   const vm = require("vm");
   const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
   const start = source.indexOf("function summarizeWingoPerformanceRows(");
-  const end = source.indexOf("\\nfunction renderWingoPerformanceDashboard", start);
+  const end = source.indexOf("\nfunction renderWingoPerformanceDashboard", start);
   assert.ok(start >= 0 && end > start, "Strict performance summary helper missing");
   const sandbox = { Array, BigInt, JSON, Map, Number, Set, String };
   vm.runInNewContext(source.slice(start, end) +
-    "\\nthis.summarize = summarizeWingoPerformanceRows;", sandbox);
+    "\nthis.summarize = summarizeWingoPerformanceRows;", sandbox);
   const summary = sandbox.summarize([
     { period: "001", market: "NUMBER", signalAllowed: true, number: "", actualNumber: null, status: "MATCH" },
     { period: "2", market: "NUMBER", signalAllowed: true, number: 7, actualNumber: 7, status: "MATCH", top3Numbers: [7, 2, 3], model: "m1" },
@@ -1347,11 +1347,11 @@ fs.rmSync(tmp, { recursive: true, force: true });
   const vm = require("vm");
   const source = fs.readFileSync(path.join(__dirname, "..", "wingo-worker.js"), "utf8");
   const start = source.indexOf("function workerActualDigit(");
-  const end = source.indexOf("\\nasync function autoPredictAndSettle", start);
+  const end = source.indexOf("\nasync function autoPredictAndSettle", start);
   assert.ok(start >= 0 && end > start, "Worker history-map helpers missing");
   const sandbox = { BigInt, Map, Number, Object, Set, String };
   vm.runInNewContext(source.slice(start, end) +
-    "\\nthis.build = buildWorkerHistoryMap;", sandbox);
+    "\nthis.build = buildWorkerHistoryMap;", sandbox);
   const result = sandbox.build({
     "001": { issueNumber: "001", number: "1" },
     "1": { issueNumber: "1", number: "2" },

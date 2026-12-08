@@ -5753,9 +5753,9 @@ function renderWingoHistory(records) {
     const stats = document.createElement("div");
     stats.className = "sticky top-0 z-10 grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2 p-2 rounded-xl border border-cyan-800/60 bg-slate-950";
     [
-        ["TOTAL", total, "text-cyan-300"],
-        ["WIN", wins, "text-emerald-400"],
-        ["LOSS", losses, "text-rose-400"],
+        ["TOTAL WIN", wins, "text-emerald-400"],
+        ["TOTAL LOSS", losses, "text-rose-400"],
+        ["TOTAL SETTLED", total, "text-cyan-300"],
         ["WIN RATE", percent + "%", "text-amber-300"]
     ].forEach(([label, value, color]) => {
         const cell = document.createElement("div");

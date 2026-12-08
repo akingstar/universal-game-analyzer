@@ -5273,7 +5273,7 @@ function renderDashboardNow() {
             const lines = options.map(x =>
                 x.threshold + "/10: " +
                 (x.rate === null ? "50.0% prior baseline (0 tested)" :
-                    x.rate.toFixed(1) + "% (" + x.wins + "/
+                    x.rate.toFixed(1) + "% (" + x.wins + "/" +
                     x.tested + "), WAIT " + x.skipped)
             );
 

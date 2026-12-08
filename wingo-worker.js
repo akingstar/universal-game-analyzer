@@ -810,6 +810,8 @@ async function syncPredictionLedger(game, incoming) {
     if (!/^\d+$/.test(rawPeriod) || number === null) continue;
     const period = BigInt(rawPeriod).toString();
     const status = String(raw.status || "").toUpperCase();
+    const market = String(raw.market || "NUMBER").toUpperCase();
+    if (market !== "NUMBER") continue;
     const existing = lockObject[period];
     if (existing && ["MATCH", "MISS", "EXPIRED"].includes(String(existing.status || "").toUpperCase())) continue;
     const actual = history.get(period);
@@ -837,12 +839,15 @@ async function syncPredictionLedger(game, incoming) {
       accepted = { ...(existing || {}), ...raw, period, number, status: "PENDING",
         createdAt: raw.createdAt || new Date().toISOString() };
     }
-    if (!existing || String(existing.status || "").toUpperCase() === "PENDING")
+    if (!existing ||
+        (String(existing.status || "").toUpperCase() === "PENDING" &&
+         ["MATCH", "MISS"].includes(String(accepted.status || "").toUpperCase())))
       lockPatch[period] = accepted;
   }
   const mergedLocks = { ...lockObject, ...lockPatch };
   for (const [period, item] of Object.entries(mergedLocks)) {
-    if (!item || !["MATCH", "MISS"].includes(String(item.status || "").toUpperCase())) continue;
+    if (!item || String(item.market || "NUMBER").toUpperCase() !== "NUMBER" ||
+        !["MATCH", "MISS"].includes(String(item.status || "").toUpperCase())) continue;
     const key = BigInt(String(item.period || period)).toString();
     const actual = history.get(key);
     const predicted = workerActualDigit(item.number);

@@ -4,6 +4,11 @@ const FIREBASE =
   "https://fuck-u-1fd9c-default-rtdb.firebaseio.com";
 
 const ENDPOINTS = {
+  "30s": "https://draw.ar-lottery01.com/WinGo/WinGo_30S/GetHistoryIssuePage.json",
+  "1m": "https://draw.ar-lottery01.com/WinGo/WinGo_1M/GetHistoryIssuePage.json"
+};
+
+const FALLBACK_ENDPOINTS = {
   "30s": "https://draw.ar-lottery06.com/WinGo/WinGo_30S/GetHistoryIssuePage.json",
   "1m": "https://draw.ar-lottery06.com/WinGo/WinGo_1M/GetHistoryIssuePage.json"
 };
@@ -85,53 +90,56 @@ function buildUpstreamHeaderProfiles(targetUrl) {
 }
 
 async function fetchUpstreamWithRetry(game) {
-  const retryable = new Set([429, 500, 502, 503, 504]);
-  const profiles = buildUpstreamHeaderProfiles(ENDPOINTS[game]);
+  const retryable = new Set([408, 425, 429, 500, 502, 503, 504]);
+  const targets = [ENDPOINTS[game], FALLBACK_ENDPOINTS[game]].filter(Boolean);
   let lastError;
 
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    const headers = profiles[(attempt - 1) % profiles.length];
-    try {
-      const response = await fetch(ENDPOINTS[game], {
-        headers,
-        cf: { cacheTtl: 0, cacheEverything: false }
-      });
+  for (const targetUrl of targets) {
+    const profiles = buildUpstreamHeaderProfiles(targetUrl);
 
-      if (response.ok) return response;
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const headers = profiles[(attempt - 1) % profiles.length];
 
-      const status = response.status;
-      const detail = [
-        game + " upstream HTTP " + status,
-        "server=" + (response.headers.get("Server") || "unknown"),
-        "cf-ray=" + (response.headers.get("CF-Ray") || "unknown"),
-        "retry-after=" + (response.headers.get("Retry-After") || "none")
-      ].join("; ");
+      try {
+        const response = await fetch(targetUrl, {
+          headers,
+          redirect: "follow",
+          cf: { cacheTtl: 0, cacheEverything: false }
+        });
 
-      lastError = new Error(detail);
+        if (response.ok) {
+          console.log("Wingo upstream selected:", game, targetUrl);
+          return response;
+        }
 
-      // 403 and other non-retryable HTTP errors fail immediately.
-      if (!retryable.has(status)) throw Object.assign(lastError, {
-        retryable: false
-      });
+        const status = response.status;
+        const detail = [
+          game + " upstream HTTP " + status,
+          "host=" + new URL(targetUrl).host,
+          "server=" + (response.headers.get("Server") || "unknown"),
+          "cf-ray=" + (response.headers.get("CF-Ray") || "unknown"),
+          "retry-after=" + (response.headers.get("Retry-After") || "none")
+        ].join("; ");
 
-      if (attempt === 3) throw lastError;
+        lastError = new Error(detail);
+        console.warn("Wingo upstream failed:", detail);
 
-      console.warn("Wingo upstream retry:", game, attempt, detail);
-    } catch (error) {
-      lastError = error;
+        if (!retryable.has(status) || attempt === 3) break;
+      } catch (error) {
+        lastError = error;
+        console.warn(
+          "Wingo upstream request failed:",
+          game,
+          new URL(targetUrl).host,
+          attempt,
+          String(error.message || error)
+        );
 
-      if (error.retryable === false || attempt === 3)
-        throw error;
+        if (attempt === 3) break;
+      }
 
-      console.warn(
-        "Wingo upstream request attempt failed:",
-        game,
-        attempt,
-        String(error.message || error)
-      );
+      await new Promise(resolve => setTimeout(resolve, attempt * 1000));
     }
-
-    await new Promise(resolve => setTimeout(resolve, attempt * 1500));
   }
 
   throw lastError || new Error(game + " upstream unavailable");
@@ -307,7 +315,7 @@ async function writeCronStatus(summary) {
     FIREBASE + "/universal-game-analyzer/worker_status.json";
 
   const response = await fetch(url, {
-    method: "PATCH",
+    method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(summary),
     cf: { cacheTtl: 0, cacheEverything: false }
@@ -499,6 +507,7 @@ async function autoPredictAndSettle(game) {
         period: pKey,
         number: Number(item.number),
         actualNumber: aNum,
+        status: settled.status,
         size: String(item.size || sizeOf(Number(item.number))).toUpperCase(),
         model: String(item.model || "unknown").replace(/history-v[78]-/g, ""),
         top3Numbers: Array.isArray(item.top3Numbers) ? item.top3Numbers : [Number(item.number)],
@@ -571,6 +580,9 @@ async function collectBoth() {
   }
 
   const summary = {
+    collectionMode: "scheduled-upstream",
+    scheduledUpstreamPolling: "enabled",
+    note: "Scheduled upstream polling active; latest collection result shown below.",
     lastRunAt: startedAt,
     completedAt: new Date().toISOString(),
     success: Object.values(games).every(x => x.ok),

@@ -1249,7 +1249,20 @@ function renderWingoPerformanceDashboard() {
 
         const rate = (n, d) => d ? (n / d * 100).toFixed(1) + "%" : "—";
 
+        const wins = items.filter(x =>
+            String(x.status).toUpperCase() === "MATCH"
+        ).length;
+        const losses = items.filter(x =>
+            String(x.status).toUpperCase() === "MISS"
+        ).length;
+        const settled = wins + losses;
+        const winRate = settled
+            ? (wins / settled * 100).toFixed(1) + "%"
+            : "—";
+
         return [
+            "TOTAL WIN " + wins + " · TOTAL LOSS " + losses,
+            "TOTAL SETTLED " + settled + " · WIN RATE " + winRate,
             "Evaluated: " + total,
             "BIG/SMALL PASS " + sizePass + " · FAIL " + (total - sizePass) +
                 " · " + rate(sizePass, total),
@@ -1656,6 +1669,7 @@ async function syncWingoPredictionCloud(tf) {
                     item.actualNumber ??
                     (item.settlementRecord && item.settlementRecord.number)
                 ),
+                status: String(item.status).toUpperCase(),
                 size: String(
                     item.size || (Number(item.number) >= 5 ? "BIG" : "SMALL")
                 ).toUpperCase(),

@@ -4746,7 +4746,14 @@ function renderDashboardNow() {
     const savedFallback = Array.isArray(latestWingoRecordsByTimeframe[tf])
         ? latestWingoRecordsByTimeframe[tf].slice(0, 10)
         : [];
-    const liveSource = rawLive.length ? rawLive : savedFallback;
+    // Cached/Firebase history is for display and backtesting only.
+    // Never derive a "next round" call when the Worker live feed is stale/offline.
+    const liveFeedReady = Boolean(
+        window.__wingoLiveFeedOkByTimeframe &&
+        window.__wingoLiveFeedOkByTimeframe[tf] === true &&
+        rawLive.length
+    );
+    const liveSource = liveFeedReady ? rawLive : [];
 
     const liveByPeriod = new Map();
 
@@ -4868,9 +4875,9 @@ function renderDashboardNow() {
 
     // One immutable experimental prediction for the next period.
     const predictionHistory = latestWingoRecordsByTimeframe[tf] || [];
-    const predictionState = getLockedWingoPrediction(
-        tf, predictionHistory, validLive
-    );
+    const predictionState = liveFeedReady
+        ? getLockedWingoPrediction(tf, predictionHistory, validLive)
+        : { prediction: null, storageSaved: false, history: [], lastEvaluated: null };
     const upcomingPrediction = predictionState.prediction;
     if (predictionState.storageSaved) {
         recordWingoPerformance(tf, predictionState.history);
@@ -5489,6 +5496,10 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         if (!liveRecords.length)
             throw new Error("No valid " + tf + " live records");
 
+        // Only a successful, freshness-checked Worker response can enable signals.
+        window.__wingoLiveFeedOkByTimeframe = window.__wingoLiveFeedOkByTimeframe || {};
+        window.__wingoLiveFeedOkByTimeframe[tf] = true;
+
         // A successful live response resets and cancels any pending retry.
         const _retryKey = "__wingoRetry_" + tf;
         const _retryCountKey = "__wingoRetryCount_" + tf;
@@ -5622,6 +5633,8 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         if (["30s", "1m"].includes(tf)) {
             latestLiveWingoRecordsByTimeframe[tf] = [];
             wingoSourceMetaByTimeframe[tf] = null;
+            window.__wingoLiveFeedOkByTimeframe = window.__wingoLiveFeedOkByTimeframe || {};
+            window.__wingoLiveFeedOkByTimeframe[tf] = false;
         }
 
         // If Worker fails, try showing locally saved Firebase history.
@@ -5645,8 +5658,8 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             setIntegrationStatus(
                 "apiStatus",
                 cached.length
-                    ? "Cached " + tf + " history · " + cached.length + " records"
-                    : tf + " live feed unavailable · retrying",
+                    ? "FEED STALE · WAIT · cached " + tf + " history (" + cached.length + " records)"
+                    : tf + " live feed unavailable · WAIT · retrying",
                 false
             );
             // Recalculate the visible prediction after cached history refresh.

@@ -2539,15 +2539,18 @@ function estimateWingoHistoricalPicks(records) {
     const smallPct = 100 - bigPct;
     const size = bigPct >= smallPct ? "BIG" : "SMALL";
     const sizePct = Math.max(bigPct, smallPct);
-    const colourScores = { RED: 1, GREEN: 1, VIOLET: 1 };
-    rows.forEach(row => {
-        const n = Number(row.number);
-        const colour = n === 0 || n === 5 ? "VIOLET" : n % 2 === 0 ? "RED" : "GREEN";
-        colourScores[colour] += 1;
-    });
-    const colourTotal = colourScores.RED + colourScores.GREEN + colourScores.VIOLET;
-    const colours = Object.entries(colourScores)
-        .map(([colour, score]) => ({ colour, pct: score / colourTotal * 100 }))
+    // WinGo colour outcomes overlap: 0 is RED/VIOLET and 5 is GREEN/VIOLET.
+    const colourDigits = {
+        RED: [0, 2, 4, 6, 8],
+        GREEN: [1, 3, 5, 7, 9],
+        VIOLET: [0, 5]
+    };
+    const colours = Object.entries(colourDigits)
+        .map(([colour, digitsForColour]) => ({
+            colour,
+            count: rows.filter(row => digitsForColour.includes(Number(row.number))).length,
+            pct: digitsForColour.reduce((sum, digit) => sum + digitPct[digit], 0)
+        }))
         .sort((a, b) => b.pct - a.pct || a.colour.localeCompare(b.colour));
     const streakSize = rows.length ? (Number(rows[0].number) >= 5 ? "BIG" : "SMALL") : size;
     let streak = 0;
@@ -2574,9 +2577,71 @@ function estimateWingoHistoricalPicks(records) {
     };
 }
 
-function formatWingoPct(value) {
+function formatWingoPct(value, fallback = 50) {
     const number = Number(value);
-    return (Number.isFinite(number) ? Math.min(100, Math.max(0, number)) : 0).toFixed(1) + "%";
+    const safe = Number.isFinite(number) ? number : fallback;
+    return Math.min(100, Math.max(0, safe)).toFixed(1) + "%";
+}
+
+function getWingoColourEventPct(colour, digitPct) {
+    const digits = { RED: [0, 2, 4, 6, 8], GREEN: [1, 3, 5, 7, 9], VIOLET: [0, 5] };
+    const parts = String(colour || "RED").toUpperCase().split("/").map(x => x.trim());
+    const union = new Set(parts.flatMap(part => digits[part] || []));
+    if (!union.size) return 33.3;
+    return [...union].reduce((sum, digit) => sum + (Number(digitPct[digit]) || 0), 0);
+}
+
+function calculateWingoConsensusWeightage(cards, records) {
+    const validRows = (Array.isArray(records) ? records : [])
+        .filter(row => row && /^\\d+$/.test(String(row.period ?? row.issueNumber ?? "")) &&
+            Number.isInteger(Number(row.number)) && Number(row.number) >= 0 && Number(row.number) <= 9)
+        .slice().sort((a, b) => {
+            const x = BigInt(a.period ?? a.issueNumber), y = BigInt(b.period ?? b.issueNumber);
+            return x > y ? -1 : x < y ? 1 : 0;
+        }).slice(0, 10);
+    const strategyCards = (Array.isArray(cards) ? cards : []).filter(card => card && card.estimateOnly !== true);
+    const votesFor = (label, valid) => strategyCards.filter(card => card.label === label && valid(String(card.next ?? "").toUpperCase())).map(card => String(card.next).toUpperCase());
+    const summarize = (votes, categories, sampleMatch, prior) => {
+        const counts = Object.fromEntries(categories.map(category => [category, 0]));
+        if (votes.length) {
+            votes.forEach(value => categories.forEach(category => { if (value.split("/").includes(category)) counts[category]++; }));
+            return { source: "STRATEGY SHARE", total: votes.length, counts, pct: Object.fromEntries(categories.map(category => [category, counts[category] / votes.length * 100])) };
+        }
+        if (validRows.length) {
+            validRows.forEach(row => categories.forEach(category => { if (sampleMatch(category, Number(row.number))) counts[category]++; }));
+            return { source: "HISTORICAL SAMPLE SHARE", total: validRows.length, counts, pct: Object.fromEntries(categories.map(category => [category, counts[category] / validRows.length * 100])) };
+        }
+        return { source: "PRIOR EST.", total: 0, counts, pct: Object.fromEntries(categories.map(category => [category, prior[category]])) };
+    };
+    const bs = summarize(votesFor("BIG / SMALL", value => value === "BIG" || value === "SMALL"), ["BIG", "SMALL"],
+        (category, n) => category === "BIG" ? n >= 5 : n < 5, { BIG: 50, SMALL: 50 });
+    const colour = summarize(votesFor("COLOUR", value => /^(RED|GREEN|VIOLET)(\\/(RED|GREEN|VIOLET))*$/.test(value)), ["RED", "GREEN", "VIOLET"],
+        (category, n) => category === "RED" ? [0, 2, 4, 6, 8].includes(n) : category === "GREEN" ? [1, 3, 5, 7, 9].includes(n) : [0, 5].includes(n),
+        { RED: 33.3, GREEN: 33.3, VIOLET: 33.4 });
+    const numberVotes = votesFor("NUMBER (0–9)", value => /^[0-9]$/.test(value));
+    const digitCounts = Array(10).fill(0);
+    let digitTotal = 0;
+    if (numberVotes.length) { numberVotes.forEach(value => digitCounts[Number(value)]++); digitTotal = numberVotes.length; }
+    else if (validRows.length) { validRows.forEach(row => digitCounts[Number(row.number)]++); digitTotal = validRows.length; }
+    const digits = digitCounts.map((count, number) => ({ number, count, pct: digitTotal ? count / digitTotal * 100 : 10 }))
+        .sort((a, b) => b.count - a.count || a.number - b.number);
+    return { bs, colour, digits, digitSource: numberVotes.length ? "STRATEGY SHARE" : validRows.length ? "HISTORICAL SAMPLE SHARE" : "PRIOR EST.", digitTotal };
+}
+
+function renderWingoConsensusPanel(cards, records, live = false) {
+    const panel = document.getElementById("crowdConsensusPanel");
+    if (!panel) return;
+    const result = calculateWingoConsensusWeightage(cards, records);
+    const line = (market, categories) => categories.map(category => category + ": " + formatWingoPct(market.pct[category]) + " (" + market.counts[category] + "/" + market.total + ")").join(" · ");
+    const digitLine = result.digits.map(item => item.number + ": " + formatWingoPct(item.pct) + " (" + item.count + "/" + result.digitTotal + ")").join(" · ");
+    const sources = [result.bs.source, result.colour.source, result.digitSource].filter((value, index, all) => all.indexOf(value) === index).join(" · ");
+    panel.innerHTML = '<div class="rounded-xl border border-cyan-500/30 bg-slate-950/90 p-3 text-left">' +
+        '<div class="flex flex-wrap items-center justify-between gap-2"><strong class="text-xs font-extrabold text-cyan-300">MAJORITY / CROWD TILT · CONSENSUS WEIGHTAGE</strong><span class="text-[9px] font-bold ' + (live ? "text-emerald-300" : "text-amber-300") + '">' + (live ? "LIVE FEED" : "CACHED / PRIOR EST.") + '</span></div>' +
+        '<p class="mt-1 text-[9px] text-slate-500">Strategy / historical sample share · real-money bet counts and order-book data are not supplied by this API.</p>' +
+        '<div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px]"><div class="rounded-lg bg-slate-900 p-2"><strong class="text-slate-300">BIG / SMALL</strong><p class="mt-1 text-emerald-300">' + line(result.bs, ["BIG", "SMALL"]) + '</p><p class="text-[9px] text-slate-500">' + result.bs.source + '</p></div>' +
+        '<div class="rounded-lg bg-slate-900 p-2"><strong class="text-slate-300">RED / GREEN / VIOLET</strong><p class="mt-1 text-cyan-300">' + line(result.colour, ["RED", "GREEN", "VIOLET"]) + '</p><p class="text-[9px] text-slate-500">' + result.colour.source + ' · colour shares overlap on 0 and 5</p></div></div>' +
+        '<div class="rounded-lg bg-slate-900 p-2 mt-2"><strong class="text-slate-300 text-[10px]">DIGIT CONSENSUS · 0–9</strong><p class="mt-1 text-violet-300 text-[10px] leading-5">' + digitLine + '</p><p class="text-[9px] text-slate-500">' + result.digitSource + '</p></div>' +
+        '<p class="mt-2 text-[9px] text-slate-500">Weightage source: ' + sources + '. Shares describe model votes or observed sample frequency, not how much money players wagered.</p></div>';
 }
 
 function __sanitizeCardMetrics(card) {
@@ -2590,9 +2655,15 @@ function __sanitizeCardMetrics(card) {
         return Number.isFinite(number) ? Math.max(0, Math.floor(number)) : 0;
     };
     const clamp = (value, min, max) => Math.min(max, Math.max(min, value));
-    const normalizeSignal = value => {
+    const label = cleanText(source.label, "Analysis");
+    const fallbackPick = /NUMBER/i.test(label)
+        ? (/^[0-9]$/.test(String(source.estimatedNumber ?? "")) ? String(source.estimatedNumber) : "0")
+        : /COLOUR/i.test(label)
+            ? cleanText(source.estimatedColour, "RED").toUpperCase()
+            : cleanText(source.estimatedSize, "BIG").toUpperCase();
+    const normalizeSignal = (value, fallback = fallbackPick) => {
         const text = cleanText(value, "").toUpperCase();
-        return /^(BIG|SMALL|RED|GREEN|VIOLET|WAIT|[0-9])$/.test(text) ? text : "WAIT";
+        return /^(BIG|SMALL|RED|GREEN|VIOLET|RED\\/VIOLET|GREEN\\/VIOLET|[0-9])$/.test(text) ? text : fallback;
     };
     const normalizeOutcome = value => {
         const text = cleanText(value, "").toUpperCase();
@@ -2630,11 +2701,13 @@ function __sanitizeCardMetrics(card) {
     const edge = Math.round(clamp(parsedEdge, -100, 100) * 100) / 100;
     return { ...source,
         name: cleanText(source.name, "Unnamed strategy"),
-        label: cleanText(source.label, "Analysis"),
+        label,
         wins, losses, tested,
         recentWins: recent.slice(-10).filter(row => row.pass === true).length,
         rate, edge, next: normalizeSignal(source.next),
-        rawNext: normalizeSignal(source.rawNext), recent };
+        rawNext: normalizeSignal(source.rawNext, normalizeSignal(source.next)), recent,
+        estimatePct: Number.isFinite(Number(source.estimatePct)) ? clamp(Number(source.estimatePct), 0, 100) : rate,
+        estimateSource: cleanText(source.estimateSource, "PRIOR EST.") };
 }
 
 let martingaleSimulationCache = null;
@@ -3019,7 +3092,8 @@ function renderStrategyHistory(records, baseBet) {
         const raw = String(r.color || r.colour || "").toUpperCase();
         if (["RED", "GREEN", "VIOLET"].includes(raw)) return raw;
         const n = Number(r.number);
-        if (n === 0 || n === 5) return "VIOLET";
+        if (n === 0) return "RED/VIOLET";
+        if (n === 5) return "GREEN/VIOLET";
         return n % 2 === 0 ? "RED" : "GREEN";
     };
 

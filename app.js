@@ -517,15 +517,14 @@ function renderTimeframeComparison() {
 
         const liveRecords = latestLiveWingoRecordsByTimeframe[tf.id] || [];
         const isLive = liveRecords.length > 0;
-        const status = isLive
-            ? "LIVE DATA"
-            : valid.length > 0
-                ? "SAVED HISTORY"
-                : "DATA UNAVAILABLE";
+        const status = isLive ? "LIVE DATA" : valid.length > 0 ? "CACHED EST." : "PRIOR EST.";
 
         const recent = valid.slice(0, 10);
+        const estimate = estimateWingoHistoricalPicks(valid);
         const big = recent.filter(r => r.size === "BIG").length;
         const small = recent.length - big;
+        const bigPct = recent.length ? big / recent.length * 100 : estimate.bigPct;
+        const smallPct = recent.length ? small / recent.length * 100 : estimate.smallPct;
 
         const streakSize = valid.length ? valid[0].size : null;
         let streak = 0;
@@ -580,19 +579,19 @@ function renderTimeframeComparison() {
                 </div>
                 <div class="bg-slate-900 rounded-lg p-2">
                     <span class="block text-[9px] text-slate-500">BIG</span>
-                    <strong class="text-sm text-emerald-400">${big}</strong>
+                    <strong class="text-sm text-emerald-400">${big} · ${formatWingoPct(bigPct)}</strong>
                 </div>
                 <div class="bg-slate-900 rounded-lg p-2">
                     <span class="block text-[9px] text-slate-500">SMALL</span>
-                    <strong class="text-sm text-rose-400">${small}</strong>
+                    <strong class="text-sm text-rose-400">${small} · ${formatWingoPct(smallPct)}</strong>
                 </div>
             </div>
             <div class="space-y-2 text-[10px] text-slate-300">
                 <p><span class="text-slate-500">Latest streak:</span>
-                    ${streakSize ? streakSize + " · " + streak : "Unavailable"}
+                    ${streakSize ? streakSize + " · " + streak : estimate.streakSize + " · 0 · PRIOR EST."}
                 </p>
                 <p class="break-words"><span class="text-slate-500">Numbers (last 10):</span>
-                    ${valid.length ? frequencyText : "Unavailable"}
+                    ${valid.length ? counts.map(x => x.number + ":" + x.count + " (" + formatWingoPct(x.count / valid.length * 100) + ")").join(" · ") : estimate.topDigits.map(x => x.number + ":" + formatWingoPct(x.pct)).join(" · ")}
                 </p>
                 <p><span class="text-slate-500">Most frequent:</span>
                     ${mostFrequent}${maxCount ? " · " + maxCount + " times" : ""}

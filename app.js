@@ -4787,7 +4787,7 @@ function renderStrategyHistory(records, baseBet) {
     const bsP = bsByName[c.name]?.next || "WAIT";
     const colP = colByName[c.name]?.next || "WAIT";
     const numP = numByName[c.name]?.next || "—";
-    return `<div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 text-[10px]"><div class="flex justify-between gap-2"><strong class="text-slate-300">${escapeHtml(c.name)}</strong><span class="text-emerald-300 font-bold">${(parseFloat(c.rate) || 0).toFixed(1)}% · ${escapeHtml(c.label)}</span></div><div class="flex flex-wrap gap-1 mt-1.5 text-[9px]"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">B/S: ${bsP}</span><span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300">Col: ${colP}</span><span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300">#: ${numP}</span></div><p class="text-slate-500 mt-1">Filter: WAIT · Tested: ${c.tested} (${c.wins}P / ${c.losses}F)</p></div>`;
+    return `<div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 text-[10px]"><div class="flex justify-between gap-2"><strong class="text-slate-300">${escapeHtml(c.name)}</strong><span class="text-emerald-300 font-bold">${(parseFloat(c.rate) || 0).toFixed(1)}% · ${escapeHtml(c.label)}</span></div><div class="flex flex-wrap gap-1 mt-1.5 text-[9px]"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">B/S: ${bsP}</span><span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300">Col: ${colP}</span><span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300">#: ${numP}</span></div><p class="text-slate-500 mt-1">Status: estimated pick · Tested: ${c.tested} (${c.wins}P / ${c.losses}F)</p></div>`;
 }).join("")}</div></details>` : ""}
         <div class="grid grid-cols-1 gap-2.5 mt-2.5">${(() => {
         const bsPool = activeDisplayCards.filter(x => x.label === "BIG / SMALL" && !x.estimateOnly);
@@ -5997,13 +5997,13 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             setIntegrationStatus(
                 "apiStatus",
                 cached.length
-                    ? "FEED STALE · WAIT · cached " + tf + " history (" + cached.length + " records)" +
+                    ? "FEED STALE · CACHED EST. · " + tf + " history (" + cached.length + " records)" +
                         (wingoSourceMetaByTimeframe[tf] && wingoSourceMetaByTimeframe[tf].ageMinutes !== null
                             ? " · last result " + wingoSourceMetaByTimeframe[tf].ageMinutes + " min old" : "") +
                         (wingoSourceMetaByTimeframe[tf] && wingoSourceMetaByTimeframe[tf].source
                             ? " · source " + wingoSourceMetaByTimeframe[tf].source : "") + " · " +
                         String(window.__wingoLastFeedErrorByTimeframe[tf] || "upstream unavailable").slice(0, 110)
-                    : tf + " live feed unavailable · WAIT · " +
+                    : tf + " live feed unavailable · cached/prior estimate shown · " +
                         String(window.__wingoLastFeedErrorByTimeframe[tf] || "retrying").slice(0, 110),
                 false
             );

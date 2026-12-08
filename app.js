@@ -1370,8 +1370,10 @@ function renderWingoPerformanceDashboard() {
 
         const cloud = window.__wingoPredictionCloudStatus &&
             window.__wingoPredictionCloudStatus[tf];
-        let cloudSummary = "syncing...";
-        if (cloud && typeof cloud === "object") {
+        let cloudSummary = CLOUD_WRITES_ENABLED
+            ? "syncing..."
+            : "disabled · local only";
+        if (CLOUD_WRITES_ENABLED && cloud && typeof cloud === "object") {
             cloudSummary =
                 "ok=" + String(cloud.ok) +
                 ", locked=" + String(cloud.locked ?? "—") +

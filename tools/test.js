@@ -860,8 +860,6 @@ async function saveWingoHistory(tf, records) {
   }
 }
 
-console.log("ALL REGRESSION TESTS PASSED");
-fs.rmSync(tmp, { recursive: true, force: true });
 
 /* Wingo dashboard must not call local-only persistence cloud-synced. */
 {
@@ -871,3 +869,6 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(source, /NUMBER LEDGER WIN[\s\S]*?NUMBER LEDGER SETTLED/);
   assert.doesNotMatch(source, /"TOTAL WIN " \+ wins/);
 }
+
+console.log("ALL REGRESSION TESTS PASSED");
+fs.rmSync(tmp, { recursive: true, force: true });

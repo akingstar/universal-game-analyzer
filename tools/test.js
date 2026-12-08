@@ -1026,7 +1026,7 @@ async function saveWingoHistory(tf, records) {
 {
   const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
   assert.match(source, /function applyStrategyMeta\(meta\)[\s\S]*?if \(!liveReady\)[\s\S]*?ESTIMATE ONLY · LIVE ACTION DISABLED/);
-  assert.match(source, /FEED STALE · WAIT · NO LIVE CALL/);
+  assert.match(source, /FEED STALE · CACHED ESTIMATES · LIVE CALL DISABLED/);
   assert.match(source, /LIVE ANALYSIS PAUSED · FEED STALE/);
   assert.match(source, /const displayPrediction = upcomingPrediction \|\|/);
   assert.match(source, /CACHED EST\./);

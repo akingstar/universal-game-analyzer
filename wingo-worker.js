@@ -57,6 +57,56 @@ function normalize(row) {
   };
 }
 
+function getWingoPeriodAgeMs(period, now = Date.now()) {
+  const value = String(period ?? "");
+  if (!/^20\\d{12}\\d*$/.test(value)) return null;
+
+  const parts = value.slice(0, 14);
+  const year = Number(parts.slice(0, 4));
+  const month = Number(parts.slice(4, 6));
+  const day = Number(parts.slice(6, 8));
+  const hour = Number(parts.slice(8, 10));
+  const minute = Number(parts.slice(10, 12));
+  const second = Number(parts.slice(12, 14));
+
+  const wallClock = Date.UTC(year, month - 1, day, hour, minute, second);
+  const check = new Date(wallClock);
+  if (check.getUTCFullYear() !== year ||
+      check.getUTCMonth() !== month - 1 ||
+      check.getUTCDate() !== day ||
+      hour > 23 || minute > 59 || second > 59) return null;
+
+  // WinGo issue IDs may encode UTC or India local time. Compare both
+  // interpretations so timezone differences cannot make a stale feed look live.
+  return Math.min(
+    Math.abs(now - wallClock),
+    Math.abs(now - (wallClock - 330 * 60 * 1000))
+  );
+}
+
+function assertFreshWingoPayload(game, data) {
+  const records = extractRows(data).map(normalize).filter(Boolean);
+  if (!records.length) throw new Error(game + " upstream returned no valid periods");
+
+  records.sort((a, b) => {
+    const x = BigInt(a.issueNumber), y = BigInt(b.issueNumber);
+    return x > y ? -1 : x < y ? 1 : 0;
+  });
+
+  const latestPeriod = records[0].issueNumber;
+  const ageMs = getWingoPeriodAgeMs(latestPeriod);
+  const maxAgeMs = game === "30s" ? 180000 : 300000;
+
+  if (ageMs !== null && ageMs > maxAgeMs) {
+    throw new Error(
+      "Stale Wingo upstream (" + game + "): latest period " +
+      latestPeriod + " is approximately " + Math.round(ageMs / 60000) +
+      " minutes old"
+    );
+  }
+  return { latestPeriod, ageMs };
+}
+
 function buildUpstreamHeaderProfiles(targetUrl) {
   let origin = "";
   try {
@@ -108,8 +158,17 @@ async function fetchUpstreamWithRetry(game) {
         });
 
         if (response.ok) {
-          console.log("Wingo upstream selected:", game, targetUrl);
-          return response;
+          try {
+            const data = await response.clone().json();
+            assertFreshWingoPayload(game, data);
+            console.log("Wingo upstream selected:", game, targetUrl);
+            return response;
+          } catch (error) {
+            lastError = error;
+            console.warn("Wingo upstream payload rejected:", game, targetUrl, String(error.message || error));
+            if (String(error.message || error).startsWith("Stale Wingo upstream")) break;
+            if (attempt === 3) break;
+          }
         }
 
         const status = response.status;

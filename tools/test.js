@@ -1056,7 +1056,8 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /AUTO SITUATION MAP · REGIME-SPECIFIC HISTORICAL HIT RATE \(NOT VOTE SHARE\)/);
   assert.match(source, /const strategyAgreement = calculateWingoConsensusWeightage\(activeDisplayCards, valid\)/);
   assert.ok(source.includes("BEST HISTORY PICK: ${winSide || estimatedPicks.size}"));
-  assert.ok(source.includes("${formatWingoPct(estimatedPicks.sizePct)}"));
+  assert.ok(source.includes("${formatWingoPct(winningPct)}"));
+  assert.ok(source.includes("${winningVotes}/${totalVotes}"));
   assert.ok(source.includes("${liveFeedReady ? \"HISTORICAL EST.\" : \"CACHED EST.\"}"));
   assert.ok(source.includes("Legacy digit-pattern twin removed: it incorrectly inferred BIG/SMALL"));
   assert.doesNotMatch(source, /const digTwin = scanTwin\(nums/);

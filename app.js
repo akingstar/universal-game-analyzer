@@ -3234,7 +3234,7 @@ function renderWingoTimeAnalysis(records, timeframe) {
     }
     const eligible = buckets.map((bucket, hour) => {
         if (bucket.n < 30) return null;
-        const p = bucket.big / bucket.n, z = 1.96, den = 1 + z*z/bucket.n;
+        const p = bucket.big / bucket.n, z = 3.08, den = 1 + z*z/bucket.n;
         const centre = p + z*z/(2*bucket.n);
         const margin = z*Math.sqrt((p*(1-p)+z*z/(4*bucket.n))/bucket.n);
         return { hour, ...bucket, rate: p*100, lower: (centre-margin)/den*100 };
@@ -3247,11 +3247,11 @@ function renderWingoTimeAnalysis(records, timeframe) {
         return;
     }
     if (!eligible.length) {
-        panel.innerHTML = '<strong class="text-xs text-cyan-300">HISTORICAL TIME-OF-DAY CHECK</strong><p class="text-[10px] text-amber-300 mt-2">Tomorrow (' + tomorrowLabel + '): no hour passed the 95% Wilson lower-bound check above 50%. No statistically supported best-play time.</p><p class="text-[9px] text-slate-500 mt-1">' + rows.length + ' timestamped results · ' + days.size + ' dates · ' + timezone + ' · descriptive research only.</p>';
+        panel.innerHTML = '<strong class="text-xs text-cyan-300">HISTORICAL TIME-OF-DAY CHECK</strong><p class="text-[10px] text-amber-300 mt-2">Tomorrow (' + tomorrowLabel + '): no hour passed the Bonferroni-adjusted 99.79% Wilson lower-bound check above 50%. No statistically supported best-play time.</p><p class="text-[9px] text-slate-500 mt-1">' + rows.length + ' timestamped results · ' + days.size + ' dates · ' + timezone + ' · descriptive research only.</p>';
         return;
     }
     const best = eligible[0];
-    panel.innerHTML = '<strong class="text-xs text-cyan-300">HISTORICAL TIME-OF-DAY CHECK</strong><p class="text-[11px] text-slate-200 mt-2">Tomorrow (' + tomorrowLabel + ') strongest historical comparison: <b>' + fmtHour(best.hour) + '</b> · BIG ' + best.rate.toFixed(1) + '% (' + best.big + '/' + best.n + ').</p><p class="text-[9px] text-slate-500 mt-1">95% Wilson lower bound ' + best.lower.toFixed(1) + '% · ' + rows.length + ' timestamped results · ' + days.size + ' dates · ' + timezone + '. Past variation can be noise; this is not a future guarantee or bet signal.</p>';
+    panel.innerHTML = '<strong class="text-xs text-cyan-300">HISTORICAL TIME-OF-DAY CHECK</strong><p class="text-[11px] text-slate-200 mt-2">Tomorrow (' + tomorrowLabel + ') strongest historical comparison: <b>' + fmtHour(best.hour) + '</b> · BIG ' + best.rate.toFixed(1) + '% (' + best.big + '/' + best.n + ').</p><p class="text-[9px] text-slate-500 mt-1">Bonferroni-adjusted 99.79% Wilson lower bound ' + best.lower.toFixed(1) + '% · ' + rows.length + ' timestamped results · ' + days.size + ' dates · ' + timezone + '. Past variation can be noise; this is not a future guarantee or bet signal.</p>';
 }
 
 function renderStrategyHistory(records, baseBet) {
@@ -4576,7 +4576,7 @@ function renderStrategyHistory(records, baseBet) {
         (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0)
     );
     const fallbackPool = filteredCards.length ? filteredCards : allCards;
-    const normalizedDisplayPool = fallbackPool.map(__sanitizeCardMetrics).map(card => {
+    const normalizedDisplayPool = allCards.map(__sanitizeCardMetrics).map(card => {
         const baseline = /NUMBER/i.test(card.label) ? estimatedPicks.numberPct :
             /COLOUR/i.test(card.label) ? estimatedPicks.colourPct : estimatedPicks.sizePct;
         const next = card.hasModelPick && card.next && card.next !== "WAIT" ? card.next :
@@ -4588,8 +4588,14 @@ function renderStrategyHistory(records, baseBet) {
             estimateSource: card.estimateSource || (valid.length ? "CACHED EST." : "PRIOR EST."),
             estimateOnly: card.estimateOnly === true || card.hasModelPick !== true };
     });
-    const takeLabel = (label, limit) => normalizedDisplayPool
-        .filter(card => card.label === label).slice(0, limit);
+    const takeLabel = (label, limit) => {
+        const group = normalizedDisplayPool.filter(card => card.label === label);
+        const validated = group.filter(card =>
+            (card.tested || 0) >= 50 &&
+            Number.isFinite(Number(card.rate)) &&
+            Number(card.rate) >= (MIN_RATE[label] ?? 52));
+        return (validated.length ? validated : group).slice(0, limit);
+    };
     const activeDisplayCards = [
         ...takeLabel("BIG / SMALL", 40),
         ...takeLabel("COLOUR", 10),

@@ -1695,3 +1695,177 @@ console.log("ALL REGRESSION TESTS PASSED");
   assert.match(block, /return validated\.slice\(0, limit\)/);
   assert.doesNotMatch(block, /validated\.length \? validated : group/);
 }
+
+
+// IndexedDB strategy ledger: signal validation, idempotent save, exact settlement,
+// scoreboard windows, CSV escaping, and resolved-only retention.
+{
+  const moduleSource = fs.readFileSync(path.join(root, "strategy-prediction-history.js"), "utf8");
+  assert.doesNotMatch(moduleSource, /localStorage/,
+    "Per-strategy history must not consume localStorage quota or import old aggregate predictions");
+  const fake = (() => {
+    const state = { data: new Map(), created: false };
+    const clone = value => JSON.parse(JSON.stringify(value));
+    const database = {
+      objectStoreNames: { contains: name => name === "predictions" && state.created },
+      createObjectStore() {
+        state.created = true;
+        return { createIndex() {} };
+      },
+      transaction() {
+        const tx = { oncomplete: null, onerror: null, onabort: null, error: null,
+          _pending: 0, _completeScheduled: false, _completed: false };
+        const scheduleComplete = () => {
+          if (tx._completeScheduled || tx._completed) return;
+          tx._completeScheduled = true;
+          setTimeout(() => {
+            tx._completeScheduled = false;
+            if (tx._pending === 0 && !tx._completed) {
+              tx._completed = true;
+              if (typeof tx.oncomplete === "function") tx.oncomplete({ target: tx });
+            }
+          }, 0);
+        };
+        const request = action => {
+          tx._pending++;
+          const req = { result: undefined, error: null, onsuccess: null, onerror: null };
+          setTimeout(() => {
+            try {
+              req.result = action();
+              if (typeof req.onsuccess === "function") req.onsuccess({ target: req });
+            } catch (error) {
+              req.error = error;
+              tx.error = error;
+              if (typeof req.onerror === "function") req.onerror({ target: req });
+              if (typeof tx.onerror === "function") tx.onerror({ target: tx });
+            } finally {
+              tx._pending--;
+              scheduleComplete();
+            }
+          }, 0);
+          return req;
+        };
+        const store = {
+          get: key => request(() => state.data.has(key) ? clone(state.data.get(key)) : undefined),
+          getAll: () => request(() => [...state.data.values()].map(clone)),
+          add: value => request(() => {
+            if (state.data.has(value.id)) throw new Error("ConstraintError");
+            state.data.set(value.id, clone(value));
+            return value.id;
+          }),
+          put: value => request(() => { state.data.set(value.id, clone(value)); return value.id; }),
+          delete: key => request(() => state.data.delete(key))
+        };
+        tx.objectStore = () => store;
+        return tx;
+      }
+    };
+    return {
+      state,
+      open() {
+        const req = { result: null, error: null, onupgradeneeded: null, onsuccess: null, onerror: null, onblocked: null };
+        setTimeout(() => {
+          req.result = database;
+          if (!state.created && typeof req.onupgradeneeded === "function") req.onupgradeneeded({ target: req });
+          if (typeof req.onsuccess === "function") req.onsuccess({ target: req });
+        }, 0);
+        return req;
+      }
+    };
+  })();
+
+  const sandbox = { indexedDB: fake, console, setTimeout, clearTimeout, Date, Map, Set,
+    Number, String, Array, Math, BigInt, Promise, JSON, Blob, URL };
+  vm.runInNewContext(moduleSource, sandbox, { filename: "strategy-prediction-history.js" });
+  const api = sandbox.WingoStrategyHistory;
+  assert.ok(api, "IndexedDB strategy history API must initialize");
+  assert.strictEqual(api.canonicalPeriod("000501"), "501");
+  assert.strictEqual(api.canonicalPeriod("bad"), "");
+  assert.strictEqual(api.normalizeMarket("BIG / SMALL"), "BIG_SMALL");
+  assert.strictEqual(api.normalizeMarket("COLOUR"), "COLOUR");
+  assert.strictEqual(api.outcomeFor("COLOUR", "VIOLET", 5), true);
+  assert.strictEqual(api.outcomeFor("COLOUR", "RED", 5), false);
+  assert.strictEqual(api.outcomeFor("NUMBER", "7", 7), true);
+
+  const cards = [
+    { name: "Digit Echo", label: "NUMBER (0–9)", next: "7", hasModelPick: true, tested: 80, wins: 48, losses: 32, rate: 60 },
+    { name: "Size Trend", label: "BIG / SMALL", next: "BIG", hasModelPick: true, tested: 70, wins: 42, losses: 28, rate: 60 },
+    { name: "Colour Cycle", label: "COLOUR", next: "GREEN", hasModelPick: true, tested: 65, wins: 39, losses: 26, rate: 60 },
+    { name: "Weak Card", label: "NUMBER (0–9)", next: "4", hasModelPick: true, tested: 49, rate: 90 },
+    { name: "Estimate Only", label: "BIG / SMALL", next: "SMALL", hasModelPick: false, estimateOnly: true, tested: 90, rate: 90 }
+  ];
+  const saved = await api.record("30s", "501", cards);
+  assert.strictEqual(saved.saved, 3, "Only eligible real strategy calls should be stored");
+  const duplicate = await api.record("30s", "00501", cards);
+  assert.strictEqual(duplicate.saved, 0, "Same timeframe/period/strategy must not duplicate after reload");
+  let rows = await api.refresh();
+  assert.strictEqual(rows.length, 3, "Saved predictions must reload from IndexedDB");
+  assert.ok(rows.every(row => row.status === "PENDING"));
+
+  const settled = await api.settle("30s", [
+    { period: "501", number: 7 },
+    { period: "00501", number: 7 }
+  ]);
+  assert.strictEqual(settled.settled, 3, "All strategy predictions must settle on the exact period");
+  rows = await api.refresh();
+  assert.ok(rows.every(row => row.status === "HIT"));
+  assert.ok(rows.every(row => row.actualNumber === 7));
+  const scoreboard = api.buildScoreboard(rows);
+  assert.strictEqual(scoreboard.length, 3);
+  assert.ok(scoreboard.every(item => item.total === 1 && item.hits === 1 && item.hitRate === 100));
+  assert.ok(scoreboard.every(item => item.last20.tested === 1 && item.last50.tested === 1 && item.last100.tested === 1));
+
+  await api.record("30s", "502", [cards[0]]);
+  rows = await api.refresh();
+  assert.strictEqual(rows.filter(row => row.status === "PENDING").length, 1,
+    "New prediction remains pending until exact actual period arrives");
+  await api.settle("30s", [{ period: "502", number: 3 }]);
+  rows = await api.refresh();
+  const missed = rows.find(row => row.period === "502");
+  assert.strictEqual(missed.status, "MISS");
+  assert.strictEqual(missed.actualNumber, 3);
+
+  const exported = api.csv(rows);
+  assert.match(exported, /^timeframe,period,market/);
+  assert.match(api.csv([{ ...rows[0], strategyName: 'Name, "quoted"' }]), /"Name, ""quoted"""/);
+
+  // Seed beyond the retention cap; resolved rows trim oldest-first while PENDING survives.
+  for (let i = 0; i < 5002; i++) {
+    const id = "seed|" + i;
+    fake.state.data.set(id, {
+      id, timeframe: "1m", period: String(i + 1), strategyId: "seed",
+      strategyName: "Seed", market: "NUMBER", predicted: "1", status: "HIT",
+      createdAt: new Date(1000 + i).toISOString(), settledAt: new Date(1000 + i).toISOString()
+    });
+  }
+  fake.state.data.set("seed|pending", {
+    id: "seed|pending", timeframe: "1m", period: "99999", strategyId: "seed",
+    strategyName: "Seed", market: "NUMBER", predicted: "1", status: "PENDING",
+    createdAt: new Date().toISOString()
+  });
+  const trimmed = await api.trim();
+  assert.strictEqual(trimmed, 2, "Only resolved rows beyond the per-timeframe cap are trimmed");
+  assert.strictEqual(fake.state.data.has("seed|pending"), true, "Pending predictions must never be deleted");
+  assert.strictEqual([...fake.state.data.values()].filter(row => row.timeframe === "1m" && row.status !== "PENDING").length, 5000);
+}
+
+// App wiring must only create strategy calls from verified live data and must not fabricate old records.
+{
+  const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  assert.match(app, /window\\.WingoStrategyHistory\\.process\\([\\s\\S]*?liveFeedReady\\s*\\)/);
+  assert.match(app, /window\\.__wingoStrategyPredictionCandidates\\s*=\\s*allCards\\.filter/);
+  assert.match(app, /sourceType:\\s*"VERIFIED_LIVE_NEXT_PERIOD"/);
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  assert.match(html, /strategy-prediction-history\\.js/);
+  assert.match(html, /strategyHistoryExportCsv/);
+  const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
+  assert.match(sw, /v35-indexeddb-strategy-history/);
+  assert.match(sw, /strategy-prediction-history\\.js/);
+}
+
+(async () => {
+  console.log("IndexedDB strategy history regression tests passed.");
+})().catch(error => {
+  console.error("IndexedDB strategy history regression failed:", error);
+  process.exitCode = 1;
+});

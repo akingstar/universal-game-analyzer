@@ -2,9 +2,9 @@ name: WinGo regression checks
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "feature/indexeddb-prediction-history"]
   push:
-    branches: [main, "fix/wingo-ledger-settlement-*", "fix-time-analysis-*", "feature/indexeddb-prediction-history"]
+    branches: [main, "fix/wingo-ledger-settlement-*", "fix-time-analysis-*", "feature/indexeddb-prediction-history", "feature/ten-agent-foundation-v2"]
 
 permissions:
   contents: read
@@ -21,10 +21,21 @@ jobs:
           node-version: 20
       - name: Check JavaScript syntax
         run: |
+          node --check agent-registry.js
+          node --check agent-orchestrator.js
+          node --check agent-worker.js
+          node --check data/wingo-data-contract.js
+          node --check engine/evaluation.js
+          node --check engine/selection-worker.js
+          node --check agents/agent-engine.js
+          node --check ui/agent-dashboard.js
+          node --check ui/app-shell.js
+          node --check tests/evaluation.test.js
+          node --check tests/agent-engine.test.js
           node --check app.js
-          node --check strategy-prediction-history.js
-          node --check strategy-algorithms.js
-          node --check pattern-match.js
+          node --check data/strategy-prediction-history.js
+          node --check engine/strategy-algorithms.js
+          node --check agents/pattern-match.js
           node --check pwa.js
           node --check sw.js
           node --check wingo-worker.js

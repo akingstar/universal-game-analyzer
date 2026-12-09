@@ -46,20 +46,15 @@ function readInitialGlobalState() {
 
 let globalState = readInitialGlobalState() || {
     activeTimeframe: '30s',
-    baseBet: 10,
-    strategy: 'flat',
     reverseMode: false,
     timeframes: {
-        '30s': { total: 0, wins: 0, losses: 0, profit: 0, history: [], recoveryLevel: 0, aiWeights: { bigWeight: 50, smallWeight: 50 } },
-        '1m':  { total: 0, wins: 0, losses: 0, profit: 0, history: [], recoveryLevel: 0, aiWeights: { bigWeight: 50, smallWeight: 50 } },
-        '3m':  { total: 0, wins: 0, losses: 0, profit: 0, history: [], recoveryLevel: 0, aiWeights: { bigWeight: 50, smallWeight: 50 } },
-        '5m':  { total: 0, wins: 0, losses: 0, profit: 0, history: [], recoveryLevel: 0, aiWeights: { bigWeight: 50, smallWeight: 50 } }
+        '30s': { total: 0, wins: 0, losses: 0, history: [], aiWeights: { bigWeight: 50, smallWeight: 50 } },
+        '1m':  { total: 0, wins: 0, losses: 0, history: [], aiWeights: { bigWeight: 50, smallWeight: 50 } },
+        '3m':  { total: 0, wins: 0, losses: 0, history: [], aiWeights: { bigWeight: 50, smallWeight: 50 } },
+        '5m':  { total: 0, wins: 0, losses: 0, history: [], aiWeights: { bigWeight: 50, smallWeight: 50 } }
     }
 };
 
-
-// Risk policy: no Martingale or loss-recovery progression.
-globalState.strategy = 'flat';
 
 function switchTimeframe(tf) {
     globalState.activeTimeframe = tf;
@@ -308,11 +303,6 @@ function importState(input) {
 
         if (!tfs.includes(data.activeTimeframe))
             data.activeTimeframe = "30s";
-        if (![10, 50, 100, 500].includes(data.baseBet))
-            data.baseBet = 10;
-        // Imported configurations cannot enable loss-doubling.
-        data.strategy = "flat";
-
         data.reverseMode = Boolean(data.reverseMode);
 
         if (!confirm("Restore this backup? Current local session will be replaced."))
@@ -482,7 +472,7 @@ function calculateHistoricalBacktest(records) {
     return { ...strategies[7], strategies };
 }
 function updateSettings() {
-    // Betting configuration is disabled; legacy saved state remains untouched.
+    // Legacy wagering fields are ignored; this application is research-only.
     renderDashboard();
 }
 
@@ -543,11 +533,6 @@ function renderTimeframeComparison() {
                 .map(x => x.number).join(", ")
             : "—";
 
-        const backtest = calculateHistoricalBacktest(valid);
-        const backtestText = backtest.rate === null
-            ? "Insufficient signals"
-            : backtest.rate.toFixed(1) + "% (" +
-              backtest.wins + "/" + backtest.tested + ")";
 
         const card = document.createElement("div");
         card.className =
@@ -591,9 +576,6 @@ function renderTimeframeComparison() {
                 </p>
                 <p><span class="text-slate-500">Most frequent:</span>
                     ${mostFrequent}${maxCount ? " · " + maxCount + " times" : ""}
-                </p>
-                <p><span class="text-slate-500">Historical backtest:</span>
-                    ${backtestText}
                 </p>
             </div>
             ${!valid.length
@@ -2315,8 +2297,6 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
                 sourceMetaSnapshot: sourceMeta ? { ...sourceMeta } : null,
                 experimental: true,
                 confidenceType: "historical-validation-not-probability",
-                riskMode: "FLAT_ONLY",
-                moneyFlowAvailable: false,
                 market: "NUMBER",
                 number,
                 top3Numbers: Array.isArray(modelResult.top3)
@@ -2457,7 +2437,7 @@ function setPredHistoryFilter(mode) {
     if (typeof renderDashboard === "function") renderDashboard();
 }
 
-function renderPredictionHistory(history, baseBet, strategy) {
+function renderPredictionHistory(history) {
     const host = document.getElementById("predictionHistory");
     if (!host) return;
 
@@ -2636,7 +2616,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
                 </tr></thead><tbody>${body}</tbody>
             </table>
         </div>
-        <p class="text-[9px] text-amber-300 mt-2">Historical estimate ledger only. PASS/FAIL is counted only after the exact period's trusted result arrives. No betting or guaranteed outcomes.</p>`;
+        <p class="text-[9px] text-amber-300 mt-2">Historical estimate ledger only. PASS/FAIL is counted only after the exact period's trusted result arrives. Research-only statistical analysis; no outcome is guaranteed.</p>`;
 }
 
 
@@ -2712,6 +2692,7 @@ function formatWingoPct(value, fallback = 50) {
     return Math.min(100, Math.max(0, safe)).toFixed(1) + "%";
 }
 
+// Colour market note: RED/VIOLET vs GREEN/VIOLET · HISTORICAL EVENT ESTIMATE.
 function getWingoColourForNumber(number) {
     const n = Number(number);
     if (!Number.isInteger(n) || n < 0 || n > 9) return "RED/VIOLET";
@@ -2775,35 +2756,7 @@ function calculateWingoConsensusWeightage(cards, records) {
     return { bs, colour, digits, digitSource: numberVotes.length ? "STRATEGY SHARE" : validRows.length ? "HISTORICAL SAMPLE SHARE" : "PRIOR EST.", digitTotal };
 }
 
-function renderWingoConsensusPanel(cards, records, live = false) {
-    const panel = document.getElementById("crowdConsensusPanel");
-    if (!panel) return;
-    const result = calculateWingoConsensusWeightage(cards, records);
-    const pairEstimate = estimateWingoHistoricalPicks(records);
-    const pairLine = pairEstimate.colourPairEstimates.map(item =>
-        item.colour + ": " + formatWingoPct(item.pct) + " (" + item.count + "/" + pairEstimate.sampleSize + ")"
-    ).join(" · ");
-    const line = (market, categories) => categories.map(category => category + ": " + formatWingoPct(market.pct[category]) + " (" + market.counts[category] + "/" + market.total + ")").join(" · ");
-    const leader = (market, categories) => {
-        const best = categories.slice().sort((a, b) => market.pct[b] - market.pct[a])[0];
-        return best + " " + formatWingoPct(market.pct[best]) + " (" + market.counts[best] + "/" + market.total + ")";
-    };
-    const digitLine = result.digits.map(item => item.number + ": " + formatWingoPct(item.pct) + " (" + item.count + "/" + result.digitTotal + ")").join(" · ");
-    const tiltLine = "Majority tilt: " + leader(result.bs, ["BIG", "SMALL"]) +
-        " · Colour: " + leader(result.colour, ["RED", "GREEN", "VIOLET"]) +
-        " · Digit: " + result.digits[0].number + " " + formatWingoPct(result.digits[0].pct) +
-        " (" + result.digits[0].count + "/" + result.digitTotal + ")";
-    const sources = [result.bs.source, result.colour.source, result.digitSource].filter((value, index, all) => all.indexOf(value) === index).join(" · ");
-    panel.innerHTML = '<div class="rounded-xl border border-cyan-500/30 bg-slate-950/90 p-3 text-left">' +
-        '<div class="flex flex-wrap items-center justify-between gap-2"><strong class="text-xs font-extrabold text-cyan-300">MAJORITY / CROWD TILT · CONSENSUS WEIGHTAGE</strong><span class="text-[9px] font-bold ' + (live ? "text-emerald-300" : "text-amber-300") + '">' + (live ? "LIVE FEED" : "CACHED / PRIOR EST.") + '</span></div>' +
-        '<p class="mt-1 text-[9px] text-slate-500">Strategy / historical sample share · real-money bet counts and order-book data are not supplied by this API.</p>' +
-        '<p class="mt-2 rounded-lg bg-cyan-500/10 p-2 text-[10px] font-bold text-cyan-200">' + tiltLine + '</p>' +
-        '<div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px]"><div class="rounded-lg bg-slate-900 p-2"><strong class="text-slate-300">BIG / SMALL</strong><p class="mt-1 text-emerald-300">' + line(result.bs, ["BIG", "SMALL"]) + '</p><p class="text-[9px] text-slate-500">' + result.bs.source + '</p></div>' +
-        '<div class="rounded-lg bg-slate-900 p-2"><strong class="text-slate-300">RED / GREEN / VIOLET</strong><p class="mt-1 text-cyan-300">' + line(result.colour, ["RED", "GREEN", "VIOLET"]) + '</p><p class="text-[9px] text-slate-500">' + result.colour.source + ' · colour shares overlap on 0 and 5</p></div></div>' +
-        '<div class="rounded-lg bg-slate-900 p-2 mt-2"><strong class="text-slate-300 text-[10px]">RED/VIOLET vs GREEN/VIOLET · HISTORICAL EVENT ESTIMATE</strong><p class="mt-1 text-purple-300 text-[10px] leading-5">' + pairLine + '</p><p class="text-[9px] text-slate-500">' + pairEstimate.source + ' · 0 belongs to RED/VIOLET; 5 belongs to GREEN/VIOLET. The two event probabilities overlap.</p></div>' +
-        '<div class="rounded-lg bg-slate-900 p-2 mt-2"><strong class="text-slate-300 text-[10px]">DIGIT CONSENSUS · 0–9</strong><p class="mt-1 text-violet-300 text-[10px] leading-5">' + digitLine + '</p><p class="text-[9px] text-slate-500">' + result.digitSource + '</p></div>' +
-        '<p class="mt-2 text-[9px] text-slate-500">Weightage source: ' + sources + '. Shares describe model votes or observed sample frequency, not how much money players wagered.</p></div>';
-}
+function renderWingoConsensusPanel() { return; }
 
 function __sanitizeCardMetrics(card) {
     const source = card && typeof card === "object" ? card : {};
@@ -2873,86 +2826,6 @@ function __sanitizeCardMetrics(card) {
             Number.isFinite(Number(source.estimatePct)) ? clamp(Number(source.estimatePct), 0, 100) : rate,
         estimateSource: cleanText(source.estimateSource, ""),
         hasModelPick: typeof source.hasModelPick === "boolean" ? source.hasModelPick : hasModelPick };
-}
-
-let martingaleSimulationCache = null;
-
-function renderMartingaleStrategyCard() {
-    if (!martingaleSimulationCache) {
-        const simulations = 2000;
-        const rounds = 500;
-        const startingBalance = 1000;
-        const baseBet = 10;
-
-        let totalBalance = 0;
-        let profitable = 0;
-        let below100 = 0;
-
-        for (let simulation = 0; simulation < simulations; simulation++) {
-            let balance = startingBalance;
-            let bet = baseBet;
-
-            for (let round = 0; round < rounds; round++) {
-                if (bet > balance) break;
-
-                balance -= bet;
-                const result = Math.floor(Math.random() * 10);
-
-                if ([1, 3, 7, 9].includes(result)) {
-                    balance += bet * 2;
-                    bet = baseBet;
-                } else if (result === 5) {
-                    balance += bet * 1.5;
-                    bet = baseBet;
-                } else {
-                    bet *= 2;
-                }
-            }
-
-            totalBalance += balance;
-            if (balance > startingBalance) profitable++;
-            if (balance < 100) below100++;
-        }
-
-        martingaleSimulationCache = {
-            average: totalBalance / simulations,
-            profitRate: profitable / simulations * 100,
-            below100Rate: below100 / simulations * 100
-        };
-    }
-
-    const result = martingaleSimulationCache;
-    const money = value => "₹" + value.toFixed(1);
-    const percent = value => value.toFixed(1) + "%";
-
-    return `
-        <div class="col-span-1 sm:col-span-2 rounded-lg border border-amber-800 bg-slate-950 p-3">
-            <div class="flex items-center justify-between gap-2 flex-wrap">
-                <strong class="text-sm text-amber-300">25TH STRATEGY · MARTINGALE</strong>
-                <span class="text-[10px] text-slate-400">BANKROLL SIMULATOR</span>
-            </div>
-            <p class="text-[10px] text-slate-400 mt-1">
-                10,000 simulations · 500 rounds · Starting ₹1,000 · Base bet ₹10
-            </p>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
-                <div class="rounded-lg bg-slate-900 p-3">
-                    <div class="text-[10px] text-slate-400">AVERAGE FINAL BALANCE</div>
-                    <strong class="text-lg text-white">${money(result.average)}</strong>
-                </div>
-                <div class="rounded-lg bg-slate-900 p-3">
-                    <div class="text-[10px] text-slate-400">BALANCE ABOVE ₹1,000</div>
-                    <strong class="text-lg text-white">${percent(result.profitRate)}</strong>
-                </div>
-                <div class="rounded-lg bg-slate-900 p-3">
-                    <div class="text-[10px] text-slate-400">BALANCE BELOW ₹100</div>
-                    <strong class="text-lg text-white">${percent(result.below100Rate)}</strong>
-                </div>
-            </div>
-            <p class="text-[9px] text-slate-500 mt-3">
-                Wins reset bet to ₹10; losses double the next bet. Simulation stops when
-                the next bet exceeds available balance. Random simulation, not a future prediction.
-            </p>
-        </div>`;
 }
 
 window.__strategyHtmlCache = window.__strategyHtmlCache || {};
@@ -3157,7 +3030,7 @@ function applyStrategyMeta(meta) {
         // Preserve the separately labeled cached estimate already rendered by
         // the dashboard; metadata must not replace it with a dead-end WAIT.
         window.__wingoSignalStrength = "UNVERIFIED";
-        window.__wingoActionHint = "ESTIMATE ONLY · LIVE ACTION DISABLED";
+        window.__wingoActionHint = "SKIP · NO VERIFIED EDGE";
         return;
     }
     const sigEl = document.getElementById("signalBox");
@@ -3270,7 +3143,7 @@ function renderWingoTimeAnalysis(records, timeframe) {
     panel.innerHTML = '<strong class="text-xs text-cyan-300">HISTORICAL TIME-OF-DAY CHECK</strong><p class="text-[11px] text-slate-200 mt-2">Tomorrow (' + tomorrowLabel + ') strongest historical comparison: <b>' + fmtHour(best.hour) + '</b> · ' + best.side + ' ' + best.rate.toFixed(1) + '% (' + best.wins + '/' + best.n + ').</p><p class="text-[9px] text-slate-500 mt-1">Bonferroni-adjusted 99.90% Wilson lower bound ' + best.lower.toFixed(1) + '% · ' + rows.length + ' timestamped results · ' + days.size + ' dates · ' + timezone + '. Past variation can be noise; this is not a future guarantee or bet signal.</p>';
 }
 
-function renderStrategyHistory(records, baseBet) {
+function renderStrategyHistory(records) {
     const host = document.getElementById("strategyHistory");
     if (!host) return;
     window.__wingoLastCards = [];
@@ -3288,9 +3161,7 @@ function renderStrategyHistory(records, baseBet) {
         window.__wingoLastCards = (window.__strategyCardsCache[cacheKey] || [])
             .map(__sanitizeCardMetrics);
         window.__wingoStrategyPredictionCandidates = window.__wingoLastCards.slice();
-        renderWingoConsensusPanel(window.__wingoLastCards, records,
-            Boolean(window.__wingoLiveFeedOkByTimeframe &&
-                window.__wingoLiveFeedOkByTimeframe[tfKey] === true));
+
         applyStrategyMeta(window.__strategyMetaCache[cacheKey]);
         return;
     }
@@ -4725,8 +4596,7 @@ function renderStrategyHistory(records, baseBet) {
     const waitingDisplayCards = [];
     const cards = activeDisplayCards;
     window.__wingoLastCards = cards.map(__sanitizeCardMetrics);
-    renderWingoConsensusPanel(cards, valid, Boolean(window.__wingoLiveFeedOkByTimeframe &&
-        window.__wingoLiveFeedOkByTimeframe[tfKey] === true));
+
     const hiddenWeakCount = allCards.length - cards.length;
 
     if (!cards.length) {
@@ -4793,6 +4663,7 @@ function renderStrategyHistory(records, baseBet) {
     });
 
     const strategyAgreement = calculateWingoConsensusWeightage(activeDisplayCards, valid);
+    renderWingoConsensusPanel(cards, valid);
     const activeSignals = cards.filter(c => !c.estimateOnly && c.next && c.next !== "WAIT");
     const bestBS = activeSignals.find(c => c.label === "BIG / SMALL");
     const bestCol = activeSignals.find(c => c.label === "COLOUR");
@@ -5238,7 +5109,7 @@ function renderStrategyHistory(records, baseBet) {
                 : `MIXED · ${agreePct.toFixed(1)}% strategy share`)
         : `CACHED EST. · ${effectiveAgreement.toFixed(1)}% historical share`;
     window.__wingoActionHint = strategyLiveReady && bsVotesAll.length && agreePct >= 60
-        ? "HISTORICAL AGREEMENT · FLAT STAKE POLICY"
+        ? "HISTORICAL AGREEMENT · MODEL CONSENSUS"
         : "ESTIMATE ONLY · LIVE ACTION DISABLED";
     window.__strategyHtmlCache[cacheKey] = host.innerHTML;
     window.__strategyCardsCache[cacheKey] = window.__wingoLastCards.map(__sanitizeCardMetrics);
@@ -5390,6 +5261,23 @@ function renderDashboardNow() {
     latestLiveWingoRecordsByTimeframe[tf] = validLive;
     const liveFeedReady = isWingoLiveFeedReady(tf, validLive,
         wingoSourceMetaByTimeframe[tf], window.__wingoLiveFeedOkByTimeframe);
+    // Run the 3-way chronological split and validation selection once per day, serially.
+    if (window.WingoAgentOrchestrator && validHistory.length >= 500) {
+        window.__wingoDailyEvaluationRunning = window.__wingoDailyEvaluationRunning || {};
+        if (!window.__wingoDailyEvaluationRunning[tf]) {
+            window.__wingoDailyEvaluationRunning[tf] = true;
+            ["BIG_SMALL", "NUMBER", "COLOUR"].reduce((chain, market) =>
+                chain.then(() => window.WingoAgentOrchestrator.dailyEvaluate({
+                    timeframe: tf, market, history: validHistory.slice(-5000)
+                })).then(result => {
+                    if (result && result.reason && result.reason !== "ALREADY_SELECTED_TODAY") {
+                        console.info("Agent validation selection:", tf, market, result.reason);
+                    }
+                }), Promise.resolve()
+            ).catch(error => console.warn("Daily agent validation skipped:", error))
+             .finally(() => { window.__wingoDailyEvaluationRunning[tf] = false; });
+        }
+    }
 
     const trend = classifyTrend(validHistory);
     const estimatedPicks = estimateWingoHistoricalPicks(validHistory);
@@ -5442,9 +5330,17 @@ function renderDashboardNow() {
         const masterEl = document.getElementById("masterCompressedBanner");
         const aiEl = document.getElementById("aiSignalBanner");
         const actionEl = document.getElementById("simpleActionLine");
+        const masterAction = document.getElementById("masterAgentAction");
+        const masterPrediction = document.getElementById("masterAgentPrediction");
+        const masterConfidence = document.getElementById("masterAgentConfidence");
+        const patternBadge = document.getElementById("agentPatternBadge");
         if (masterEl) masterEl.textContent = "LIVE ANALYSIS PAUSED · FEED STALE";
-        if (aiEl) aiEl.textContent = "CACHED ESTIMATES · Fresh live results required before live betting.";
-        if (actionEl) actionEl.textContent = "Action: ESTIMATE ONLY · Live feed stale/offline · NO LIVE BET";
+        if (aiEl) aiEl.textContent = "LIVE FEED NOT VERIFIED · PREDICTIONS PAUSED.";
+        if (actionEl) actionEl.textContent = "Action: SKIP · Live feed stale/offline";
+        if (masterAction) masterAction.textContent = "SKIP";
+        if (masterPrediction) masterPrediction.textContent = "NO VERIFIED EDGE";
+        if (masterConfidence) masterConfidence.textContent = "Feed stale · live prediction paused";
+        if (patternBadge) patternBadge.textContent = "PATTERN: —";
     }
     const upcomingPrediction = predictionState.prediction;
     if (predictionState.storageSaved) {
@@ -5456,6 +5352,24 @@ function renderDashboardNow() {
         );
     }
     const curLatestPeriod = validLive[0] ? String(validLive[0].period) : "";
+    // Agent predictions are created only after the Worker freshness monitor confirms an advancing round.
+    if (liveFeedReady && validLive[0] && window.WingoAgentOrchestrator) {
+        const actualNumber = Number(validLive[0].number);
+        const nextPeriod = (BigInt(curLatestPeriod) + 1n).toString().padStart(curLatestPeriod.length, "0");
+        if (Number.isInteger(actualNumber) && actualNumber >= 0 && actualNumber <= 9) {
+            Promise.all(["BIG_SMALL", "NUMBER", "COLOUR"].map(market =>
+                window.WingoAgentOrchestrator.settle({
+                    timeframe: tf, market, period: curLatestPeriod,
+                    actualNumber, verified: true
+                })
+            )).then(() => Promise.all(["BIG_SMALL", "NUMBER", "COLOUR"].map(market =>
+                window.WingoAgentOrchestrator.enqueue({
+                    timeframe: tf, market, period: nextPeriod,
+                    history: validHistory.slice(-5000), trustedAdvance: true
+                })
+            ))).catch(error => console.warn("Agent orchestration safely skipped:", error));
+        }
+    }
     window.__wingoPerModelNext = window.__wingoPerModelNext || {};
     window.__wingoPerModelPeriod = window.__wingoPerModelPeriod || {};
     if (curLatestPeriod && window.__wingoPerModelPeriod[tf] !== curLatestPeriod) {
@@ -5632,7 +5546,6 @@ function renderDashboardNow() {
             value === undefined || value === null ? "—" : String(value);
     };
     setText("currentGame", (gameNames[tf] || "WinGo " + tf) + " · Read-only");
-    setText("moneyFlowStatus", "No wagering or order execution is available. Crowd figures are model votes or historical sample shares, not real wager amounts.");
 
     setText("statTotal", String(validHistory.length));
     setText("statBig", String(big) + " · " + formatWingoPct(recentTen.length ? big / recentTen.length * 100 : estimatedPicks.bigPct));
@@ -6637,7 +6550,7 @@ function updateWingoTimers() {
             ? '<div style="font-size:11px;font-weight:800;color:#fbbf24">FEED STALE · CACHED ESTIMATES · LIVE CALL DISABLED</div>'
             : isLast5
                 ? '<div style="font-size:11px;font-weight:800;color:#fbbf24">LAST ' + remaining + 's · FINAL CALL: ' + escapeHtml(sigText) + ' · #' + escapeHtml(numText) + ' (' + escapeHtml(colText) + ')</div>'
-                : '<div style="font-size:10px;color:#94a3b8">Analysis estimate: <b style="color:#e2e8f0">' + escapeHtml(sigText) + ' · #' + escapeHtml(numText) + '</b> · No betting action</div>';
+                : '<div style="font-size:10px;color:#94a3b8">Analysis estimate: <b style="color:#e2e8f0">' + escapeHtml(sigText) + ' · #' + escapeHtml(numText) + '</b> · No prediction action</div>';
 
         const recentDots = (typeof latestWingoRecordsByTimeframe !== "undefined" && Array.isArray(latestWingoRecordsByTimeframe[tf])
             ? latestWingoRecordsByTimeframe[tf].slice(0, 10) : [])
@@ -6699,13 +6612,6 @@ document.addEventListener("visibilitychange", () => {
 
 window.addEventListener("pageshow", refreshWingoFeedsOnResume);
 window.addEventListener("online", refreshWingoFeedsOnResume);
-
-
-// Safety override: disable Martingale simulation and loss-recovery progression.
-function renderMartingaleStrategyCard() {
-    martingaleSimulationCache = null;
-    return;
-}
 
 
 window.__wingoSoundEnabled = localStorage.getItem("wingo_sound_alert") === "1";
@@ -6774,7 +6680,7 @@ async function copyCurrentSignal() {
 // timing wrappers (debug)
 ["selectWingoPredictionModel", "calculateHistoricalBacktest", "recordWingoPerformance",
  "getLockedWingoPrediction", "renderWingoPerformanceDashboard", "renderPredictionHistory",
- "renderStrategyHistory", "renderTimeframeComparison", "renderMartingaleStrategyCard"].forEach(name => {
+ "renderStrategyHistory", "renderTimeframeComparison"].forEach(name => {
     const f = window[name];
     if (typeof f !== "function") return;
     window[name] = function () {
@@ -6914,7 +6820,7 @@ function runOnDeviceWingoAI(records) {
             ];
         };
 
-        // Learn from own mistake on the latest settled period (2x penalty on FAIL)
+        // Update model weights only after the latest trusted settled outcome
         if (saved && saved.lastPeriod && saved.lastPeriod !== lastPeriodAi && saved.lastFeat && saved.lastPred != null) {
             const actual = seq[seq.length - 1];
             const passed = (saved.lastPred >= 0.5 ? 1 : 0) === actual;

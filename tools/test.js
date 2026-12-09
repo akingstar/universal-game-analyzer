@@ -870,7 +870,7 @@ async function saveWingoHistory(tf, records) {
   const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
   const escapeStart = source.indexOf("function escapeHtml(");
   const sanitizeStart = source.indexOf("function __sanitizeCardMetrics(");
-  const sanitizeEnd = source.indexOf("\nlet martingaleSimulationCache", sanitizeStart);
+  const sanitizeEnd = source.indexOf("\nwindow.__strategyHtmlCache", sanitizeStart);
   const renderStart = source.indexOf("function renderStratPageHtml(");
   const renderEnd = source.indexOf("\nfunction turnStratPage", renderStart);
   assert.ok(escapeStart >= 0 && sanitizeStart > escapeStart && sanitizeEnd > sanitizeStart,
@@ -967,7 +967,7 @@ async function saveWingoHistory(tf, records) {
   const ensSandbox = { Math, Array, Object, Number, String, Boolean, Proxy, Reflect, Map, Set, console };
   ensSandbox.window = ensSandbox;
   ensVm.runInNewContext(
-    fs.readFileSync(path.join(__dirname, "..", "strategy-algorithms.js"), "utf8"),
+    fs.readFileSync(path.join(__dirname, "..", "engine/strategy-algorithms.js"), "utf8"),
     ensSandbox
   );
   ensVm.runInNewContext(
@@ -1133,7 +1133,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(html, /app\.js\?v=20261209-pattern1/);
   assert.match(html, /pwa\.js\?v=20261209-pattern1/);
   assert.ok(pwa.includes('sw.js?v=20261209-pattern1'), "PWA must register the versioned service worker");
-  assert.match(sw, /quantterminal-v37-pattern-match-20261209/);
+  assert.match(sw, /quantterminal-v46-agent-research-20261209/);
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
 
@@ -1706,7 +1706,7 @@ console.log("ALL REGRESSION TESTS PASSED");
 // IndexedDB strategy ledger: signal validation, idempotent save, exact settlement,
 // scoreboard windows, CSV escaping, and resolved-only retention.
 async function testIndexedDbStrategyHistory() {
-  const moduleSource = fs.readFileSync(path.join(root, "strategy-prediction-history.js"), "utf8");
+  const moduleSource = fs.readFileSync(path.join(root, "data/strategy-prediction-history.js"), "utf8");
   assert.match(moduleSource, /migrateLegacyFromLocalStorage/,
     "Legacy ledgers must be imported through an explicit, idempotent migration path");
   assert.match(moduleSource, /indexedDB\.open/);
@@ -1786,7 +1786,7 @@ async function testIndexedDbStrategyHistory() {
   const sandbox = { indexedDB: fake, console, setTimeout, clearTimeout, Date, Map, Set,
     Number, String, Array, Math, BigInt, Promise, JSON, Blob, URL,
     localStorage: { getItem: key => legacyStorage.has(key) ? legacyStorage.get(key) : null } };
-  vm.runInNewContext(moduleSource, sandbox, { filename: "strategy-prediction-history.js" });
+  vm.runInNewContext(moduleSource, sandbox, { filename: "data/strategy-prediction-history.js" });
   const api = sandbox.WingoStrategyHistory;
   assert.ok(api, "IndexedDB strategy history API must initialize");
   assert.strictEqual(api.canonicalPeriod("000501"), "501");
@@ -1926,13 +1926,13 @@ async function testIndexedDbStrategyHistory() {
   assert.match(app, /__wingoStrategyPredictionCandidates = allCards\.filter/);
   assert.doesNotMatch(app, /__wingoStrategyPredictionCandidates = allCards\.filter\([\s\S]{0,300}card\.tested\s*\|\|\s*0\)\s*>=\s*50/);
   assert.match(app, /window\.__wingoStrategyPredictionCandidates\s*=\s*allCards\.filter/);
-  const moduleSource = fs.readFileSync(path.join(root, "strategy-prediction-history.js"), "utf8");
+  const moduleSource = fs.readFileSync(path.join(root, "data/strategy-prediction-history.js"), "utf8");
   assert.match(moduleSource, /sourceType:\s*"VERIFIED_LIVE_NEXT_PERIOD"/);
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   assert.match(html, /strategy-prediction-history\.js/);
-  assert.match(html, /strategyHistoryExportCsv/);
+  assert.match(html, /agentHistoryExportCsv/);
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
-  assert.match(sw, /quantterminal-v37-pattern-match-20261209/);
+  assert.match(sw, /quantterminal-v46-agent-research-20261209/);
   assert.match(sw, /strategy-prediction-history\.js/);
 }
 
@@ -1956,9 +1956,9 @@ function testCloudAndBigSmallDisplayRules() {
 }
 
 function testPatternMatch() {
-  const source = fs.readFileSync(path.join(root, "pattern-match.js"), "utf8");
+  const source = fs.readFileSync(path.join(root, "agents/pattern-match.js"), "utf8");
   const sandbox = { console, Math, Number, String, Array, Map, Set, Object, BigInt };
-  vm.runInNewContext(source, sandbox, { filename: "pattern-match.js" });
+  vm.runInNewContext(source, sandbox, { filename: "agents/pattern-match.js" });
   const api = sandbox.WingoPatternMatch;
   assert.ok(api, "Pattern match module must initialize");
   const makeRows = numbers => numbers.map((number, index) => ({ period: String(100 + index), number }));
@@ -1997,9 +1997,9 @@ function testPatternMatch() {
 }
 
 function testStrategyAlgorithms() {
-  const source = fs.readFileSync(path.join(root, "strategy-algorithms.js"), "utf8");
+  const source = fs.readFileSync(path.join(root, "engine/strategy-algorithms.js"), "utf8");
   const sandbox = { console, Math, Number, String, Array, Map, Set, Object, Promise };
-  vm.runInNewContext(source, sandbox, { filename: "strategy-algorithms.js" });
+  vm.runInNewContext(source, sandbox, { filename: "engine/strategy-algorithms.js" });
   const api = sandbox.WingoStrategyAlgorithms;
   assert.ok(api, "Strategy algorithm module must initialize");
   const alternating = Array.from({ length: 80 }, (_, i) => i % 2);
@@ -2035,7 +2035,7 @@ function testStrategyAlgorithms() {
   }
   assert.match(app, /window\.WingoStrategyRegistry = registryRows/);
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.ok(html.indexOf("strategy-algorithms.js") < html.indexOf('src="app.js'),
+  assert.ok(html.indexOf("engine/strategy-algorithms.js") < html.indexOf('src="app.js'),
     "Algorithms must load before app.js");
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
   assert.match(sw, /strategy-algorithms\.js/);
@@ -2051,3 +2051,26 @@ testIndexedDbStrategyHistory().then(() => {
   console.error("IndexedDB strategy history regression failed:", error);
   process.exitCode = 1;
 });
+
+
+// Ten-agent registry and safe worker contract.
+execFileSync(process.execPath, [path.join(__dirname, "agent-foundation.test.js")]);
+
+execFileSync(process.execPath, [path.join(root, "tests/evaluation.test.js")]);
+execFileSync(process.execPath, [path.join(root, "tests/agent-engine.test.js")]);
+
+ 
+// Research-only three-screen UI and no-money regression.
+{
+  const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  const shell = fs.readFileSync(path.join(root, "ui/app-shell.js"), "utf8");
+  assert.doesNotMatch(app, /baseBet|riskMode|moneyFlowAvailable|recoveryLevel|martingaleSimulationCache|renderMartingaleStrategyCard/i);
+  assert.match(app, /masterPrediction\.textContent = "NO VERIFIED EDGE"/);
+  assert.doesNotMatch(html, /moneyFlowStatus|crowdConsensusPanel|MARTINGALE|BANKROLL SIMULATOR|stake configuration|backtestStats|backtestDetail|strategyLab|Historical backtest/i);
+  for (const screen of ["homeScreen", "agentsScreen", "historyScreen"]) assert.match(html, new RegExp('id="' + screen + '"'));
+  assert.match(html, /Result random hota hai, ye sirf statistical analysis hai/);
+  assert.match(html, /agentHistoryRows/);
+  assert.match(html, /id="homeLiveAnalysis"/);
+  assert.match(shell, /history\.appendChild\(liveAnalysis\)/);
+}

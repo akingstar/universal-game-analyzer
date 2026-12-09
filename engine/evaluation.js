@@ -109,6 +109,10 @@
     result.eligible=result.sampleSize>=(options.minSignals||DEFAULTS.minSignals)&&result.wilsonLower!==null&&result.wilsonLower>result.baseline&&result.multipleTestingCorrected!==null&&result.multipleTestingCorrected<(options.alpha||DEFAULTS.alpha);
     return result;
   }
+  function selectQualified(candidates, limit=25) {
+    const count=Math.max(0,Math.min(30,Math.floor(Number(limit)||25)));
+    return (Array.isArray(candidates)?candidates:[]).filter(item=>item&&item.eligible===true).slice(0,count);
+  }
   function rolling(rows, windowSize=100, baseline=0.5) {
     const valid=(Array.isArray(rows)?rows:[]).filter(x=>x&&typeof x.hit==="boolean");
     return valid.slice(-Math.max(1,windowSize)).map((row,i,arr)=>{
@@ -122,5 +126,5 @@
     const freshness=freshAt>0?Math.exp(-Math.max(0,now-freshAt)/(7*86400000)):0;
     return Math.max(0,(n/(n+100))*((metrics.wilsonLower-baseline)/(1-baseline))*freshness);
   }
-  root.WingoEvaluation=Object.freeze({DEFAULTS,normalizeRecords,chronologicalSplit,wilson,binomialTail,holmAdjust,poissonBinomialTail,score,scoreValidationCandidates,evaluateFinalHoldout,rolling,agentWeight});
+  root.WingoEvaluation=Object.freeze({DEFAULTS,normalizeRecords,chronologicalSplit,wilson,binomialTail,holmAdjust,poissonBinomialTail,score,scoreValidationCandidates,evaluateFinalHoldout,selectQualified,rolling,agentWeight});
 })(typeof self!=="undefined"?self:globalThis);

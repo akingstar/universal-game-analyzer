@@ -342,8 +342,9 @@
       '<p class="p-3 text-xs text-slate-500">No saved strategy predictions match these filters yet.</p>';
     if (statusHost) {
       const relevant = ["30s", "1m"].map(tf => cloudSyncStatus.get(tf)).filter(Boolean);
-      const cloudLabel = relevant.some(item => item.ok === false)
-        ? " · Cloud backup unavailable (local data safe)"
+      const failedCloud = relevant.find(item => item.ok === false);
+      const cloudLabel = failedCloud
+        ? " · Cloud backup unavailable (local data safe): " + String(failedCloud.error || "sync error").slice(0, 90)
         : relevant.length === 2 && relevant.every(item => item.ok)
           ? " · Cloud backup verified"
           : " · Cloud backup syncing";

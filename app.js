@@ -7101,7 +7101,8 @@ function renderStrategyEnsemblePanel() {
         return `<tr class="border-t border-slate-800/80">
             <td class="px-2 py-1.5 font-semibold text-slate-200">${escapeHtml(st.name)}</td>
             <td class="px-2 py-1.5">${st.n}</td>
-            <td class="px-2 py-1.5">${st.hits}</td>
+            <td class="px-2 py-1.5 text-emerald-300">${st.hits}</td>
+            <td class="px-2 py-1.5 text-rose-300">${st.n - st.hits}</td>
             <td class="px-2 py-1.5 font-mono">${st.accuracy.toFixed(1)}%</td>
             <td class="px-2 py-1.5 font-mono">${st.z.toFixed(2)}</td>
             <td class="px-2 py-1.5 font-mono">${st.p.toExponential(1)}</td>
@@ -7139,7 +7140,7 @@ function renderStrategyEnsemblePanel() {
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-[10px] min-w-[460px]">
                     <thead class="text-slate-400 border-b border-slate-800"><tr>
-                        <th class="px-2 py-1">Strategy</th><th class="px-2 py-1">n</th><th class="px-2 py-1">Hits</th><th class="px-2 py-1">Accuracy</th><th class="px-2 py-1">z</th><th class="px-2 py-1">p</th><th class="px-2 py-1">Status</th>
+                        <th class="px-2 py-1">Strategy</th><th class="px-2 py-1">n</th><th class="px-2 py-1">Wins</th><th class="px-2 py-1">Losses</th><th class="px-2 py-1">Accuracy</th><th class="px-2 py-1">z</th><th class="px-2 py-1">p</th><th class="px-2 py-1">Status</th>
                     </tr></thead>
                     <tbody>${stratRowsHtml}</tbody>
                 </table>

@@ -1056,7 +1056,7 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /CACHED EST\./);
   assert.match(source, /function summarizeWingoPerformanceRows/ );
   assert.doesNotMatch(source, /Number\(x\.number\) === Number\(x\.actualNumber\)/);
-  assert.match(source, /bsLabel = !bsPrediction \|\| bsPrediction\.status === "EXPIRED"[\s\S]*?"NO BET"/);
+  assert.match(source, /bsLabel = !bsPrediction \|\| bsPrediction\.status === "EXPIRED"[\s\S]*?"NO CALL"/);
 }
 
 

@@ -296,6 +296,60 @@
                     <p class="text-xs text-slate-400">Prediction history loading...</p>
                 </div>
             </section>
+            <section class="mt-3 rounded-xl border border-emerald-900/70 bg-slate-950/80 p-3 text-left">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="text-xs font-extrabold tracking-wide text-emerald-300">HISTORICAL PATTERN MATCH</h3>
+                        <p class="text-[9px] text-slate-500 mt-1">Exact + one-position fuzzy match · next-result breakdown · Wilson lower bound</p>
+                    </div>
+                    <div class="flex gap-2">
+                        <select id="wingoPatternMarket" aria-label="Pattern market" class="rounded-lg border border-slate-700 bg-slate-900 p-2 text-[10px] text-slate-200">
+                            <option value="BIG_SMALL">BIG / SMALL</option>
+                            <option value="NUMBER">NUMBER</option>
+                            <option value="COLOUR">COLOUR</option>
+                        </select>
+                        <select id="wingoPatternN" aria-label="Pattern length" class="rounded-lg border border-slate-700 bg-slate-900 p-2 text-[10px] text-slate-200">
+                            <option value="3">N = 3</option><option value="4">N = 4</option><option value="5" selected>N = 5</option>
+                            <option value="6">N = 6</option><option value="7">N = 7</option><option value="8">N = 8</option>
+                        </select>
+                    </div>
+                </div>
+                <div id="wingoPatternMatchResults" class="mt-3" aria-live="polite">
+                    <p class="text-[10px] text-slate-500">Waiting for verified result history...</p>
+                </div>
+            </section>
+            <section class="mt-3 rounded-xl border border-violet-900/70 bg-slate-950/80 p-3 text-left">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                        <h3 class="text-xs font-extrabold tracking-wide text-violet-300">INDIVIDUAL STRATEGY PREDICTION HISTORY</h3>
+                        <p class="text-[9px] text-slate-500 mt-1">New verified live signals only · IndexedDB saved on this device · No historical backfill</p>
+                    </div>
+                    <button id="strategyHistoryExportCsv" type="button" class="px-3 py-2 rounded-lg border border-violet-700/60 bg-violet-950/60 text-violet-200 text-[10px] font-extrabold">EXPORT CSV</button>
+                </div>
+                <div id="strategyPredictionStatus" role="status" aria-live="polite" class="text-[9px] text-slate-400 mt-2">Opening local prediction database...</div>
+                <div class="grid grid-cols-2 lg:grid-cols-5 gap-2 mt-3">
+                    <select id="strategyHistoryFilterTimeframe" aria-label="Filter timeframe" class="min-w-0 rounded-lg border border-slate-700 bg-slate-900 p-2 text-[10px] text-slate-200">
+                        <option value="">All timeframes</option><option value="30s">30 seconds</option><option value="1m">1 minute</option>
+                    </select>
+                    <select id="strategyHistoryFilterStrategy" aria-label="Filter strategy" class="min-w-0 rounded-lg border border-slate-700 bg-slate-900 p-2 text-[10px] text-slate-200">
+                        <option value="">All strategies</option>
+                    </select>
+                    <select id="strategyHistoryFilterStatus" aria-label="Filter result" class="min-w-0 rounded-lg border border-slate-700 bg-slate-900 p-2 text-[10px] text-slate-200">
+                        <option value="">All results</option><option value="HIT">HIT</option><option value="MISS">MISS</option><option value="PENDING">PENDING</option>
+                    </select>
+                    <input id="strategyHistoryFilterFrom" aria-label="From date" type="date" class="min-w-0 rounded-lg border border-slate-700 bg-slate-900 p-2 text-[10px] text-slate-200">
+                    <input id="strategyHistoryFilterTo" aria-label="To date" type="date" class="min-w-0 rounded-lg border border-slate-700 bg-slate-900 p-2 text-[10px] text-slate-200">
+                </div>
+                <h4 class="text-[10px] font-extrabold text-cyan-300 mt-4 mb-2">PER-STRATEGY SCOREBOARD</h4>
+                <div id="strategyPredictionScoreboard" class="overflow-x-auto">
+                    <p class="text-xs text-slate-500 p-2">Scoreboard loading...</p>
+                </div>
+                <h4 class="text-[10px] font-extrabold text-cyan-300 mt-4 mb-2">PREDICTION LOG</h4>
+                <div id="strategyPredictionRows" class="overflow-x-auto">
+                    <p class="text-xs text-slate-500 p-2">Prediction log loading...</p>
+                </div>
+                <p class="text-[9px] text-slate-500 mt-2">HIT rate is measured from saved live predictions, not backtest rate or probability. Pending entries remain until their exact trusted result arrives. Export CSV regularly to keep an external copy.</p>
+            </section>
 
         </div>
 
@@ -318,6 +372,9 @@
             </section>
     </main>
 
-    <script src="app.js?v=20261209-time-analysis3"></script>
-<script src="/universal-game-analyzer/pwa.js?v=20261209-time-analysis3" defer></script></body>
+    <script src="strategy-prediction-history.js?v=20261209-indexeddb1"></script>
+    <script src="strategy-algorithms.js?v=20261209-registry1"></script>
+    <script src="pattern-match.js?v=20261209-pattern1"></script>
+    <script src="app.js?v=20261209-pattern1"></script>
+<script src="/universal-game-analyzer/pwa.js?v=20261209-pattern1" defer></script></body>
 </html>

@@ -1,8 +1,8 @@
 {
   "id": "/universal-game-analyzer/",
-  "name": "Quant Terminal — Session Tracker",
-  "short_name": "Quant Terminal",
-  "description": "Educational session tracker with round history, stake maths and backup/restore. Wingo is a game of chance; no tool can predict outcomes.",
+  "name": "AK Colour Prediction — Live Wingo Analyzer",
+  "short_name": "AK Wingo",
+  "description": "Read-only WinGo 30s and 1m result history, market analysis, backtests and strategy prediction history.",
   "start_url": "/universal-game-analyzer/",
   "scope": "/universal-game-analyzer/",
   "display": "standalone",

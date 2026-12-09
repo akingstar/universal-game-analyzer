@@ -87,7 +87,9 @@ function switchTimeframe(tf) {
         } else if (cs && cs.ok) {
             setIntegrationStatus("firebaseStatus", "Cloud synced (" + tf.toUpperCase() + ")", true);
         } else if (cs && !cs.ok) {
-            setIntegrationStatus("firebaseStatus", "Cloud unavailable (" + tf.toUpperCase() + ")", false);
+            setIntegrationStatus("firebaseStatus",
+                "Cloud sync issue (" + tf.toUpperCase() + ") · " +
+                String(cs.error || "unknown error").slice(0, 90), false);
         } else {
             setIntegrationStatus("firebaseStatus", "Syncing (" + tf.toUpperCase() + ")...", false);
         }
@@ -1370,7 +1372,6 @@ function renderWingoPerformanceDashboard() {
         lines.push(
             tf.toUpperCase() +
             " · locked=" + locked.length +
-            " · PENDING=" + count("PENDING") +
             " · MATCH=" + count("MATCH") +
             " · MISS=" + count("MISS") +
             " · EXPIRED=" + count("EXPIRED")
@@ -1712,14 +1713,25 @@ async function syncWingoPredictionCloud(tf) {
             ...cloudLegacyPerformance.map(item => ({ ...item, timeframe: tf })),
             ...cloudIndexedPerformance.map(item => ({ ...item, timeframe: tf }))
         ], [], true);
-        localLockedStore[tf] = cloudLocked;
+        // Keep local-only rows until the cloud has accepted them. A remote
+        // snapshot must never erase a locally saved pending prediction.
+        const retainedLocked = mergeRows(cloudLocked, locked, false);
+        const retainedPerformance = mergeRows(cloudPerformance, performance, true);
+        localLockedStore[tf] = retainedLocked;
         localStorage.setItem(lockedKey, JSON.stringify(localLockedStore));
         const otherTimeframes = Array.isArray(allLocalPerformance)
             ? allLocalPerformance.filter(x => x && x.timeframe !== tf) : [];
         localStorage.setItem(
             performanceKey,
-            JSON.stringify([...otherTimeframes, ...cloudPerformance])
+            JSON.stringify([...otherTimeframes, ...retainedPerformance])
         );
+        // Cloud rows are now merged into localStorage; import only verifiable
+        // legacy model records into IndexedDB without relabelling them as strategies.
+        if (window.WingoStrategyHistory &&
+            typeof window.WingoStrategyHistory.migrateLegacyFromLocalStorage === "function") {
+            try { await window.WingoStrategyHistory.migrateLegacyFromLocalStorage(); }
+            catch (migrationError) { console.warn("Cloud history migration deferred:", migrationError); }
+        }
         const result = {
             ok: true, local: false, timeframe: tf,
             locked: cloudLocked.length, performance: cloudPerformance.length,
@@ -1744,7 +1756,8 @@ async function syncWingoPredictionCloud(tf) {
 
     } catch (error) {
         if (typeof setIntegrationStatus === "function" && globalState.activeTimeframe === tf) {
-            setIntegrationStatus("firebaseStatus", "Cloud unavailable", false);
+            setIntegrationStatus("firebaseStatus",
+                "Cloud sync issue · " + String(error && error.message || error).slice(0, 110), false);
         }
         const result = {
             ok: false,
@@ -3263,6 +3276,10 @@ function renderStrategyHistory(records, baseBet) {
     window.__wingoLastCards = [];
     const tfKey = globalState?.activeTimeframe || "30s";
     renderWingoTimeAnalysis(records, tfKey);
+    const patternHistory = (Array.isArray(records) ? records : [])
+        .filter(row => row && /^\\d+$/.test(String(row.period)) &&
+            Number.isInteger(Number(row.number)) && Number(row.number) >= 0 && Number(row.number) <= 9);
+    if (window.WingoPatternMatch) window.WingoPatternMatch.render(patternHistory, tfKey);
     const cacheKey = makeStrategyHistoryCacheKey(records, tfKey);
     if (window.__strategyHtmlCache[cacheKey]) {
         if (host.innerHTML !== window.__strategyHtmlCache[cacheKey]) {
@@ -3270,6 +3287,7 @@ function renderStrategyHistory(records, baseBet) {
         }
         window.__wingoLastCards = (window.__strategyCardsCache[cacheKey] || [])
             .map(__sanitizeCardMetrics);
+        window.__wingoStrategyPredictionCandidates = window.__wingoLastCards.slice();
         renderWingoConsensusPanel(window.__wingoLastCards, records,
             Boolean(window.__wingoLiveFeedOkByTimeframe &&
                 window.__wingoLiveFeedOkByTimeframe[tfKey] === true));
@@ -3462,8 +3480,41 @@ function renderStrategyHistory(records, baseBet) {
         ["YT Mid-15 Balance", a => opposite(majority(a.slice(-15)))],
         ["YT Tri-Vote 3/7/15", a => majority([majority(a.slice(-3)), majority(a.slice(-7)), majority(a.slice(-15))].filter(Boolean))],
         ["YT Quad-Vote 4-32", a => majority([majority(a.slice(-4)), majority(a.slice(-8)), majority(a.slice(-16)), majority(a.slice(-32))].filter(Boolean))],
-        ["YT 4-Step Weighted", a => decayRate([a[a.length-4], a[a.length-8], a[a.length-12]].filter(Boolean), 0.7) || lagN(a, 4)]
+        ["YT 4-Step Weighted", a => decayRate([a[a.length-4], a[a.length-8], a[a.length-12]].filter(Boolean), 0.7) || lagN(a, 4)],
+        // Missing methods added only after checking the existing registry:
+        ["Markov 5-Step", a => window.WingoStrategyAlgorithms.markovOrder(a, 5)],
+        ["Variable-Order Markov", a => window.WingoStrategyAlgorithms.variableOrderMarkov(a, 5)],
+        ["PPM Context Model", a => window.WingoStrategyAlgorithms.ppmContext(a, 5)],
+        ["DTW Sequence Match", a => window.WingoStrategyAlgorithms.dtwMatch(a, 8)],
+        ["MACD 12/26", a => window.WingoStrategyAlgorithms.macdSignal(a, 12, 26, 9)],
+        ["Autocorrelation Lag-1", a => window.WingoStrategyAlgorithms.autocorrelationLag(a, 1)],
+        ["Period Digit-Sum Cycle", (a, idx) => {
+            const target = idx < valid.length ? valid[idx].period :
+                String(BigInt(valid[valid.length - 1].period) + 1n);
+            return window.WingoStrategyAlgorithms.periodCycle(a, valid.slice(0, idx).map(r => r.period), target, "digitSum") || majority(a.slice(-10));
+        }],
+        ["Period Last-Digit Cycle", (a, idx) => {
+            const target = idx < valid.length ? valid[idx].period :
+                String(BigInt(valid[valid.length - 1].period) + 1n);
+            return window.WingoStrategyAlgorithms.periodCycle(a, valid.slice(0, idx).map(r => r.period), target, "lastDigit") || majority(a.slice(-10));
+        }],
+        ["Period Odd/Even Cycle", (a, idx) => {
+            const target = idx < valid.length ? valid[idx].period :
+                String(BigInt(valid[valid.length - 1].period) + 1n);
+            return window.WingoStrategyAlgorithms.periodCycle(a, valid.slice(0, idx).map(r => r.period), target, "parity") || majority(a.slice(-10));
+        }]
     ];
+
+    function strategySlug(name) {
+        const text = String(name || "").trim().toLowerCase();
+        const base = text.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "strategy";
+        let hash = 2166136261;
+        for (let i = 0; i < text.length; i++) {
+            hash ^= text.charCodeAt(i);
+            hash = Math.imul(hash, 16777619);
+        }
+        return base + "-" + (hash >>> 0).toString(36);
+    }
 
     function crossWin(a, sW, lW) {
         if (a.length < lW) return majority(a);
@@ -4387,7 +4438,20 @@ function renderStrategyHistory(records, baseBet) {
     function makeCards(label, sequence, customConfigs = configs) {
         if (sequence.length < 21) return [];
 
-        return customConfigs.map(([name, predictor]) => {
+        const marketKey = label.indexOf("NUMBER") >= 0 ? "NUMBER" : label === "COLOUR" ? "COLOUR" : "BIG_SMALL";
+        const marketRegistry = new Map((window.WingoStrategyRegistry || [])
+            .filter(entry => entry.market === marketKey)
+            .map(entry => [entry.name, entry]));
+        const selectedRegistry = customConfigs.map(([name, fallbackPredictor]) =>
+            marketRegistry.get(name) || {
+                id: marketKey.toLowerCase() + ":" + strategySlug(name),
+                name, predict: fallbackPredictor
+            }
+        );
+        return selectedRegistry.map(entry => {
+            const name = entry.name;
+            const predictor = entry.predict;
+            const strategyId = entry.id;
             let tested = 0;
             let wins = 0;
             const recent = [];
@@ -4438,6 +4502,7 @@ function renderStrategyHistory(records, baseBet) {
             return {
                 label,
                 name,
+                strategyId,
                 next,
                 rawNext,
                 reverseNeeded,
@@ -4523,10 +4588,56 @@ function renderStrategyHistory(records, baseBet) {
         name.includes("Transition") ||
         name.includes("N-Gram") ||
         name.includes("Markov") ||
-        name.includes("CDM")
+        name.includes("CDM") ||
+        name.includes("DTW") ||
+        name.includes("MACD") ||
+        name.includes("Autocorrelation")
     );
     const numAll = makeCards("NUMBER (0–9)", numberSequence, numCapableConfigs).map(__sanitizeCardMetrics);
     const numExtra = makeCards("NUMBER (0–9)", numberSequence, numberConfigs).map(__sanitizeCardMetrics);
+
+    // Single inspectable registry for the dashboard's card strategies and the
+    // binary walk-forward ensemble models. IDs are stable and market-scoped.
+    const familyForStrategy = name => {
+        const n = String(name || "").toLowerCase();
+        if (/frequency|hot digit|cold digit|overdue/.test(n)) return "frequency-gap";
+        if (/bayesian|laplace|dirichlet/.test(n)) return "bayesian-smoothing";
+        if (/markov|n-gram|transition|ppm|cdm/.test(n)) return "markov-context";
+        if (/pattern|echo|mirror|shapelet|cosine|dtw|abab|aabb|rhythm|skipmask/.test(n)) return "pattern-match";
+        if (/streak|run-length|dragon|cluster|alternat/.test(n)) return "streak-transition";
+        if (/rsi|ema|sma|dema|macd|bollinger|fibonacci|momentum|median|cross/.test(n)) return "technical-indicator";
+        if (/hurst|kalman|entropy|volatility|cusum|chi-square|z-score|mann|wald|gini|variance|autocorrelation/.test(n)) return "statistical-regime";
+        if (/period|digit|modulus/.test(n)) return "period-digit";
+        if (/consensus|vote|ensemble|council|meta|strict|triple-lock|stacking/.test(n)) return "ensemble-consensus";
+        return "heuristic";
+    };
+    const registryRows = [];
+    const registryIds = new Set();
+    const addRegistryRows = (market, rows) => rows.forEach(([name, predict]) => {
+        const id = market.toLowerCase() + ":" + strategySlug(name);
+        if (registryIds.has(id)) return;
+        registryIds.add(id);
+        registryRows.push({
+            id, name, market, family: familyForStrategy(name),
+            parameters: { numericParameters: (String(name).match(/\\d+(?:\\.\\d+)?/g) || []).map(Number) },
+            predict, source: "existing-card-strategy"
+        });
+    });
+    addRegistryRows("BIG_SMALL", configs);
+    addRegistryRows("COLOUR", configs);
+    addRegistryRows("NUMBER", numCapableConfigs);
+    addRegistryRows("NUMBER", numberConfigs);
+    (Array.isArray(window.STRATEGY_REGISTRY) ? window.STRATEGY_REGISTRY : []).forEach(model => {
+        const id = "BIG_SMALL:binary-" + String(model.id || strategySlug(model.name));
+        if (registryIds.has(id)) return;
+        registryIds.add(id);
+        registryRows.push({
+            id, name: model.name, market: "BIG_SMALL",
+            family: /logistic|naive|perceptron|stump|stacking/i.test(model.name) ? "machine-learning" : "binary-model",
+            parameters: {}, predict: model.predict, source: "walk-forward-binary-model"
+        });
+    });
+    window.WingoStrategyRegistry = registryRows;
 
     const bsByName = Object.fromEntries(bsAll.map(c => [c.name, c]));
     const colByName = Object.fromEntries(colAll.map(c => [c.name, c]));
@@ -4569,7 +4680,15 @@ function renderStrategyHistory(records, baseBet) {
         seenSig.add(sig);
         return true;
     });
-    const MIN_RATE = { "BIG / SMALL": 52, "COLOUR": 52, "NUMBER (0–9)": 12 };
+    const MIN_RATE = { "BIG / SMALL": 50, "COLOUR": 50, "NUMBER (0–9)": 50 };
+    // Record every eligible strategy (not only the limited cards shown in the UI).
+    // This pool is used only for verified live next-period predictions.
+    window.__wingoStrategyPredictionCandidates = allCards.filter(card =>
+        ["BIG / SMALL", "COLOUR", "NUMBER (0–9)"].includes(card.label) &&
+        card.hasModelPick === true && card.estimateOnly !== true &&
+        card.next !== null && card.next !== undefined &&
+        String(card.next).trim() !== "" && String(card.next).toUpperCase() !== "WAIT"
+    ).map(__sanitizeCardMetrics);
     const filteredCards = uniqueCards.filter(c =>
         (c.tested || 0) >= 50 &&
         Number.isFinite(Number(c.rate)) &&
@@ -4578,7 +4697,6 @@ function renderStrategyHistory(records, baseBet) {
         b.edge - a.edge ||
         (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0)
     );
-    const fallbackPool = filteredCards.length ? filteredCards : allCards;
     const normalizedDisplayPool = allCards.map(__sanitizeCardMetrics).map(card => {
         const baseline = /NUMBER/i.test(card.label) ? estimatedPicks.numberPct :
             /COLOUR/i.test(card.label) ? estimatedPicks.colourPct : estimatedPicks.sizePct;
@@ -4592,12 +4710,12 @@ function renderStrategyHistory(records, baseBet) {
             estimateOnly: card.estimateOnly === true || card.hasModelPick !== true };
     });
     const takeLabel = (label, limit) => {
-        const group = normalizedDisplayPool.filter(card => card.label === label);
-        const validated = group.filter(card =>
+        const validated = normalizedDisplayPool.filter(card =>
+            card.label === label &&
             (card.tested || 0) >= 50 &&
             Number.isFinite(Number(card.rate)) &&
-            Number(card.rate) >= (MIN_RATE[label] ?? 52));
-        return (validated.length ? validated : group).slice(0, limit);
+            Number(card.rate) >= (MIN_RATE[label] ?? 50));
+        return validated.slice(0, limit);
     };
     const activeDisplayCards = [
         ...takeLabel("BIG / SMALL", 40),
@@ -4613,7 +4731,7 @@ function renderStrategyHistory(records, baseBet) {
 
     if (!cards.length) {
         host.innerHTML =
-            '<p class="text-xs text-slate-400">Strategies ke liye kam se kam 21 valid historical results chahiye.</p>';
+            '<p class="text-xs text-slate-400">No strategy currently meets the 50% minimum hit rate with at least 50 tested predictions. Weak or unvalidated strategies are hidden.</p>';
         return;
     }
 
@@ -5530,6 +5648,23 @@ function renderDashboardNow() {
             String(error && error.message ? error.message : error).slice(0, 180);
         window.__wingoLastCards = [];
     }
+    // Save and settle per-strategy predictions only against a verified live feed.
+    try {
+        const latestLivePeriod = validLive[0] ? String(validLive[0].period || "").trim() : "";
+        const targetPeriod = latestLivePeriod
+            ? (BigInt(latestLivePeriod) + 1n).toString().padStart(latestLivePeriod.length, "0")
+            : "";
+        if (window.WingoStrategyHistory && targetPeriod) {
+            window.WingoStrategyHistory.process(
+                tf, validLive, targetPeriod,
+                window.__wingoStrategyPredictionCandidates || window.__wingoLastCards,
+                liveFeedReady
+            );
+        }
+    } catch (error) {
+        console.warn("Per-strategy prediction history queue failed:", error);
+    }
+
     if (window.__savedScrollY > 80) {
         const sy = window.__savedScrollY;
         requestAnimationFrame(() => {
@@ -6331,13 +6466,14 @@ function renderWingoHistory(records) {
     });
 
     const bsStats = document.createElement("div");
-    bsStats.className = "col-span-2 sm:col-span-4 grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-700";
+    bsStats.className = "col-span-2 sm:col-span-4 grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-700";
+    const bsLossPercent = bsTotal
+        ? (bsLosses / bsTotal * 100).toFixed(1) : "0.0";
     [
-        ["B/S SETTLED", bsTotal, "text-cyan-300"],
-        ["B/S PASS", bsWins, "text-emerald-400"],
-        ["B/S FAIL", bsLosses, "text-rose-400"],
-        ["B/S ACCURACY", bsPercent + "%", "text-amber-300"],
-        ["B/S PENDING", bsWaiting, "text-amber-300"]
+        ["B/S WIN", bsWins, "text-emerald-400"],
+        ["B/S LOSS", bsLosses, "text-rose-400"],
+        ["B/S WIN RATE", bsPercent + "%", "text-cyan-300"],
+        ["B/S LOSS RATE", bsLossPercent + "%", "text-amber-300"]
     ].forEach(([label, value, color]) => {
         const cell = document.createElement("div");
         cell.className = "rounded-lg bg-slate-900 px-2 py-2 text-center";
@@ -6367,7 +6503,7 @@ function renderWingoHistory(records) {
         const bsLabel = !bsPrediction || bsPrediction.status === "EXPIRED"
             ? "NO CALL"
             : bsPrediction.status === "PENDING"
-                ? "PENDING"
+                ? "ACTIVE"
                 : !["BIG", "SMALL"].includes(bsPredictedSize) ||
                   !["BIG", "SMALL"].includes(bsActualSize)
                     ? "NO CALL"
@@ -6405,8 +6541,10 @@ function renderWingoHistory(records) {
             (bsLabel === "PASS" ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" :
              bsLabel === "FAIL" ? "bg-rose-500/15 text-rose-300 border border-rose-500/30" :
              bsLabel === "NO CALL" ? "bg-slate-500/15 text-slate-300 border border-slate-500/30" :
+             bsLabel === "ACTIVE" ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/30" :
              "bg-amber-500/15 text-amber-300 border border-amber-500/30");
-        bsBadge.textContent = "B/S " + (bsPredictedSize || "—") + " · " + bsLabel;
+        bsBadge.textContent = "B/S " + (bsPredictedSize || "—") +
+            (bsLabel === "ACTIVE" ? "" : " · " + bsLabel);
         bsBadge.title = bsPredictedSize
             ? "Predicted: " + bsPredictedSize + (bsActualSize ? " · Actual: " + bsActualSize : "")
             : "No BIG/SMALL prediction was recorded for this period";
@@ -6414,7 +6552,7 @@ function renderWingoHistory(records) {
         row.setAttribute("aria-label",
             "Issue " + issue.textContent + ", number " + record.number +
             ", " + record.size + ", " + colorValue + ", Number " + label +
-            ", Big Small " + bsLabel);
+            ", Big Small " + (bsLabel === "ACTIVE" ? "prediction active" : bsLabel));
         row.append(issue, result, color, badge, bsBadge);
         box.appendChild(row);
     });
@@ -7123,6 +7261,26 @@ var STRATEGY_REGISTRY = [
             for (let j = 0; j < F; j++) zn += w[j] * xn[j];
             return sig(zn);
         }
+    },
+    {
+        id: "naive_bayes",
+        name: "Walk-Forward Naive Bayes",
+        predict(seq, idx) { return window.WingoStrategyAlgorithms.naiveBayesProbability(seq, idx); }
+    },
+    {
+        id: "decision_stump",
+        name: "Decision Stump",
+        predict(seq, idx) { return window.WingoStrategyAlgorithms.decisionStumpProbability(seq, idx); }
+    },
+    {
+        id: "online_perceptron",
+        name: "Online Perceptron",
+        predict(seq, idx) { return window.WingoStrategyAlgorithms.onlinePerceptronProbability(seq, idx); }
+    },
+    {
+        id: "stacking_meta",
+        name: "Walk-Forward Stacking Meta-Learner",
+        predict(seq, idx) { return window.WingoStrategyAlgorithms.stackingProbability(seq, idx); }
     }
 ];
 

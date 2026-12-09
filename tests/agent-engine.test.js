@@ -1,8 +1,10 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const root=path.resolve(__dirname,".."),context={globalThis:{}};
-for(const file of ["data/wingo-data-contract.js","agent-registry.js","strategy-algorithms.js","agents/agent-engine.js"])vm.runInNewContext(fs.readFileSync(path.join(root,file),"utf8"),context);
+for(const file of ["data/wingo-data-contract.js","agent-registry.js","strategy-algorithms.js","pattern-match.js","agents/agent-engine.js"])vm.runInNewContext(fs.readFileSync(path.join(root,file),"utf8"),context);
 const models=context.globalThis.WingoAgentModels,registry=context.globalThis.WingoAgentRegistry;
 assert.equal(registry.AGENTS.length,10);
+assert.equal(context.globalThis.WingoDataContract.baselineFor("VIOLET","COLOUR"),0.2);
+assert.equal(context.globalThis.WingoDataContract.baselineFor("RED/VIOLET","COLOUR"),0.1);
 const history=Array.from({length:240},(_,i)=>({period:String(i+1),number:(i*7+3)%10}));
 for(const agentId of ["frequency","markov","pattern-echo","streak","indicator","regime","gap","ml","period-math"]){
  const result=models.predict({agentId,timeframe:"30s",market:"NUMBER",period:"241",history,performance:{}});

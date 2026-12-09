@@ -1998,7 +1998,7 @@ async function testIndexedDbStrategyHistory() {
   assert.match(html, /strategy-prediction-history\.js/);
   assert.match(html, /strategyHistoryExportCsv/);
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
-  assert.match(sw, /quantterminal-v39-live-settlement-20261209/);
+  assert.match(sw, /quantterminal-v40-cloud-sync-20261209/);
   assert.match(sw, /strategy-prediction-history\.js/);
 }
 

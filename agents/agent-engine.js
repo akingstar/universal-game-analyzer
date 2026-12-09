@@ -4,16 +4,10 @@ const registry=root.WingoAgentRegistry;
 const alg=root.WingoStrategyAlgorithms||{};
 const ids=["frequency","markov","pattern-echo","streak","indicator","regime","gap","ml","period-math"];
 const classesFor=market=>market==="NUMBER"?Array.from({length:10},(_,i)=>String(i)):market==="BIG_SMALL"?["BIG","SMALL"]:["RED","GREEN","VIOLET"];
-function periodOf(row){const s=String(row&&row.period||"");return /^\d+$/.test(s)?s:"";}
-function numberOf(row){const n=Number(row&&row.number);return Number.isInteger(n)&&n>=0&&n<=9?n:null;}
-function normalize(history){
- const by=new Map();
- (Array.isArray(history)?history:[]).forEach(r=>{const p=periodOf(r),n=numberOf(r);if(!p||n===null)return;const k=BigInt(p).toString();if(!by.has(k))by.set(k,{period:k,number:n});});
- return [...by.values()].sort((a,b)=>BigInt(a.period)<BigInt(b.period)?-1:BigInt(a.period)>BigInt(b.period)?1:0);
-}
-function label(n,market){if(market==="NUMBER")return String(n);if(market==="BIG_SMALL")return n>=5?"BIG":"SMALL";return n%2===0?"RED":"GREEN";}
-function hit(pred,n,market){if(pred==null)return false;if(market==="NUMBER")return Number(pred)===n;if(market==="BIG_SMALL")return pred===(n>=5?"BIG":"SMALL");if(pred==="VIOLET")return n===0||n===5;if(pred==="RED")return n%2===0;return pred==="GREEN"&&n%2===1;}
-function baseline(pred,market){if(market==="NUMBER")return .1;if(market==="BIG_SMALL")return .5;return pred==="VIOLET"?.2:.5;}
+function normalize(history){return root.WingoDataContract?root.WingoDataContract.normalizeRecords(history):[];}
+function label(n,market){return root.WingoDataContract?root.WingoDataContract.actualLabel(n,market):null;}
+function hit(pred,n,market){return root.WingoDataContract?root.WingoDataContract.predictionHit(pred,n,market):false;}
+function baseline(pred,market){return root.WingoDataContract?root.WingoDataContract.baselineFor(pred,market):.5;}
 function ranked(scores){return Object.entries(scores).filter(([,v])=>Number.isFinite(v)&&v>=0).sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));}
 function choose(scores){const x=ranked(scores);if(!x.length)return null;const total=x.reduce((s,v)=>s+v[1],0);return {prediction:x[0][0],confidence:total?x[0][1]/total:0,distribution:Object.fromEntries(x)};}
 function weightedCounts(rows,market,decay=.985){

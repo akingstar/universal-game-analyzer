@@ -25,6 +25,14 @@ jobs:
           node --check agent-orchestrator.js
           node --check agent-worker.js
           node --check agent-dashboard.js
+          node --check data/wingo-data-contract.js
+          node --check engine/evaluation.js
+          node --check engine/selection-worker.js
+          node --check agents/agent-engine.js
+          node --check ui/agent-dashboard.js
+          node --check ui/app-shell.js
+          node --check tests/evaluation.test.js
+          node --check tests/agent-engine.test.js
           node --check app.js
           node --check strategy-prediction-history.js
           node --check strategy-algorithms.js

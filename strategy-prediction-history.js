@@ -493,8 +493,7 @@
     if (!["30s", "1m"].includes(timeframe)) return Promise.resolve({ ok: false, error: "Invalid timeframe" });
     if (cloudSyncInFlight.has(timeframe)) return cloudSyncInFlight.get(timeframe);
     const task = (async () => {
-      const base = CLOUD_WORKER_BASE + "/strategy-history/";
-      const snapshotUrl = base + "snapshot?game=" + encodeURIComponent(timeframe);
+      const snapshotUrl = CLOUD_WORKER_BASE + "/strategy-history/snapshot?game=" + encodeURIComponent(timeframe);
       const snapshot = await strategyCloudRequest(snapshotUrl);
       if (snapshot.game !== timeframe || !Array.isArray(snapshot.rows))
         throw new Error("Strategy cloud snapshot shape is invalid");
@@ -511,7 +510,7 @@
       let uploaded = 0;
       for (let offset = 0; offset < upload.length; offset += 100) {
         const batch = upload.slice(offset, offset + 100);
-        const result = await strategyCloudRequest(base + "sync?game=" + encodeURIComponent(timeframe), {
+        const result = await strategyCloudRequest(CLOUD_WORKER_BASE + "/strategy-history/sync?game=" + encodeURIComponent(timeframe), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ rows: batch })

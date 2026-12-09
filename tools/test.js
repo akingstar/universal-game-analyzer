@@ -1930,8 +1930,55 @@ async function testIndexedDbStrategyHistory() {
   assert.match(sw, /strategy-prediction-history\.js/);
 }
 
+function testStrategyAlgorithms() {
+  const source = fs.readFileSync(path.join(root, "strategy-algorithms.js"), "utf8");
+  const sandbox = { console, Math, Number, String, Array, Map, Set, Object, Promise };
+  vm.runInNewContext(source, sandbox, { filename: "strategy-algorithms.js" });
+  const api = sandbox.WingoStrategyAlgorithms;
+  assert.ok(api, "Strategy algorithm module must initialize");
+  const alternating = Array.from({ length: 80 }, (_, i) => i % 2);
+  assert.strictEqual(api.markovOrder(alternating, 2), 0);
+  assert.strictEqual(api.variableOrderMarkov(alternating, 5), 0);
+  assert.ok([0, 1].includes(api.ppmContext(alternating, 5)));
+  assert.ok([0, 1].includes(api.dtwMatch(alternating, 8)));
+  assert.ok([0, 1].includes(api.macdSignal(alternating, 12, 26, 9)));
+  assert.strictEqual(api.autocorrelationLag(alternating, 1), 0);
+  assert.strictEqual(api.periodCycle(
+    [1, 0, 1, 0, 1, 0],
+    ["100", "101", "102", "103", "104", "105"],
+    "106", "parity"
+  ), 1);
+
+  const sequence = Array.from({ length: 180 }, (_, i) => ((i * 7 + Math.floor(i / 4)) % 11) > 5 ? 1 : 0);
+  for (const name of ["naiveBayesProbability", "decisionStumpProbability",
+    "onlinePerceptronProbability", "stackingProbability"]) {
+    const predictor = api[name];
+    const before = predictor(sequence, 160);
+    const after = predictor(sequence.concat([1, 1, 0, 0, 1]), 160);
+    assert.ok(Number.isFinite(before) && before >= 0 && before <= 1, name + " must return a probability");
+    assert.strictEqual(after, before, name + " must not read future observations");
+  }
+
+  const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  for (const name of ["Markov 5-Step", "Variable-Order Markov", "PPM Context Model",
+    "DTW Sequence Match", "MACD 12/26", "Autocorrelation Lag-1",
+    "Period Digit-Sum Cycle", "Period Last-Digit Cycle", "Period Odd/Even Cycle",
+    "Walk-Forward Naive Bayes", "Decision Stump", "Online Perceptron",
+    "Walk-Forward Stacking Meta-Learner"]) {
+    assert.ok(app.includes(name), "Registry should contain " + name);
+  }
+  assert.match(app, /window\.WingoStrategyRegistry = registryRows/);
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  assert.ok(html.indexOf("strategy-algorithms.js") < html.indexOf('src="app.js'),
+    "Algorithms must load before app.js");
+  const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
+  assert.match(sw, /strategy-algorithms\.js/);
+}
+
 testIndexedDbStrategyHistory().then(() => {
+  testStrategyAlgorithms();
   console.log("IndexedDB strategy history regression tests passed.");
+  console.log("Strategy algorithm regression tests passed.");
 }).catch(error => {
   console.error("IndexedDB strategy history regression failed:", error);
   process.exitCode = 1;

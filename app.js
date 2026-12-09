@@ -6318,7 +6318,11 @@ function summarizeWingoBsLedger(predictions, records, statsResetAt = 0) {
                 ? canonical(item.settlementRecord.period) : period;
             if (actualNumber === null || settlementPeriod !== period) continue;
             const actualSize = wingoActualSize(actualNumber);
-            if ((item.actualSize && String(item.actualSize).trim().toUpperCase() !== actualSize) ||
+            const dates = [item.evaluatedAt, item.settlementVerifiedAt]
+                .map(value => Date.parse(value || ""))
+                .filter(Number.isFinite);
+            if (!dates.length ||
+                (item.actualSize && String(item.actualSize).trim().toUpperCase() !== actualSize) ||
                 itemStatus !== (predictedSize === actualSize ? "MATCH" : "MISS")) continue;
         }
 
@@ -6437,7 +6441,8 @@ function summarizeWingoNumberLedger(predictions, statsResetAt = 0) {
         const dates = [item.evaluatedAt, item.settlementVerifiedAt]
             .map(value => Date.parse(value || ""))
             .filter(Number.isFinite);
-        const settledAt = dates.length ? Math.min(...dates) : 0;
+        if (!dates.length) continue;
+        const settledAt = Math.min(...dates);
         const entry = { status, number: predictedNumber, actualNumber, settledAt };
         const previous = byPeriod.get(period);
         if (previous && (previous.status !== entry.status ||

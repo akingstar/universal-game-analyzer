@@ -90,6 +90,12 @@ function openAgent(id){
  '<div class="mt-2 overflow-x-auto"><table class="w-full min-w-[500px] text-left"><thead><tr class="text-slate-500 text-[9px]"><th class="p-2">PERIOD</th><th class="p-2">PREDICTED</th><th class="p-2">ACTUAL</th><th class="p-2">RESULT</th><th class="p-2">ACTION</th><th class="p-2">MODEL EST.</th></tr></thead><tbody>'+table+'</tbody></table></div>';
  const filter=$("agentDetailFilterStatus");if(filter){filter.value=detailStatusFilter;filter.addEventListener("change",()=>{detailStatusFilter=filter.value;openAgent(id);});}
 }
+function appendLog(message){
+ const host=$("agentLog");if(!host)return;
+ const line=root.document.createElement("div");
+ line.textContent="["+new Date().toLocaleTimeString()+"] "+message;
+ host.prepend(line);while(host.childElementCount>40)host.lastElementChild.remove();
+}
 function renderHistory(){
  const host=$("agentHistoryRows");if(!host)return;
  const agentFilter=$("agentHistoryFilterAgent")?.value||"",statusFilter=$("agentHistoryFilterStatus")?.value||"";
@@ -122,7 +128,15 @@ function init(){
  if(historyAgent){registry.AGENTS.forEach(agent=>{const option=root.document.createElement("option");option.value=agent.id;option.textContent=agent.name;historyAgent.appendChild(option);});historyAgent.addEventListener("change",renderHistory);}
  if(historyStatus)historyStatus.addEventListener("change",renderHistory);
  if(historyExport)historyExport.addEventListener("click",()=>downloadCsv(cachedRows.filter(r=>r.agentId!=="__seal__"),"wingo-agent-history.csv"));
- root.addEventListener("wingo-agent-result",event=>{const data=event.detail||{};if(data.agentId==="master"||data.type==="SETTLED"||data.type==="DAILY_SELECTION_COMPLETE")refresh();});
+ root.addEventListener("wingo-agent-result",event=>{
+  const data=event.detail||{};
+  if(data.agentId==="master")appendLog("MASTER "+(data.action||"SKIP")+" · "+(data.prediction||"NO EDGE")+" · "+data.timeframe+" "+data.market+" #"+data.period);
+  else if(data.agentId)appendLog(data.agentId+" candidate "+(data.prediction||"SKIP")+" · "+(data.action||"SKIP"));
+  else if(data.type==="SETTLED")appendLog("SETTLED "+data.timeframe+" "+data.market+" #"+data.period+" · rows "+data.settled);
+  else if(data.type==="DAILY_SELECTION_COMPLETE")appendLog("DAILY VALIDATION "+data.timeframe+" "+data.market+" · holdout sealed "+Boolean(data.holdoutSealed));
+  else if(data.status==="ERROR")appendLog("ERROR "+(data.reason||"unknown"));
+  if(data.agentId==="master"||data.type==="SETTLED"||data.type==="DAILY_SELECTION_COMPLETE")refresh();
+ });
  root.document.addEventListener("visibilitychange",()=>refresh());
  orchestrator.create("./agent-worker.js",2);refresh();
 }

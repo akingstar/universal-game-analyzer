@@ -1,0 +1,21 @@
+const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
+const root=path.resolve(__dirname,".."),context={globalThis:{}};
+for(const file of ["data/wingo-data-contract.js","agent-registry.js","strategy-algorithms.js","agents/agent-engine.js"])vm.runInNewContext(fs.readFileSync(path.join(root,file),"utf8"),context);
+const models=context.globalThis.WingoAgentModels,registry=context.globalThis.WingoAgentRegistry;
+assert.equal(registry.AGENTS.length,10);
+const history=Array.from({length:240},(_,i)=>({period:String(i+1),number:(i*7+3)%10}));
+for(const agentId of ["frequency","markov","pattern-echo","streak","indicator","regime","gap","ml","period-math"]){
+ const result=models.predict({agentId,timeframe:"30s",market:"NUMBER",period:"241",history,performance:{}});
+ assert.equal(result.agentId,agentId);
+ assert.equal(result.action,"SKIP","No statistically eligible OOS evidence must never predict");
+ assert.equal(result.status,"NO_EDGE");
+ assert.ok(result.prediction===null||/^[0-9]$/.test(result.prediction));
+ assert.ok(result.confidence===null||Number.isFinite(result.confidence));
+}
+const now=Date.now(),metrics={frequency:{sampleSize:300,wilsonLower:.57,baseline:.5,adjustedP:.001,lastSettledAt:now},markov:{sampleSize:300,wilsonLower:.57,baseline:.5,adjustedP:.001,lastSettledAt:now}};
+const judge=models.judge([{agentId:"frequency",prediction:"BIG"},{agentId:"markov",prediction:"BIG"}],metrics,"BIG_SMALL",now);
+assert.equal(judge.action,"PREDICT");
+assert.equal(judge.prediction,"BIG");
+const noJudge=models.judge([{agentId:"frequency",prediction:"BIG"}],{},"BIG_SMALL",now);
+assert.equal(noJudge.action,"SKIP");
+console.log("TEN AGENT ENGINE TESTS PASSED");

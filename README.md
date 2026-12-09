@@ -46,7 +46,7 @@ node tools/test.js
 
 ## Cloudflare Worker secrets
 
-Do not put API credentials in source files, README, frontend JavaScript, or committed `.env` files. Configure `WINGOBOT_API_KEY` as a Cloudflare Worker secret (and keep `CLOUDFLARE_API_TOKEN` / `CLOUDFLARE_ACCOUNT_ID` in GitHub Actions secrets). For local deployment, use `wrangler secret put WINGOBOT_API_KEY`.
+Do not put API credentials in source files, README, frontend JavaScript, or committed `.env` files. Configure `WINGOBOT_API_KEY` and `FIREBASE_SERVICE_ACCOUNT_JSON` as Cloudflare Worker secrets; keep `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, and the same `FIREBASE_SERVICE_ACCOUNT_JSON` value in GitHub Actions secrets. `FIREBASE_SERVICE_ACCOUNT_JSON` must contain a Google service-account JSON with `client_email` and `private_key`; grant that service account the Firebase Realtime Database Admin role for this project. The Worker exchanges a short-lived OAuth token server-side, so browser clients never receive the service-account key. Do not enable public Firebase writes. For local deployment, use `wrangler secret put WINGOBOT_API_KEY` and `wrangler secret put FIREBASE_SERVICE_ACCOUNT_JSON`.
 
 ## Security and history cleanup
 

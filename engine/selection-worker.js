@@ -21,7 +21,7 @@ function runDaily(data){
   return {id:agent.id,predictions};
  });
  const validationScores=self.WingoEvaluation.scoreValidationCandidates(candidates,actualValidation,baseline,{minSignals:100,priorStrength:20,alpha:.05,familySize:200});
- const ranked=validationScores.slice(0,25),holdoutActual=data.includeHoldout===false?new Map():new Map(split.holdout.map(r=>[r.period,String(r.number)]));
+ const ranked=validationScores.filter(item=>item.eligible).slice(0,25),holdoutActual=data.includeHoldout===false?new Map():new Map(split.holdout.map(r=>[r.period,String(r.number)]));
  const fixedHistory=split.train.concat(split.validation);
  const holdoutScores=(data.includeHoldout===false?[]:ranked).map(selected=>{
   const predictions=[];
@@ -55,7 +55,7 @@ function runDaily(data){
  const signature=[timeframe,market,split.cutoffs.trainEndPeriod,split.cutoffs.validationEndPeriod,split.cutoffs.holdoutStartPeriod,split.cutoffs.holdoutEndPeriod].join("|");
  return {type:"DAILY_EVALUATION",timeframe,market,signature,counts:{train:split.train.length,validation:split.validation.length,holdout:split.holdout.length},
   cutoffs:split.cutoffs,validationScores,holdoutScores:holdoutScores.map(x=>({agentId:x.selected.id,...x.score})),holdoutRows,
-  selected:ranked.filter(x=>x.sampleSize>=100).slice(0,25).map(x=>({id:x.id,validationAdjustedP:x.adjustedP,sampleSize:x.sampleSize,validationWilsonLower:x.wilsonLower}))};
+  selected:ranked.map(x=>({id:x.id,validationAdjustedP:x.adjustedP,sampleSize:x.sampleSize,validationWilsonLower:x.wilsonLower}))};
 }
 self.addEventListener("message",event=>{
  const data=event.data||{};

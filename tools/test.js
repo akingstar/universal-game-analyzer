@@ -1225,9 +1225,9 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(app, /JSON\.stringify\(\{ locked: cloudCandidates, lockedBS: cloudBsCandidates \}\)/);
   assert.match(app, /snapshot\.bigSmallLocked/);
   assert.match(app, /predictions\/sync\?game=/);
-  assert.match(app, /const cloudSyncPromise = syncWingoPredictionCloud\\(tf\\)/,
+  assert.match(app, /const cloudSyncPromise = syncWingoPredictionCloud\(tf\)/,
     "Live feed must start cloud sync without awaiting it");
-  assert.doesNotMatch(app, /const cloudSyncResult = await syncWingoPredictionCloud\\(tf\\)/,
+  assert.doesNotMatch(app, /const cloudSyncResult = await syncWingoPredictionCloud\(tf\)/,
     "Slow cloud sync must not block live dashboard rendering");
 
   assert.match(app, /payload && payload\.history/);

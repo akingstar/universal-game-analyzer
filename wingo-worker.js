@@ -444,6 +444,11 @@ async function collectGame(game, suppliedData = null, env = {}, validationOverri
     }
 
     const existing = existingData || {};
+    if(upstreamValidation&&!isUpstreamSnapshotMergeable(upstreamValidation.latestPeriod,existing)){
+      return {game,saved:0,alreadyPresent:0,conflictsSkipped:0,attempts:attempt,skippedOlderSnapshot:true,
+        latestPeriod:upstreamValidation.latestPeriod,stale:upstreamValidation.stale,live:!upstreamValidation.stale,
+        signalAllowed:!upstreamValidation.stale,ageMinutes:upstreamValidation.ageMinutes,source:"upstream"};
+    }
     if (upstreamValidation && !isUpstreamSnapshotMergeable(upstreamValidation.latestPeriod, existing)) {
       return { game, saved:0, alreadyPresent:0, conflictsSkipped:0, attempts:attempt,
         skippedOlderSnapshot:true, latestPeriod:upstreamValidation.latestPeriod,
@@ -1099,73 +1104,19 @@ async function collectBoth(env = {}) {
       };
       console.log("Wingo auto collection:", games[game]);
     } catch (error) {
-      games[game] = {
-        ok: false,
-        stale: true,
-        error: String(error.message || error || "Unknown error")
-      };
-      console.error("Wingo collection failed:", game, games[game].error);
-    }
-  }
-
-  const summary = {
-    collectionMode: "scheduled-upstream",
-    scheduledUpstreamPolling: "enabled",
-    note: "Scheduled upstream polling active; latest collection result shown below.",
-    lastRunAt: startedAt,
-    completedAt: new Date().toISOString(),
-    success: Object.values(games).every(x => x.ok),
-    games
-  };
-
-  try {
-    await writeCronStatus(summary);
-    console.log("Wingo cron status saved:", summary);
-  } catch (error) {
-    console.error(
-      "Wingo cron status save failed:",
-      String(error.message || error)
-    );
-  }
-
-  return summary;
-}
-
-export default {
-  async fetch(request, env, ctx) {
-    const headers = responseHeaders();
-
-    if (request.method === "OPTIONS")
-      return new Response(null, { headers });
-
-    const requestUrl = new URL(request.url);
-    if (request.method === "POST" && requestUrl.pathname.endsWith("/predictions/sync")) {
-      if ((request.headers.get("Origin") || "") !== ALLOWED)
-        return Response.json({ error: "Origin not allowed" }, { status: 403, headers });
-      const game = requestUrl.searchParams.get("game") || "";
-      try {
-        const size = Number(request.headers.get("Content-Length") || 0);
-        if (size > 524288) throw new Error("Payload too large");
-        const body = await request.json();
-        const result = await syncPredictionLedger(game, body);
-        return Response.json(result, { headers });
-      } catch (error) {
-      const detail = String(error && error.message || error || "Upstream unavailable").slice(0, 240);
-      console.warn("Wingo original upstream unavailable:", game, detail);
-      try {
-        const cached = await readCachedHistoryPayload(game, detail);
-        if (cached) return Response.json(cached, {
-          headers: { ...headers, "X-Edge-Cache": "FIREBASE", "X-Wingo-Feed": "CACHED-STALE" }
-        });
-      } catch (cacheError) {
-        console.warn("Wingo Firebase cache fallback failed:", game, String(cacheError && cacheError.message || cacheError));
+      const detail=String(error&&error.message||error||"Upstream unavailable").slice(0,240);
+      console.warn("Wingo original upstream unavailable:",game,detail);
+      try{
+        const cached=await readCachedHistoryPayload(game,detail);
+        if(cached)return Response.json(cached,{headers:{...headers,"X-Edge-Cache":"FIREBASE","X-Wingo-Feed":"CACHED-STALE"}});
+      }catch(cacheError){
+        console.warn("Wingo Firebase cache fallback failed:",game,String(cacheError&&cacheError.message||cacheError));
       }
       return Response.json({
-        data:{list:[]}, history:[], list:[],
-        meta:{ game, stale:true, live:false, source:"none", latestPeriod:null, ageMs:null,
-          ageMinutes:null, returnedRecords:0, crowdDataAvailable:false, crowdSource:"none",
-          signalAllowed:false, upstreamStatus:"unavailable", upstreamError:detail,
-          note:"Upstream and Firebase cached history unavailable." }
+        data:{list:[]},history:[],list:[],
+        meta:{game,stale:true,live:false,source:"none",latestPeriod:null,ageMs:null,ageMinutes:null,returnedRecords:0,
+          crowdDataAvailable:false,crowdSource:"none",signalAllowed:false,upstreamStatus:"unavailable",upstreamError:detail,
+          note:"Upstream and Firebase cached history unavailable."}
       },{status:502,headers:{...headers,"X-Wingo-Feed":"UNAVAILABLE"}});
     }
   },

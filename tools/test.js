@@ -1583,7 +1583,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   const bsSeed = { "30s": [
     { period: "261", number: 7, market: "NUMBER", status: "PENDING", signalAllowed: false },
     { period: "261", number: 7, size: "BIG", market: "BIG_SMALL", status: "PENDING",
-      signalAllowed: false, model: "history-v8-research", createdAt: new Date().toISOString() }
+      signalAllowed: false, model: "size-v1-frequency", createdAt: new Date().toISOString() }
   ] };
   const bsStore = new Map([["wingo_locked_predictions_v1", JSON.stringify(bsSeed)]]);
   const bsSandbox = {

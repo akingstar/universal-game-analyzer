@@ -172,7 +172,7 @@ async function saveWingoHistory(tf, records) {
   assert.ok(workerSource.includes('source:"firebase-cache"'));
   assert.match(workerSource, /status: 502/);
   assert.doesNotMatch(workerSource, /No cached history fallback is used/);
-  assert.ok(workerSource.includes("isUpstreamSnapshotMergeable(upstreamValidation.latestPeriod, existing)"));
+  assert.ok(workerSource.includes("isUpstreamSnapshotMergeable(upstreamValidation.latestPeriod,existing)"));
 }
 
 // Prediction model regression: 300 records must produce 60 held-out tests.

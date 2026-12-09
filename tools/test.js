@@ -1852,7 +1852,7 @@ async function testIndexedDbStrategyHistory() {
 // App wiring must only create strategy calls from verified live data and must not fabricate old records.
 {
   const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
-  assert.match(app, /window\.WingoStrategyHistory\.process\([\\s\\S]*?liveFeedReady\s*\)/);
+  assert.match(app, /window\.WingoStrategyHistory\.process\([\s\S]*?liveFeedReady\s*\)/);
   assert.match(app, /window\.__wingoStrategyPredictionCandidates\s*=\s*allCards\.filter/);
   assert.match(app, /sourceType:\s*"VERIFIED_LIVE_NEXT_PERIOD"/);
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");

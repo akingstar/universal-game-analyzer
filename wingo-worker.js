@@ -321,49 +321,48 @@ function isUpstreamSnapshotMergeable(latestPeriod, stored) {
   let newestStored = null;
   for (const key of Object.keys(stored || {})) {
     if (!/^\d+$/.test(key)) continue;
-    try { const n = BigInt(key).toString(); if (newestStored === null || BigInt(n) > BigInt(newestStored)) newestStored = n; } catch (_) {}
+    try { const n=BigInt(key).toString(); if(newestStored===null||BigInt(n)>BigInt(newestStored))newestStored=n; } catch (_) {}
   }
-  return newestStored === null || BigInt(latestPeriod) >= BigInt(newestStored);
+  return newestStored===null||BigInt(latestPeriod)>=BigInt(newestStored);
 }
 
-function buildCachedHistoryPayload(game, stored, monitor, upstreamError, now = Date.now()) {
-  if (!stored || typeof stored !== "object" || Array.isArray(stored)) return null;
-  const byPeriod = new Map(), conflicts = new Set();
-  for (const [key, value] of Object.entries(stored)) {
-    if (!value || typeof value !== "object") continue;
-    const record = normalize({ ...value, issueNumber: value.issueNumber ?? value.issue ?? key });
-    if (!record) continue;
-    const period = record.issueNumber;
-    if (conflicts.has(period)) continue;
-    if (byPeriod.has(period) && byPeriod.get(period).number !== record.number) { byPeriod.delete(period); conflicts.add(period); continue; }
-    byPeriod.set(period, record);
+function buildCachedHistoryPayload(game, stored, monitor, upstreamError, now=Date.now()) {
+  if(!stored||typeof stored!=="object"||Array.isArray(stored))return null;
+  const byPeriod=new Map(),conflicts=new Set();
+  for(const [key,value] of Object.entries(stored)){
+    if(!value||typeof value!=="object")continue;
+    const record=normalize({...value,issueNumber:value.issueNumber??value.issue??key});
+    if(!record)continue;
+    const period=record.issueNumber;
+    if(conflicts.has(period))continue;
+    if(byPeriod.has(period)&&byPeriod.get(period).number!==record.number){byPeriod.delete(period);conflicts.add(period);continue;}
+    byPeriod.set(period,record);
   }
-  const records = [...byPeriod.values()].sort((a,b) => { const x=BigInt(a.issueNumber), y=BigInt(b.issueNumber); return x>y?-1:x<y?1:0; });
-  if (!records.length) return null;
-  const intervalMs = game === "30s" ? 30000 : 60000, maxAgeMs = intervalMs * 3;
-  const lastAdvancedAt = Number(monitor && monitor.lastAdvancedAt);
-  const ageMs = Number.isFinite(lastAdvancedAt) && lastAdvancedAt > 0 ? Math.max(0, now-lastAdvancedAt) : null;
-  const stale = !(monitor && monitor.confirmed === true) || ageMs === null || ageMs > maxAgeMs;
-  const page = records.slice(0,500);
-  return { data:{list:page}, history:page, list:page, meta:{
-    game, source:"firebase-cache", latestPeriod:records[0].issueNumber, returnedRecords:page.length,
-    ageMs, ageMinutes:ageMs===null?null:Number((ageMs/60000).toFixed(2)), maxAgeMs,
-    stale, live:false, signalAllowed:false, freshnessStatus:stale?"cached-stale":"cached-confirmed",
-    freshnessSource:"firebase-period-advance-monitor", periodAdvanced:false,
-    upstreamStatus:"unavailable-cached", upstreamError:String(upstreamError||"Upstream unavailable").slice(0,240),
-    historyComplete:false, historyScope:"latest-500-cached-records",
+  const records=[...byPeriod.values()].sort((a,b)=>{const x=BigInt(a.issueNumber),y=BigInt(b.issueNumber);return x>y?-1:x<y?1:0;});
+  if(!records.length)return null;
+  const intervalMs=game==="30s"?30000:60000,maxAgeMs=intervalMs*3;
+  const lastAdvancedAt=Number(monitor&&monitor.lastAdvancedAt);
+  const ageMs=Number.isFinite(lastAdvancedAt)&&lastAdvancedAt>0?Math.max(0,now-lastAdvancedAt):null;
+  const stale=!(monitor&&monitor.confirmed===true)||ageMs===null||ageMs>maxAgeMs;
+  const page=records.slice(0,500);
+  return {data:{list:page},history:page,list:page,meta:{
+    game,source:"firebase-cache",latestPeriod:records[0].issueNumber,returnedRecords:page.length,
+    ageMs,ageMinutes:ageMs===null?null:Number((ageMs/60000).toFixed(2)),maxAgeMs,stale,live:false,signalAllowed:false,
+    freshnessStatus:stale?"cached-stale":"cached-confirmed",freshnessSource:"firebase-period-advance-monitor",
+    periodAdvanced:false,upstreamStatus:"unavailable-cached",upstreamError:String(upstreamError||"Upstream unavailable").slice(0,240),
+    historyComplete:false,historyScope:"latest-500-cached-records",
     note:"Firebase history fallback; research estimates only. Cached data never authorizes a live signal."
   }};
 }
 
-async function readCachedHistoryPayload(game, upstreamError) {
+async function readCachedHistoryPayload(game,upstreamError) {
   const historyUrl=FIREBASE+"/universal-game-analyzer/history/wingo_"+game+".json";
   const monitorUrl=FIREBASE+"/universal-game-analyzer/feed_monitor/"+game+".json";
   const response=await fetch(historyUrl,{headers:{"Accept":"application/json"},cf:{cacheTtl:0,cacheEverything:false}});
   if(!response.ok)return null;
   const stored=await response.json();
   let monitor=null;
-  try { const r=await fetch(monitorUrl,{headers:{"Accept":"application/json"},cf:{cacheTtl:0,cacheEverything:false}}); if(r.ok)monitor=await r.json(); } catch (_) {}
+  try{const r=await fetch(monitorUrl,{headers:{"Accept":"application/json"},cf:{cacheTtl:0,cacheEverything:false}});if(r.ok)monitor=await r.json();}catch(_){}
   return buildCachedHistoryPayload(game,stored,monitor,upstreamError);
 }
 
@@ -448,12 +447,6 @@ async function collectGame(game, suppliedData = null, env = {}, validationOverri
       return {game,saved:0,alreadyPresent:0,conflictsSkipped:0,attempts:attempt,skippedOlderSnapshot:true,
         latestPeriod:upstreamValidation.latestPeriod,stale:upstreamValidation.stale,live:!upstreamValidation.stale,
         signalAllowed:!upstreamValidation.stale,ageMinutes:upstreamValidation.ageMinutes,source:"upstream"};
-    }
-    if (upstreamValidation && !isUpstreamSnapshotMergeable(upstreamValidation.latestPeriod, existing)) {
-      return { game, saved:0, alreadyPresent:0, conflictsSkipped:0, attempts:attempt,
-        skippedOlderSnapshot:true, latestPeriod:upstreamValidation.latestPeriod,
-        stale:upstreamValidation.stale, live:!upstreamValidation.stale,
-        signalAllowed:!upstreamValidation.stale, ageMinutes:upstreamValidation.ageMinutes, source:"upstream" };
     }
     const additions = Object.create(null);
     let alreadyPresent = 0;
@@ -1104,12 +1097,168 @@ async function collectBoth(env = {}) {
       };
       console.log("Wingo auto collection:", games[game]);
     } catch (error) {
+      games[game] = {
+        ok: false,
+        stale: true,
+        error: String(error.message || error || "Unknown error")
+      };
+      console.error("Wingo collection failed:", game, games[game].error);
+    }
+  }
+
+  const summary = {
+    collectionMode: "scheduled-upstream",
+    scheduledUpstreamPolling: "enabled",
+    note: "Scheduled upstream polling active; latest collection result shown below.",
+    lastRunAt: startedAt,
+    completedAt: new Date().toISOString(),
+    success: Object.values(games).every(x => x.ok),
+    games
+  };
+
+  try {
+    await writeCronStatus(summary);
+    console.log("Wingo cron status saved:", summary);
+  } catch (error) {
+    console.error(
+      "Wingo cron status save failed:",
+      String(error.message || error)
+    );
+  }
+
+  return summary;
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const headers = responseHeaders();
+
+    if (request.method === "OPTIONS")
+      return new Response(null, { headers });
+
+    const requestUrl = new URL(request.url);
+    if (request.method === "POST" && requestUrl.pathname.endsWith("/predictions/sync")) {
+      if ((request.headers.get("Origin") || "") !== ALLOWED)
+        return Response.json({ error: "Origin not allowed" }, { status: 403, headers });
+      const game = requestUrl.searchParams.get("game") || "";
+      try {
+        const size = Number(request.headers.get("Content-Length") || 0);
+        if (size > 524288) throw new Error("Payload too large");
+        const body = await request.json();
+        const result = await syncPredictionLedger(game, body);
+        return Response.json(result, { headers });
+      } catch (error) {
+        return Response.json({ ok: false, game,
+          error: String(error.message || error).slice(0, 240) }, { status: 502, headers });
+      }
+    }
+
+    if (request.method !== "GET")
+      return Response.json(
+        { error: "Method not allowed" },
+        { status: 405, headers }
+      );
+
+    if (requestUrl.searchParams.get("status") === "1") {
+      try {
+        const statusResponse = await fetch(
+          FIREBASE + "/universal-game-analyzer/worker_status.json",
+          {
+            headers: { "Accept": "application/json" },
+            cf: { cacheTtl: 0, cacheEverything: false }
+          }
+        );
+        if (!statusResponse.ok) throw new Error("Worker status HTTP " + statusResponse.status);
+        const status = await statusResponse.json();
+        return Response.json({ statusAvailable: status !== null, collection: status }, { headers });
+      } catch (error) {
+        return Response.json({
+          statusAvailable: false, collection: null,
+          error: String(error && error.message || error).slice(0, 240)
+        }, { status: 200, headers });
+      }
+    }
+
+    const game = requestUrl.searchParams.get("game") || "1m";
+
+    if (!ENDPOINTS[game])
+      return Response.json(
+        { error: "Unsupported game" },
+        { status: 400, headers }
+      );
+
+    try {
+      // Use the same primary + fallback retry policy as scheduled collection.
+      // A primary-host outage must not disable the live dashboard route.
+      const upstream = await fetchUpstreamWithRetry(game, env);
+      const data = upstream.data;
+      const validation = upstream.validation;
+      const rows = validation.records;
+
+      // Reuse this successful live response for the existing
+      // ETag-protected, append-only Firebase collector.
+      const bgTask = (async () => {
+        try {
+          const collectionResult = await collectGame(game, data, {}, validation);
+          console.log(game + " live Firebase history collection:", JSON.stringify(collectionResult));
+          if (!validation.stale && typeof autoPredictAndSettle === "function") {
+            try { await autoPredictAndSettle(game); } catch (_) {}
+          }
+        } catch (collectionError) {
+          console.error(
+            game + " live Firebase collection failed:",
+            String(collectionError.message || collectionError)
+          );
+        }
+      })();
+      if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(bgTask);
+
+      const payload = {
+        ...data,
+        meta: {
+          game,
+          crowdDataAvailable: false,
+          crowdSource: "none",
+          firebaseCollection: {
+            status: "queued",
+            note: "Append-only Firebase save runs in the background; check Worker logs for its result."
+          },
+          returnedRecords: rows.length,
+          latestPeriod: validation.latestPeriod,
+          ageMinutes: validation.ageMinutes,
+          stale: validation.stale,
+          live: !validation.stale,
+          signalAllowed: !validation.stale,
+          freshnessStatus: validation.freshnessStatus || "unconfirmed",
+          freshnessSource: validation.freshnessSource || "none",
+          periodAdvanced: validation.periodAdvanced === true,
+          source: "upstream",
+          upstreamStatus: validation.stale ? "valid-but-stale" : "fresh",
+          upstreamPage: Number(data?.data?.pageNo) || 1,
+          upstreamTotalPages: Number(data?.data?.totalPage) || null,
+          upstreamTotalCount: Number(data?.data?.totalCount) || null,
+          historyComplete: false,
+          historyScope: "latest-page-only",
+          paginationSupported: false,
+          serverCollection: "configured",
+          note: "Only the latest upstream page is available; complete history is not confirmed."
+        }
+      };
+
+      return Response.json(payload, {
+        headers: {
+          ...headers, "X-Edge-Cache": "MISS",
+          "X-Wingo-Feed": validation.stale ? "VALID-STALE-UPSTREAM" : "LIVE-UPSTREAM"
+        }
+      });
+
+    } catch (error) {
       const detail=String(error&&error.message||error||"Upstream unavailable").slice(0,240);
       console.warn("Wingo original upstream unavailable:",game,detail);
-      try{
+      try {
         const cached=await readCachedHistoryPayload(game,detail);
         if(cached)return Response.json(cached,{headers:{...headers,"X-Edge-Cache":"FIREBASE","X-Wingo-Feed":"CACHED-STALE"}});
-      }catch(cacheError){
+      } catch(cacheError) {
         console.warn("Wingo Firebase cache fallback failed:",game,String(cacheError&&cacheError.message||cacheError));
       }
       return Response.json({

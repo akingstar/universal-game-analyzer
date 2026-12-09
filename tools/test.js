@@ -632,7 +632,8 @@ async function saveWingoHistory(tf, records) {
     "Performance recording must cap each timeframe independently"
   );
   assert.ok(
-    source.includes("[...otherTimeframes, ...cloudPerformance]"),
+    source.includes("[...otherTimeframes, ...retainedPerformance]") &&
+      source.includes("const retainedPerformance = mergeRows(cloudPerformance, performance, true)"),
     "Cloud sync must preserve the other timeframe history"
   );
   assert.ok(

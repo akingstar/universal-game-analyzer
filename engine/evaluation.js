@@ -65,15 +65,25 @@
     sorted.forEach((x,rank)=>{running=Math.max(running,Math.min(1,(m-rank)*x.p));out[x.i]=running;});
     return out;
   }
+  function poissonBinomialTail(successes, probabilities) {
+    const probs=(Array.isArray(probabilities)?probabilities:[]).filter(p=>Number.isFinite(Number(p))).map(p=>Math.max(0,Math.min(1,Number(p))));
+    if(!probs.length)return null;
+    if(probs.length>1200)return binomialTail(successes,probs.length,probs.reduce((s,p)=>s+p,0)/probs.length);
+    const dp=new Array(probs.length+1).fill(0);dp[0]=1;let used=0;
+    probs.forEach(p=>{used++;for(let k=used;k>=0;k--){dp[k]=(k<=used-1?dp[k]*(1-p):0)+(k>0?dp[k-1]*p:0);}});
+    return Math.min(1,dp.slice(Math.max(0,successes)).reduce((s,p)=>s+p,0));
+  }
   function score(rows, baseline, options={}) {
     const cfg={...DEFAULTS,...options};
     const valid=(Array.isArray(rows)?rows:[]).filter(x=>x&&x.predicted!==null&&x.predicted!==undefined&&x.actual!==null&&x.actual!==undefined);
     const wins=valid.reduce((n,x)=>n+(String(x.predicted)===String(x.actual)?1:0),0),n=valid.length;
     const interval=wilson(wins,n);
-    const prior=cfg.priorStrength, shrunk=n?(wins+prior*baseline)/(n+prior):baseline;
+    const baselineValues=Array.isArray(baseline)?baseline.slice(0,n).map(Number):valid.map(row=>Number.isFinite(Number(row.baseline))?Number(row.baseline):Number(baseline));
+    const baselineMean=baselineValues.length?baselineValues.reduce((s,p)=>s+Math.max(0,Math.min(1,p)),0)/baselineValues.length:Number(baseline);
+    const prior=cfg.priorStrength, shrunk=n?(wins+prior*baselineMean)/(n+prior):baselineMean;
     return {sampleSize:n,wins,losses:n-wins,hitRate:n?wins/n:null,shrunkHitRate:shrunk,
-      baseline,edge:n?wins/n-baseline:null,wilsonLower:interval.lower,wilsonUpper:interval.upper,
-      pValue:binomialTail(wins,n,baseline),adjustedP:null,eligible:false};
+      baseline:baselineMean,edge:n?wins/n-baselineMean:null,wilsonLower:interval.lower,wilsonUpper:interval.upper,
+      pValue:Array.isArray(baseline)?poissonBinomialTail(wins,baselineValues):binomialTail(wins,n,baselineMean),adjustedP:null,eligible:false};
   }
   function scoreValidationCandidates(candidates, actualByPeriod, baseline, options={}) {
     const actual=actualByPeriod instanceof Map?actualByPeriod:new Map(Object.entries(actualByPeriod||{}));
@@ -111,5 +121,5 @@
     const freshness=freshAt>0?Math.exp(-Math.max(0,now-freshAt)/(7*86400000)):0;
     return Math.max(0,(n/(n+100))*((metrics.wilsonLower-baseline)/(1-baseline))*freshness);
   }
-  root.WingoEvaluation=Object.freeze({DEFAULTS,normalizeRecords,chronologicalSplit,wilson,binomialTail,holmAdjust,score,scoreValidationCandidates,evaluateFinalHoldout,rolling,agentWeight});
+  root.WingoEvaluation=Object.freeze({DEFAULTS,normalizeRecords,chronologicalSplit,wilson,binomialTail,holmAdjust,poissonBinomialTail,score,scoreValidationCandidates,evaluateFinalHoldout,rolling,agentWeight});
 })(typeof self!=="undefined"?self:globalThis);

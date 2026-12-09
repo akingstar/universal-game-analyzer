@@ -1179,7 +1179,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(worker, /locked_bs\//);
   assert.match(worker, /incoming\?\.lockedBS/);
   assert.match(worker, /async function syncPredictionLedgerOnce\(/);
-  assert.match(worker, /async function syncPredictionLedger\(game, incoming\)[\s\S]*?attempt <= 3[\s\S]*?syncPredictionLedgerOnce\(game, incoming\)/,
+  assert.match(worker, /async function syncPredictionLedger\(game, incoming, env\)[\s\S]*?attempt <= 3[\s\S]*?syncPredictionLedgerOnce\(game, incoming, env\)/,
     "Concurrent ETag conflicts must retry the complete cloud transaction");
 
 

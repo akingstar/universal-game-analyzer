@@ -32,8 +32,11 @@ function markov(rows,market){
   Object.entries(counts).forEach(([k,v])=>{if(k in scores)scores[k]+=weight*v/(total+classes.length);});
  }
  if(market==="COLOUR"){const violet=frequency(rows,market);scores.VIOLET+=violet?.distribution?.VIOLET||0;}
- if(!support)return null;
- return {...choose(scores),support,orderUsed:Math.min(5,seq.length-2)};
+ const external=[alg.variableOrderMarkov&&alg.variableOrderMarkov(seq,5,2),alg.ppmContext&&alg.ppmContext(seq,5)];
+ for(let order=1;order<=5;order++)if(alg.markovOrder)external.push(alg.markovOrder(seq,order,2));
+ external.filter(value=>value!==null&&value!==undefined).forEach(value=>{if(value in scores)scores[value]+=.35;});
+ if(!support&&!external.some(value=>value!==null&&value!==undefined))return null;
+ return {...choose(scores),support,orderUsed:Math.min(5,seq.length-2),reused:["markovOrder","variableOrderMarkov","ppmContext"]};
 }
 function patternEcho(rows,market){
  if(!root.WingoPatternMatch||typeof root.WingoPatternMatch.analyze!=="function")return null;
@@ -45,6 +48,7 @@ function patternEcho(rows,market){
   Object.entries(result.breakdown||{}).forEach(([value,count])=>{votes[value]=(votes[value]||0)+count*weight;});
   exact+=result.exactCount||0;fuzzy+=result.fuzzyCount||0;support+=result.sampleSize;
   if(result.exactCount>0)bestN=n;
+  if(alg.dtwMatch){const dtw=alg.dtwMatch(seq,n,5);if(dtw!==null&&dtw!==undefined)votes[dtw]=(votes[dtw]||0)+.2;}
  }
  const chosen=choose(votes);
  if(!chosen)return{prediction:null,confidence:null,badge:"NAYA",exactCount:0,fuzzyCount:0,support:0};
@@ -72,14 +76,18 @@ function indicator(rows,market){
  const gains=deltas.filter(v=>v>0).reduce((s,v)=>s+v,0),losses=-deltas.filter(v=>v<0).reduce((s,v)=>s+v,0);
  const rsi=losses?100-100/(1+gains/losses):50;
  const momentum=sma5-sma14+(fast-slow)*.5;
- if(market==="NUMBER"){const target=Math.max(0,Math.min(9,Math.round(last+momentum*.35)));const scores={};classesFor(market).forEach(c=>scores[c]=Math.exp(-Math.abs(Number(c)-target)/1.8));return {...choose(scores),rsi,momentum,support:rows.length};}
+ const sequence=rows.map(r=>label(r.number,market));
+ const macd=alg.macdSignal&&alg.macdSignal(sequence,12,26,9);
+ const autocorrelation=alg.autocorrelationLag&&alg.autocorrelationLag(sequence,1);
+ if(market==="NUMBER"){const target=Math.max(0,Math.min(9,Math.round(last+momentum*.35)));const scores={};classesFor(market).forEach(c=>scores[c]=Math.exp(-Math.abs(Number(c)-target)/1.8));[macd,autocorrelation].filter(v=>v!==null&&v!==undefined).forEach(v=>{if(v in scores)scores[v]+=.2;});return {...choose(scores),rsi,momentum,macd,autocorrelation,support:rows.length,reused:["macdSignal","autocorrelationLag"]};}
  const binary=rows.map(r=>market==="BIG_SMALL"?(r.number>=5?1:0):(r.number%2===0?1:0));
  const trend=ema(binary.slice(-30),8)-ema(binary.slice(-30),21);
  let one=(binary.at(-1)+trend*.7+(rsi-50)/100)>0.5?1:0;
  if(Math.abs(momentum)<.15)one=mean(binary.slice(-10))>=.5?1:0;
  const pred=market==="BIG_SMALL"?(one?"BIG":"SMALL"):(one?"RED":"GREEN");
  const scores=Object.fromEntries(classesFor(market).map(c=>[c,c===pred?.62:c==="VIOLET"?.12:.26]));
- return {...choose(scores),rsi,momentum,support:rows.length};
+ [macd,autocorrelation].filter(v=>v!==null&&v!==undefined).forEach(v=>{if(v in scores)scores[v]+=.2;});
+ return {...choose(scores),rsi,momentum,macd,autocorrelation,support:rows.length,reused:["macdSignal","autocorrelationLag"]};
 }
 function regime(rows,market){
  if(rows.length<30)return null;
@@ -89,11 +97,13 @@ function regime(rows,market){
  let cov=0;for(let i=1;i<recent.length;i++)cov+=(recent[i]-mean)*(recent[i-1]-mean);
  const autocorr=variance?cov/((recent.length-1)*variance):0;
  const entropy=market==="NUMBER"?(()=>{const c=Array(10).fill(0);recent.forEach(v=>c[v]++);return -c.reduce((s,n)=>n?s+(n/recent.length)*Math.log2(n/recent.length):s,0)/Math.log2(10);})():(()=>{const p=mean;return p===0||p===1?0:-(p*Math.log2(p)+(1-p)*Math.log2(1-p));})();
- if(entropy>.96&&Math.abs(autocorr)<.08)return null;
+ const libraryVote=alg.autocorrelationLag&&alg.autocorrelationLag(rows.map(r=>label(r.number,market)),1);
+ if(entropy>.96&&Math.abs(autocorr)<.08&&libraryVote==null)return null;
  const scores=Object.fromEntries(classesFor(market).map(c=>[c,0]));
  if(market==="NUMBER"){scores[String(Math.round(mean))]=.6;scores[String(Math.max(0,Math.min(9,Math.round(mean+(autocorr>0?last-mean:0)))))]+=.4;}
+ if(libraryVote!==null&&libraryVote!==undefined&&libraryVote in scores)scores[libraryVote]+=.25;
  else {const trend=autocorr>.08?last:autocorr<-.08?1-last:(mean>=.5?1:0);const pred=market==="BIG_SMALL"?(trend?"BIG":"SMALL"):(trend?"RED":"GREEN");scores[pred]=.8;scores[pred==="RED"?"GREEN":pred==="GREEN"?"RED":"SMALL"]+=.1;scores.VIOLET=.1;}
- return {...choose(scores),entropy,autocorrelation:autocorr,regime:Math.abs(autocorr)>.2?"TREND":"CHOPPY",support:recent.length};
+ return {...choose(scores),entropy,autocorrelation:autocorr,libraryVote,regime:Math.abs(autocorr)>.2?"TREND":"CHOPPY",support:recent.length,reused:["autocorrelationLag"]};
 }
 function gap(rows,market){
  if(!rows.length)return null;const classes=classesFor(market),scores={};

@@ -24,6 +24,8 @@ function init(){
  moveToHistory("wingoPatternMatchResults");
  moveToHistory("strategyPredictionStatus");
  moveToHistory("strategyHistory");
+ const liveAnalysis=$("homeLiveAnalysis"),history=$("historyScreen");
+ if(liveAnalysis&&history&&liveAnalysis.parentElement!==history)history.appendChild(liveAnalysis);
  root.document.querySelectorAll(".app-nav-button").forEach(button=>button.addEventListener("click",()=>showScreen(button.dataset.screen)));
  let initial="home";try{const saved=root.sessionStorage.getItem("wingo_active_screen");if(["home","agents","history"].includes(saved))initial=saved;}catch(_){}
  showScreen(initial);

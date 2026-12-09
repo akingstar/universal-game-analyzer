@@ -2253,7 +2253,12 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
                 continue;
             }
 
-            if (!existing) byPeriod.set(period, record);
+            if (!existing) {
+                const explicitSize = String(record.size || "").trim().toUpperCase();
+                const size = explicitSize === "BIG" || explicitSize === "SMALL"
+                    ? explicitSize : record.number >= 5 ? "BIG" : "SMALL";
+                byPeriod.set(period, { ...record, size });
+            }
         }
 
         return [...byPeriod.entries()]

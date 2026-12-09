@@ -1900,9 +1900,15 @@ async function testIndexedDbStrategyHistory() {
     strategyName: "Seed", market: "NUMBER", predicted: "1", status: "PENDING",
     createdAt: new Date().toISOString()
   });
+  fake.state.data.set("seed|expired", {
+    id: "seed|expired", timeframe: "1m", period: "99998", strategyId: "seed",
+    strategyName: "Seed", market: "NUMBER", predicted: "1", status: "EXPIRED",
+    createdAt: new Date().toISOString()
+  });
   const trimmed = await api.trim();
   assert.strictEqual(trimmed, 2, "Only resolved rows beyond the per-timeframe cap are trimmed");
   assert.strictEqual(fake.state.data.has("seed|pending"), true, "Pending predictions must never be deleted");
+  assert.strictEqual(fake.state.data.has("seed|expired"), true, "Expired rows are not HIT/MISS settlements and must not be trimmed");
   assert.strictEqual([...fake.state.data.values()].filter(row => row.timeframe === "1m" && row.status !== "PENDING").length, 5000);
 }
 

@@ -1184,12 +1184,10 @@ fs.rmSync(tmp, { recursive: true, force: true });
   const matcherEnd = source.indexOf("function getWingoColourEventPct", matcherStart);
   assert.ok(matcherStart >= 0 && matcherEnd > matcherStart, "Colour membership helper missing");
   const matcherSandbox = { Number, String };
-  vm.runInNewContext(source.slice(matcherStart, matcherEnd) +
-    "\\nthis.matches = colourSignalMatchesNumber;", matcherSandbox);
+  vm.runInNewContext([source.slice(matcherStart, matcherEnd), "this.matches = colourSignalMatchesNumber;"].join(String.fromCharCode(10)), matcherSandbox);
   const sandbox = { Array, Number, String, Math, BigInt, Map, Set, Object,
     colourSignalMatchesNumber: matcherSandbox.matches };
-  vm.runInNewContext(source.slice(start, end) +
-    "\\nthis.estimate = estimateWingoHistoricalPicks; this.consensus = calculateWingoConsensusWeightage; this.colourPct = getWingoColourEventPct; this.colourForNumber = getWingoColourForNumber; this.colourMatches = colourSignalMatchesNumber; this.formatPct = formatWingoPct;", sandbox);
+  vm.runInNewContext([source.slice(start, end), "this.estimate = estimateWingoHistoricalPicks; this.consensus = calculateWingoConsensusWeightage; this.colourPct = getWingoColourEventPct; this.colourForNumber = getWingoColourForNumber; this.colourMatches = colourSignalMatchesNumber; this.formatPct = formatWingoPct;"].join(String.fromCharCode(10)), sandbox);
   const records = Array.from({length:120}, (_, i) => ({
     period: String(20261209000000 + i),
     number: [8, 8, 3, 5, 2, 8, 1, 7, 0, 4][i % 10]

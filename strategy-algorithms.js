@@ -140,10 +140,12 @@
     const text = String(period == null ? "" : period).replace(/\D/g, "");
     if (!text) return "";
     if (mode === "lastDigit") return text.slice(-1);
-    if (mode === "parity") return String(Number(text.slice(-1)) % 2);
+    if (mode === "parity" || mode === "mod2") return String(Number(text) % 2);
+    if (mode === "mod3") return String(Number(text) % 3);
+    if (mode === "mod5") return String(Number(text) % 5);
     let sum = 0;
     for (const digit of text) sum += Number(digit);
-    return String(sum % 10);
+    return mode === "digitSum" ? String(sum) : String(sum % 10);
   }
 
   function periodCycle(sequence, periods, targetPeriod, mode) {

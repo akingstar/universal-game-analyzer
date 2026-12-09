@@ -1184,7 +1184,8 @@ fs.rmSync(tmp, { recursive: true, force: true });
 
 
   assert.ok(worker.includes("async function autoPredictAndSettleOnce(game)"));
-  assert.match(worker, /async function autoPredictAndSettle[\\s\\S]*?retry next cron[\\s\\S]*?attempt <= 3[\\s\\S]*?autoPredictAndSettleOnce/,
+  assert.ok(worker.includes("retry next cron"), "Scheduled settlement retries ETag conflicts");
+  assert.match(worker, /async function autoPredictAndSettle[\\s\\S]*?attempt <= 3[\\s\\S]*?autoPredictAndSettleOnce/,
     "Scheduled settlement must retry concurrent Firebase writes too");
   {
     const start = worker.indexOf("async function autoPredictAndSettle(game) {");

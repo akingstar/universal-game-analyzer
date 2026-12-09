@@ -5860,9 +5860,8 @@ function summarizeWingoBsLedger(predictions, records, statsResetAt = 0) {
     const conflictedPeriods = new Set();
 
     for (const item of Array.isArray(predictions) ? predictions : []) {
-        // The canonical settled ledger stores exact-number calls as NUMBER.
-        // Their saved predicted/actual size is also a valid B/S evaluation.
-        if (!item || !["BIG_SMALL", "NUMBER"].includes(String(item.market || "").toUpperCase()) ||
+        // B/S is an independent market ledger; NUMBER predictions never count as B/S calls.
+        if (!item || String(item.market || "").toUpperCase() !== "BIG_SMALL" ||
             !/^\d+$/.test(String(item.period))) continue;
         const period = canonical(item.period);
         if (!period || !["BIG", "SMALL"].includes(

@@ -730,6 +730,7 @@ async function autoPredictAndSettle(game) {
   const perfObj = (await perfRes.json()) || {};
   if (typeof histObj !== "object" || Array.isArray(histObj) ||
       typeof lockObj !== "object" || Array.isArray(lockObj) ||
+      typeof bsLockObj !== "object" || Array.isArray(bsLockObj) ||
       typeof perfObj !== "object" || Array.isArray(perfObj)) {
     throw new Error("Firebase ledger has invalid structure; writes aborted");
   }

@@ -229,9 +229,17 @@
         if(!root.Worker)return{skipped:true,reason:"WEB_WORKERS_UNAVAILABLE"};
         const result=await new Promise(resolve=>{
           const worker=new root.Worker(workerUrl||"./engine/selection-worker.js"),id=++requestId;
-          const timeout=root.setTimeout(()=>{worker.terminate();resolve({error:"SELECTION_TIMEOUT"});},45000);
-          worker.onmessage=event=>{root.clearTimeout(timeout);worker.terminate();resolve(event.data||{});};
-          worker.onerror=()=>{root.clearTimeout(timeout);worker.terminate();resolve({error:"SELECTION_WORKER_ERROR"});};
+          selectionWorker=worker;
+          const finish=value=>{
+            root.clearTimeout(timeout);worker.terminate();
+            if(selectionWorker===worker)selectionWorker=null;
+            if(selectionResolve===finish)selectionResolve=null;
+            resolve(value);
+          };
+          selectionResolve=finish;
+          const timeout=root.setTimeout(()=>finish({error:"SELECTION_TIMEOUT"}),45000);
+          worker.onmessage=event=>finish(event.data||{});
+          worker.onerror=()=>finish({error:"SELECTION_WORKER_ERROR"});
           worker.postMessage({id,type:"DAILY_EVALUATION",timeframe,market,history:snapshot,includeHoldout:!seal});
         });
         if(result.error||result.type!=="DAILY_EVALUATION")return{skipped:true,reason:result.error||"INVALID_SELECTION_RESULT"};
@@ -270,6 +278,6 @@
     });
   }
   function setPaused(value){paused=Boolean(value);if(!paused)pump();}
-  if(root.document){root.document.addEventListener("visibilitychange",()=>setPaused(root.document.hidden));root.addEventListener("pagehide",stopWorkers);}
+  if(root.document){root.document.addEventListener("visibilitychange",()=>setPaused(root.document.hidden));root.addEventListener("pagehide",()=>{stopWorkers();if(selectionResolve)selectionResolve({error:"PAGE_HIDDEN"});});}
   root.WingoAgentOrchestrator=Object.freeze({create,enqueue,settle,persist,readAll,readById,readScope,readRecent,buildPerformance,dailySelect,dailyEvaluate,setPaused,stop:stopWorkers,maxWorkers:MAX_WORKERS});
 })(typeof window!=="undefined"?window:globalThis);

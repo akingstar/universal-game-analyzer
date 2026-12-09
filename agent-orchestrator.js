@@ -89,31 +89,52 @@
       baseline:master.prediction&&root.WingoAgentModels?root.WingoAgentModels.baseline(master.prediction,batch.market):null,
       action:master.action,status:master.prediction?"PENDING":"SKIP",agentStatus:master.status,
       reason:master.reason,signals:{votes,weights:master.weights||{}},evaluationSet:"LIVE_OOS",createdAt:new Date().toISOString(),settledAt:null};
-    await persist(row);emit({...master,timeframe:batch.timeframe,market:batch.market,period:batch.period,performance});
+    await persist(row);scheduledScopes.delete(key);emit({...master,timeframe:batch.timeframe,market:batch.market,period:batch.period,performance});
+  }
+  function failCurrentJob(slot,reason){
+    const job=slot.currentJob;slot.currentJob=null;slot.busy=false;
+    if(job){
+      const result={id:job.id,agentId:job.agentId,timeframe:job.timeframe,market:job.market,period:job.period,
+        prediction:null,confidence:null,status:"PAUSED",action:"SKIP",reason:String(reason||"WORKER_FAILED"),signals:{}};
+      const key=scopeKey(job.timeframe,job.market,job.period),batch=batches.get(key);
+      if(batch)batch.results.set(job.agentId,result);
+      saveResult(result,job).then(()=>finishBatch(key)).catch(error=>emit({status:"ERROR",reason:String(error)}));
+      emit(result);
+    }
+    pump();
   }
   function pump(){
     if(paused||root.document&&root.document.hidden)return;
-    for(const slot of workers){if(slot.busy||!queue.length)continue;const job=queue.shift();slot.busy=true;slot.worker.postMessage(job);}
+    for(const slot of workers){
+      if(slot.busy||!queue.length)continue;
+      const job=queue.shift();slot.busy=true;slot.currentJob=job;
+      try{slot.worker.postMessage(job);}catch(error){failCurrentJob(slot,error&&error.message||"WORKER_POST_FAILED");}
+    }
   }
   function stopWorkers(){workers.forEach(s=>{try{s.worker.terminate();}catch(_){}});workers=[];queue=[];batches.clear();}
   function create(workerUrl,count=MAX_WORKERS){
     stopWorkers();if(!root.Worker||!workerUrl)return{ok:false,reason:"WEB_WORKERS_UNAVAILABLE"};
     try{
       workers=Array.from({length:Math.max(1,Math.min(MAX_WORKERS,Math.floor(count)||1))},()=>{
-        const worker=new root.Worker(workerUrl),slot={worker,busy:false};
+        const worker=new root.Worker(workerUrl),slot={worker,busy:false,currentJob:null};
         worker.onmessage=event=>{
-          slot.busy=false;const data=event.data||{};
-          const job=queue.find(x=>x.id===data.id)||null;
-          const key=data.timeframe&&data.market&&data.period?scopeKey(data.timeframe,data.market,data.period):"";
-          if(key&&AGENT_IDS.includes(data.agentId)){
+          const job=slot.currentJob;slot.currentJob=null;slot.busy=false;
+          const data=event.data||{};
+          const result={...data,
+            timeframe:data.timeframe||(job&&job.timeframe),
+            market:data.market||(job&&job.market),
+            period:data.period||(job&&job.period),
+            agentId:data.agentId||(job&&job.agentId)};
+          const key=result.timeframe&&result.market&&result.period?scopeKey(result.timeframe,result.market,result.period):"";
+          if(key&&AGENT_IDS.includes(result.agentId)){
             const batch=batches.get(key);
-            if(batch)batch.results.set(data.agentId,data);
-            const pending= batch && batch.jobs.get(data.agentId);
-            if(pending)saveResult(data,pending).then(()=>finishBatch(key)).catch(error=>emit({status:"ERROR",reason:String(error)}));
+            if(batch)batch.results.set(result.agentId,result);
+            const pending=batch&&batch.jobs.get(result.agentId);
+            if(pending)saveResult(result,pending).then(()=>finishBatch(key)).catch(error=>emit({status:"ERROR",reason:String(error)}));
           }
-          emit(data);pump();
+          emit(result);pump();
         };
-        worker.onerror=error=>{slot.busy=false;emit({status:"ERROR",reason:String(error.message||"Worker error")});pump();};
+        worker.onerror=error=>failCurrentJob(slot,error&&error.message||"WORKER_ERROR");
         return slot;
       });
       paused=Boolean(root.document&&root.document.hidden);pump();return{ok:true,workers:workers.length};

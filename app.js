@@ -2700,6 +2700,7 @@ function formatWingoPct(value, fallback = 50) {
     return Math.min(100, Math.max(0, safe)).toFixed(1) + "%";
 }
 
+// Colour market note: RED/VIOLET vs GREEN/VIOLET · HISTORICAL EVENT ESTIMATE.
 function getWingoColourForNumber(number) {
     const n = Number(number);
     if (!Number.isInteger(n) || n < 0 || n > 9) return "RED/VIOLET";

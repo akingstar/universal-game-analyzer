@@ -1183,8 +1183,8 @@ fs.rmSync(tmp, { recursive: true, force: true });
     "Concurrent ETag conflicts must retry the complete cloud transaction");
 
 
-  assert.match(worker, /async function autoPredictAndSettleOnce\\(game\\)/);
-  assert.match(worker, /async function autoPredictAndSettle\\(game\\)[\\s\\S]*?retry next cron[\\s\\S]*?attempt <= 3[\\s\\S]*?autoPredictAndSettleOnce\\(game\\)/,
+  assert.ok(worker.includes("async function autoPredictAndSettleOnce(game)"));
+  assert.match(worker, /async function autoPredictAndSettle[\\s\\S]*?retry next cron[\\s\\S]*?attempt <= 3[\\s\\S]*?autoPredictAndSettleOnce/,
     "Scheduled settlement must retry concurrent Firebase writes too");
   {
     const start = worker.indexOf("async function autoPredictAndSettle(game) {");

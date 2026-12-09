@@ -1955,6 +1955,12 @@ function testCloudAndBigSmallDisplayRules() {
     "Number prediction sync must forward the experimental flag required by the Worker");
   assert.ok(source.includes('"Cloud sync issue · " + String(error && error.message || error)'),
     "Cloud status must expose the actionable failure reason");
+  assert.ok(source.includes("/predictions/snapshot?game="),
+    "Browser cloud reads must use the Worker snapshot endpoint, not direct Firebase requests");
+  assert.ok(source.includes("async function fetchWithRetry("),
+    "Browser cloud requests must retry transient network and server failures");
+  assert.ok(source.includes("function syncWingoPredictionCloud(tf)"),
+    "Concurrent cloud sync requests must be deduplicated per timeframe");
 }
 
 function testPatternMatch() {

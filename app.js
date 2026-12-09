@@ -2624,7 +2624,7 @@ function renderPredictionHistory(history) {
                 </tr></thead><tbody>${body}</tbody>
             </table>
         </div>
-        <p class="text-[9px] text-amber-300 mt-2">Historical estimate ledger only. PASS/FAIL is counted only after the exact period's trusted result arrives. No betting or guaranteed outcomes.</p>`;
+        <p class="text-[9px] text-amber-300 mt-2">Historical estimate ledger only. PASS/FAIL is counted only after the exact period's trusted result arrives. Research-only statistical analysis; no outcome is guaranteed.</p>`;
 }
 
 
@@ -5364,6 +5364,24 @@ function renderDashboardNow() {
         );
     }
     const curLatestPeriod = validLive[0] ? String(validLive[0].period) : "";
+    // Agent predictions are created only after the Worker freshness monitor confirms an advancing round.
+    if (liveFeedReady && validLive[0] && window.WingoAgentOrchestrator) {
+        const actualNumber = Number(validLive[0].number);
+        const nextPeriod = (BigInt(curLatestPeriod) + 1n).toString().padStart(curLatestPeriod.length, "0");
+        if (Number.isInteger(actualNumber) && actualNumber >= 0 && actualNumber <= 9) {
+            Promise.all(["BIG_SMALL", "NUMBER", "COLOUR"].map(market =>
+                window.WingoAgentOrchestrator.settle({
+                    timeframe: tf, market, period: curLatestPeriod,
+                    actualNumber, verified: true
+                })
+            )).then(() => Promise.all(["BIG_SMALL", "NUMBER", "COLOUR"].map(market =>
+                window.WingoAgentOrchestrator.enqueue({
+                    timeframe: tf, market, period: nextPeriod,
+                    history: validHistory.slice(-5000), trustedAdvance: true
+                })
+            ))).catch(error => console.warn("Agent orchestration safely skipped:", error));
+        }
+    }
     window.__wingoPerModelNext = window.__wingoPerModelNext || {};
     window.__wingoPerModelPeriod = window.__wingoPerModelPeriod || {};
     if (curLatestPeriod && window.__wingoPerModelPeriod[tf] !== curLatestPeriod) {

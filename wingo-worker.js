@@ -1160,7 +1160,8 @@ function normalizeStrategyHistoryRow(game, raw) {
   const strategyId = String(raw.strategyId || "").trim().slice(0, 180);
   if (!strategyId) return null;
   const id = timeframe + "|" + period + "|" + encodeURIComponent(strategyId);
-  if (String(raw.id || "") !== id) return null;
+  const legacyId = "legacy|" + id;
+  if (String(raw.id || "") !== id && String(raw.id || "") !== legacyId) return null;
   const predicted = String(raw.predicted ?? "").trim().toUpperCase();
   const validPrediction = market === "NUMBER" ? /^[0-9]$/.test(predicted) :
     market === "BIG_SMALL" ? /^(BIG|SMALL)$/.test(predicted) :
@@ -1180,9 +1181,8 @@ function normalizeStrategyHistoryRow(game, raw) {
           ? actualNumber === 0 || actualNumber === 5
           : label === "RED" ? actualNumber % 2 === 0 : actualNumber % 2 === 1);
     if ((status === "HIT") !== hit) return null;
-  } else if (actualNumber !== null) return null;
+  }
   const createdAt = Date.parse(raw.createdAt || "");
-  if (!Number.isFinite(createdAt)) return null;
   const settledAt = Date.parse(raw.settledAt || "");
   return {
     id, timeframe, period, market, strategyId,
@@ -1194,7 +1194,7 @@ function normalizeStrategyHistoryRow(game, raw) {
     sampleSize: Math.max(0, Math.min(1000000, Math.floor(Number(raw.sampleSize) || 0))),
     historicalWins: Math.max(0, Math.min(1000000, Math.floor(Number(raw.historicalWins) || 0))),
     historicalLosses: Math.max(0, Math.min(1000000, Math.floor(Number(raw.historicalLosses) || 0))),
-    createdAt: new Date(createdAt).toISOString(),
+    createdAt: Number.isFinite(createdAt) ? new Date(createdAt).toISOString() : "",
     ...(Number.isFinite(settledAt) ? { settledAt: new Date(settledAt).toISOString() } : {}),
     sourceType: String(raw.sourceType || "UNKNOWN").slice(0, 80),
     schemaVersion: 1,

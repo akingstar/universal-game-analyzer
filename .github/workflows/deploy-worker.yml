@@ -17,6 +17,21 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      - name: Validate Firebase service account secret
+        env:
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
+        run: |
+          node --input-type=module <<'NODE'
+          const raw = process.env.FIREBASE_SERVICE_ACCOUNT_JSON;
+          if (!raw) throw new Error("Missing GitHub Actions secret FIREBASE_SERVICE_ACCOUNT_JSON");
+          let account;
+          try { account = JSON.parse(raw); }
+          catch { throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON must be valid service-account JSON"); }
+          if (!account.client_email || !account.private_key)
+            throw new Error("Firebase service account JSON must include client_email and private_key");
+          console.log("Firebase service account secret is configured; credential contents were not printed.");
+          NODE
+
       - name: Deploy Cloudflare Worker
         uses: cloudflare/wrangler-action@v3
         with:
@@ -26,8 +41,10 @@ jobs:
           wranglerVersion: "4.171.0"
           secrets: |
             WINGOBOT_API_KEY
+            FIREBASE_SERVICE_ACCOUNT_JSON
         env:
           WINGOBOT_API_KEY: ${{ secrets.WINGOBOT_API_KEY }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
       - name: Verify advancing 30s and 1m feeds
         env:
           WORKER_URL: https://quant-wingo-proxy.akingstar205.workers.dev
@@ -101,6 +118,45 @@ jobs:
               legacyPerformance: body.legacyPerformance.length,
               indexedPerformance: body.indexedPerformance.length,
               fetchedAt: body.fetchedAt
+            }));
+          }
+          NODE
+
+      - name: Verify strategy history cloud backup endpoints
+        env:
+          WORKER_URL: https://quant-wingo-proxy.akingstar205.workers.dev
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.WORKER_URL;
+          for (const game of ["30s", "1m"]) {
+            const headers = {
+              "Origin": "https://akingstar.github.io",
+              "Accept": "application/json"
+            };
+            const snapshotResponse = await fetch(base + "/strategy-history/snapshot?game=" + game, {
+              headers, signal: AbortSignal.timeout(20000), cache: "no-store"
+            });
+            const snapshot = await snapshotResponse.json();
+            if (!snapshotResponse.ok || snapshot?.ok !== true ||
+                snapshot.game !== game || !Array.isArray(snapshot.rows)) {
+              throw new Error(game + " strategy snapshot failed: HTTP " +
+                snapshotResponse.status + " · " + String(snapshot?.error || "invalid snapshot"));
+            }
+            const syncResponse = await fetch(base + "/strategy-history/sync?game=" + game, {
+              method: "POST",
+              headers: { ...headers, "Content-Type": "application/json" },
+              body: JSON.stringify({ rows: [] }),
+              signal: AbortSignal.timeout(20000), cache: "no-store"
+            });
+            const sync = await syncResponse.json();
+            if (!syncResponse.ok || sync?.ok !== true || sync.game !== game ||
+                !Number.isInteger(sync.total) || sync.total < 0) {
+              throw new Error(game + " strategy no-op sync failed: HTTP " +
+                syncResponse.status + " · " + String(sync?.error || "invalid response"));
+            }
+            console.log(JSON.stringify({
+              game, snapshotRows: snapshot.rows.length,
+              syncTotal: sync.total, noOp: true
             }));
           }
           NODE

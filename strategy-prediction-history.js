@@ -340,9 +340,18 @@
       shown.map(row => '<tr class="border-t border-slate-800"><td class="p-2 whitespace-nowrap">' + escapeHtml(new Date(row.createdAt).toLocaleString()) + '</td><td class="p-2 font-mono">' + escapeHtml(row.period) + '</td><td class="p-2">' + escapeHtml(row.market) + '</td><td class="p-2">' + escapeHtml(row.strategyName) + '</td><td class="p-2 font-bold text-cyan-300">' + escapeHtml(row.predicted) + '</td><td class="p-2">' + escapeHtml(row.actual || "—") + '</td><td class="p-2 font-bold ' + (row.status === "HIT" ? 'text-emerald-300' : row.status === "MISS" ? 'text-rose-300' : 'text-amber-300') + '">' + escapeHtml(row.status) + '</td><td class="p-2">' + row.sampleSize + '</td></tr>').join("") +
       '</tbody></table></div><p class="px-2 py-2 text-[9px] text-slate-500">Showing ' + shown.length + ' of ' + visible.length + ' matching records. CSV exports all filtered records.</p>' :
       '<p class="p-3 text-xs text-slate-500">No saved strategy predictions match these filters yet.</p>';
-    if (statusHost) statusHost.textContent = rows.length
-      ? rows.length + " saved predictions · " + rows.filter(row => row.status === "PENDING").length + " awaiting actual result · IndexedDB local storage"
-      : "Ready · New verified live strategy signals will be tracked from now on.";
+    if (statusHost) {
+      const relevant = ["30s", "1m"].map(tf => cloudSyncStatus.get(tf)).filter(Boolean);
+      const failedCloud = relevant.find(item => item.ok === false);
+      const cloudLabel = failedCloud
+        ? " · Cloud backup unavailable (local data safe): " + String(failedCloud.error || "sync error").slice(0, 90)
+        : relevant.length === 2 && relevant.every(item => item.ok)
+          ? " · Cloud backup verified"
+          : " · Cloud backup syncing";
+      statusHost.textContent = rows.length
+        ? rows.length + " saved predictions · " + rows.filter(row => row.status === "PENDING").length + " awaiting actual result · IndexedDB" + cloudLabel
+        : "Ready · New verified live strategy signals will be tracked from now on." + cloudLabel;
+    }
   }
 
   async function refresh() {
@@ -409,12 +418,143 @@
       if (changed) {
         await trim();
         await refresh();
+        syncCloud(timeframe);
       }
     } catch (error) {
       const status = root.document && root.document.getElementById("strategyPredictionStatus");
       if (status) status.textContent = "Strategy history sync error: " + error.message;
       if (root.console && root.console.warn) root.console.warn("Strategy prediction history:", error);
     }
+  }
+
+
+  const CLOUD_WORKER_BASE = "https://quant-wingo-proxy.akingstar205.workers.dev";
+  const cloudSyncInFlight = new Map();
+  const cloudSyncStatus = new Map();
+
+  function isSettled(row) {
+    return Boolean(row && ["HIT", "MISS", "EXPIRED"].includes(String(row.status || "").toUpperCase()));
+  }
+
+  async function mergeCloudRowsIntoLocal(timeframe, cloudRows) {
+    const incoming = (Array.isArray(cloudRows) ? cloudRows : []).filter(row => {
+      if (!row || row.timeframe !== timeframe || !canonicalPeriod(row.period)) return false;
+      const market = normalizeMarket(row.market);
+      const expectedId = timeframe + "|" + canonicalPeriod(row.period) + "|" + encodeURIComponent(String(row.strategyId || ""));
+      return market && normalizeSignal(market, row.predicted) &&
+        (row.id === expectedId || row.id === "legacy|" + expectedId);
+    });
+    if (!incoming.length) return 0;
+    const database = await openDb();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction(STORE, "readwrite");
+      const store = transaction.objectStore(STORE);
+      const request = store.getAll();
+      let changed = 0;
+      request.onsuccess = () => {
+        const local = new Map((request.result || []).map(row => [row.id, row]));
+        incoming.forEach(cloudRow => {
+          const previous = local.get(cloudRow.id);
+          if (!previous) {
+            store.add(cloudRow);
+            changed++;
+            return;
+          }
+          if (previous.predicted !== cloudRow.predicted ||
+              previous.market !== cloudRow.market ||
+              previous.strategyId !== cloudRow.strategyId) return;
+          if (previous.status === "PENDING" && isSettled(cloudRow) &&
+              (cloudRow.status === "EXPIRED" ||
+               (Number.isInteger(cloudRow.actualNumber) && cloudRow.actualNumber >= 0 && cloudRow.actualNumber <= 9))) {
+            store.put({ ...previous, ...cloudRow, createdAt: previous.createdAt || cloudRow.createdAt });
+            changed++;
+          }
+        });
+      };
+      transaction.oncomplete = () => resolve(changed);
+      transaction.onerror = () => reject(transaction.error || new Error("Cloud strategy history restore failed"));
+      transaction.onabort = () => reject(transaction.error || new Error("Cloud strategy history restore aborted"));
+    });
+  }
+
+  async function strategyCloudRequest(url, options = {}) {
+    if (typeof root.fetch !== "function") throw new Error("Browser fetch is unavailable");
+    const response = await root.fetch(url, {
+      ...options,
+      cache: "no-store",
+      headers: { "Accept": "application/json", ...(options.headers || {}) }
+    });
+    let body = null;
+    try { body = await response.json(); } catch (_) {}
+    if (!response.ok || !body || body.ok !== true)
+      throw new Error(String(body && body.error || "Strategy cloud HTTP " + response.status).slice(0, 220));
+    return body;
+  }
+
+  function syncCloud(timeframe) {
+    if (!["30s", "1m"].includes(timeframe)) return Promise.resolve({ ok: false, error: "Invalid timeframe" });
+    if (cloudSyncInFlight.has(timeframe)) return cloudSyncInFlight.get(timeframe);
+    const task = (async () => {
+      const snapshotUrl = CLOUD_WORKER_BASE + "/strategy-history/snapshot?game=" + encodeURIComponent(timeframe);
+      const snapshot = await strategyCloudRequest(snapshotUrl);
+      if (snapshot.game !== timeframe || !Array.isArray(snapshot.rows))
+        throw new Error("Strategy cloud snapshot shape is invalid");
+      await mergeCloudRowsIntoLocal(timeframe, snapshot.rows);
+      await trim();
+      const localRows = (await readAll()).filter(row => row && row.timeframe === timeframe);
+      const cloudById = new Map(snapshot.rows.map(row => [row.id, row]));
+      const conflicts = localRows.filter(row => {
+        const cloudRow = cloudById.get(row.id);
+        if (!cloudRow) return false;
+        if (row.predicted !== cloudRow.predicted || row.market !== cloudRow.market ||
+            row.strategyId !== cloudRow.strategyId) return true;
+        return isSettled(row) && isSettled(cloudRow) &&
+          (row.status !== cloudRow.status || row.actualNumber !== cloudRow.actualNumber);
+      });
+      const upload = localRows.filter(row => {
+        const cloudRow = cloudById.get(row.id);
+        if (!cloudRow) return true;
+        return row.predicted === cloudRow.predicted && row.market === cloudRow.market &&
+          row.strategyId === cloudRow.strategyId && row.status !== "PENDING" &&
+          cloudRow.status === "PENDING";
+      });
+      let uploaded = 0;
+      for (let offset = 0; offset < upload.length; offset += 200) {
+        const batch = upload.slice(offset, offset + 200);
+        const result = await strategyCloudRequest(CLOUD_WORKER_BASE + "/strategy-history/sync?game=" + encodeURIComponent(timeframe), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ rows: batch })
+        });
+        if (result.game !== timeframe) throw new Error("Strategy cloud sync timeframe mismatch");
+        uploaded += batch.length;
+      }
+      const verified = await strategyCloudRequest(snapshotUrl);
+      const verifiedById = new Map(verified.rows.map(row => [row.id, row]));
+      for (const row of upload) {
+        const saved = verifiedById.get(row.id);
+        if (!saved || saved.predicted !== row.predicted ||
+            (row.status !== "PENDING" &&
+             (saved.status !== row.status || saved.actualNumber !== row.actualNumber))) {
+          throw new Error("Strategy cloud read-back verification failed for period " + row.period);
+        }
+      }
+      const status = { ok: conflicts.length === 0, timeframe, local: localRows.length,
+        cloud: verified.rows.length, uploaded, restored: snapshot.rows.length,
+        conflicts: conflicts.length,
+        ...(conflicts.length ? { error: conflicts.length + " local/cloud conflict(s) preserved without overwrite" } : {}) };
+      cloudSyncStatus.set(timeframe, status);
+      await refresh();
+      return status;
+    })().catch(error => {
+      const status = { ok: false, timeframe, error: String(error && error.message || error).slice(0, 220) };
+      cloudSyncStatus.set(timeframe, status);
+      if (root.console && root.console.warn) root.console.warn(timeframe + " strategy cloud backup:", error);
+      refresh();
+      return status;
+    }).finally(() => cloudSyncInFlight.delete(timeframe));
+    cloudSyncInFlight.set(timeframe, task);
+    return task;
   }
 
   let migrationInFlight = null;
@@ -590,7 +730,10 @@
     });
     const exportButton = root.document.getElementById("strategyHistoryExportCsv");
     if (exportButton) exportButton.addEventListener("click", exportCsv);
-    migrateLegacyFromLocalStorage().then(() => refresh()).catch(error => {
+    migrateLegacyFromLocalStorage().then(async () => {
+      await Promise.all(["30s", "1m"].map(timeframe => syncCloud(timeframe)));
+      await refresh();
+    }).catch(error => {
       if (root.console && root.console.warn) root.console.warn("Legacy prediction migration:", error);
       refresh();
     });
@@ -598,7 +741,7 @@
 
   root.WingoStrategyHistory = {
     canonicalPeriod, normalizeMarket, normalizeSignal, outcomeFor,
-    buildScoreboard, csv, record, settle, trim, clear, refresh, process,
+    buildScoreboard, csv, record, settle, trim, clear, refresh, process, syncCloud,
     migrateLegacyFromLocalStorage, init
   };
   if (root.document) {

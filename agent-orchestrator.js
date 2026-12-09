@@ -136,7 +136,18 @@
       const hit=root.WingoAgentModels?root.WingoAgentModels.hit(row.predicted,actualNumber,market):
         (market==="NUMBER"?Number(row.predicted)===actualNumber:market==="BIG_SMALL"?row.predicted===(actualNumber>=5?"BIG":"SMALL"):row.predicted==="VIOLET"?(actualNumber===0||actualNumber===5):row.predicted==="RED"?actualNumber%2===0:actualNumber%2===1);
       const actual=market==="NUMBER"?String(actualNumber):market==="BIG_SMALL"?(actualNumber>=5?"BIG":"SMALL"):actualNumber%2===0?"RED":"GREEN";
-      await persist({...row,actual,actualNumber,hit,status:hit?"HIT":"MISS",settledAt:new Date().toISOString()});
+      const prior=all.filter(x=>x.agentId===row.agentId&&x.timeframe===timeframe&&x.market===market&&x.period!==target&&(x.status==="HIT"||x.status==="MISS"))
+        .sort((a,b)=>BigInt(a.period)>BigInt(b.period)?-1:1)[0];
+      const notes=[];
+      if(row.patternBadge==="NAYA")notes.push("NAYA pattern: no exact prior echo was found when this candidate was generated.");
+      if(row.agentId==="streak"&&row.signals&&Number.isFinite(Number(row.signals.runLength)))
+        notes.push("Streak model used a run length of "+Number(row.signals.runLength)+"; the candidate "+(hit?"matched":"missed")+" the verified result.");
+      if(row.agentId==="regime"&&prior&&prior.signals&&prior.signals.regime&&row.signals&&row.signals.regime&&prior.signals.regime!==row.signals.regime)
+        notes.push("Regime label changed from "+prior.signals.regime+" to "+row.signals.regime+" between these predictions.");
+      if(!notes.length)notes.push(hit?"Candidate matched the verified outcome.":"Candidate did not match the verified outcome; no unsupported causal explanation is asserted.");
+      const postMortem={prediction:row.predicted,actual,outcome:hit?"HIT":"MISS",signals:row.signals||[],notes,
+        summary:notes.join(" "),learningSummary:"One fresh out-of-sample observation recorded; Master weights change only through accumulated baseline-adjusted evidence."};
+      await persist({...row,actual,actualNumber,hit,status:hit?"HIT":"MISS",postMortem,settledAt:new Date().toISOString()});
     }
     emit({type:"SETTLED",timeframe,market,period:target,settled:matches.length});return{settled:matches.length,skipped:false};
   }

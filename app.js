@@ -2362,8 +2362,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
                 number,
                 top3Numbers: Array.isArray(modelResult.top3)
                     ? modelResult.top3.slice(0, 3) : [number],
-                size: ["BIG", "SMALL"].includes(String(record.size || "").trim().toUpperCase())
-                    ? String(record.size).trim().toUpperCase() : number >= 5 ? "BIG" : "SMALL",
+                size: number >= 5 ? "BIG" : "SMALL",
                 colour,
                 status: "PENDING",
                 sampleSize: sample.length,

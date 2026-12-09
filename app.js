@@ -1525,22 +1525,22 @@ async function syncWingoPredictionCloud(tf) {
             : [];
 
         const lockedPath = "locked/" + tf;
+        const bsLockedPath = "locked_bs/" + tf + "/byPeriod";
         const performancePath = "performance/" + tf;
 
         const [
-            legacyLocked,
-            indexedLocked,
-            legacyPerformance,
-            indexedPerformance
+            legacyLocked, indexedLocked, remoteBsLocked,
+            legacyPerformance, indexedPerformance
         ] = await Promise.all([
             readRemote(lockedPath, 500),
             readRemote(lockedPath + "/byPeriod", 500),
+            readRemote(bsLockedPath, 1000),
             readRemote(performancePath, 2000),
             readRemote(performancePath + "/byPeriod", 2000)
         ]);
 
         const locked = mergeRows(
-            [...legacyLocked, ...indexedLocked],
+            [...legacyLocked, ...indexedLocked, ...remoteBsLocked],
             localLocked
         );
 
@@ -1620,7 +1620,11 @@ async function syncWingoPredictionCloud(tf) {
                 .filter(item => item && /^\d+$/.test(String(item.period ?? "")))
                 .map(item => BigInt(String(item.period)).toString())
         );
+        const cloudKnownBsPeriods = new Set(remoteBsLocked
+            .filter(item => item && /^\d+$/.test(String(item.period ?? "")))
+            .map(item => BigInt(String(item.period)).toString()));
         const cloudCandidates = locked
+            .filter(item => String(item.market || "NUMBER").toUpperCase() === "NUMBER")
             .filter(item => {
                 if (!item || !/^\d+$/.test(String(item.period ?? ""))) return false;
                 return !cloudKnownPeriods.has(BigInt(String(item.period)).toString());
@@ -1639,17 +1643,28 @@ async function syncWingoPredictionCloud(tf) {
                 createdAt: item.createdAt,
                 evaluatedAt: item.evaluatedAt
             }));
+        const cloudBsCandidates = locked
+            .filter(item => String(item.market || "").toUpperCase() === "BIG_SMALL")
+            .filter(item => item && /^\d+$/.test(String(item.period ?? "")) &&
+                !cloudKnownBsPeriods.has(BigInt(String(item.period)).toString()))
+            .map(item => ({
+                period: String(item.period), number: item.number, size: item.size,
+                status: item.status, market: "BIG_SMALL", experimental: item.experimental === true,
+                model: String(item.model || ""), validationScore: item.validationScore,
+                sampleSize: item.sampleSize, actualNumber: item.actualNumber,
+                createdAt: item.createdAt, evaluatedAt: item.evaluatedAt
+            }));
         let pushResult = {
-            lockedAccepted: 0, performanceVerified: 0,
+            lockedAccepted: 0, bigSmallAccepted: 0, performanceVerified: 0,
             latestPeriod: null, nextPeriod: null
         };
-        if (cloudCandidates.length) {
+        if (cloudCandidates.length || cloudBsCandidates.length) {
             const pushResponse = await fetchWithTimeout(
                 WINGO_HISTORY_URL + "/predictions/sync?game=" + encodeURIComponent(tf),
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ locked: cloudCandidates })
+                    body: JSON.stringify({ locked: cloudCandidates, lockedBS: cloudBsCandidates })
                 },
                 10000
             );
@@ -1664,14 +1679,15 @@ async function syncWingoPredictionCloud(tf) {
             ? await Promise.all([
                 readRemote(lockedPath, 500),
                 readRemote(lockedPath + "/byPeriod", 500),
+                readRemote(bsLockedPath, 1000),
                 readRemote(performancePath, 2000),
                 readRemote(performancePath + "/byPeriod", 2000)
             ])
-            : [legacyLocked, indexedLocked, legacyPerformance, indexedPerformance];
-        const [cloudLegacyLocked, cloudIndexedLocked, cloudLegacyPerformance, cloudIndexedPerformance] =
+            : [legacyLocked, indexedLocked, remoteBsLocked, legacyPerformance, indexedPerformance];
+        const [cloudLegacyLocked, cloudIndexedLocked, cloudBsLocked, cloudLegacyPerformance, cloudIndexedPerformance] =
             cloudSnapshot;
         const cloudLocked = mergeRows(
-            [...cloudLegacyLocked, ...cloudIndexedLocked], [], false
+            [...cloudLegacyLocked, ...cloudIndexedLocked, ...cloudBsLocked], [], false
         );
         const cloudLockedPerformance = cloudLocked
             .filter(item => ["MATCH", "MISS"].includes(String(item.status || "").toUpperCase()))
@@ -1706,6 +1722,7 @@ async function syncWingoPredictionCloud(tf) {
             ok: true, local: false, timeframe: tf,
             locked: cloudLocked.length, performance: cloudPerformance.length,
             lockedWritten: Number(pushResult.lockedAccepted) || 0,
+            bigSmallWritten: Number(pushResult.bigSmallAccepted) || 0,
             performanceWritten: Number(pushResult.performanceVerified) || 0,
             cloudLatestPeriod: pushResult.latestPeriod || null,
             cloudNextPeriod: pushResult.nextPeriod || null

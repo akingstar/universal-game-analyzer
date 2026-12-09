@@ -16,10 +16,23 @@ function weightedCounts(rows,market,decay=.985){
  return out;
 }
 function frequency(rows,market){
- const counts=weightedCounts(rows,market),classes=classesFor(market),n=rows.length;
- const priors=Object.fromEntries(classes.map(c=>[c,market==="NUMBER"?.5:market==="BIG_SMALL"?1: c==="VIOLET"?.5:1]));
- const scores={};classes.forEach(c=>scores[c]=(counts[c]+priors[c])/(n+classes.reduce((s,k)=>s+priors[k],0)));
- return choose(scores);
+ const counts=weightedCounts(rows,market),classes=classesFor(market),n=rows.length,scores={};
+ if(market==="BIG_SMALL"){
+  const big=counts.BIG,small=counts.SMALL,total=big+small+2;
+  scores.BIG=(big+1)/total;scores.SMALL=(small+1)/total;
+  return {...choose(scores),posterior:{type:"BETA",alpha:big+1,beta:small+1}};
+ }
+ if(market==="COLOUR"){
+  const red=counts.RED,green=counts.GREEN,total=red+green+2;
+  scores.RED=(red+1)/total;scores.GREEN=(green+1)/total;
+  scores.VIOLET=(counts.VIOLET+1)/(n+5);
+  scores["RED/VIOLET"]=(counts["RED/VIOLET"]+1)/(n+10);
+  scores["GREEN/VIOLET"]=(counts["GREEN/VIOLET"]+1)/(n+10);
+  return {...choose(scores),posterior:{type:"BETA+EVENT_BETA",redAlpha:red+1,greenBeta:green+1,violetAlpha:counts.VIOLET+1,violetBeta:n-counts.VIOLET+4}};
+ }
+ const prior=.5,total=classes.reduce((s,k)=>s+counts[k]+prior,0);
+ classes.forEach(k=>scores[k]=(counts[k]+prior)/total);
+ return {...choose(scores),posterior:{type:"DIRICHLET",prior:.5,classes:classes.length}};
 }
 function markov(rows,market){
  const seq=rows.map(r=>label(r.number,market)),classes=classesFor(market),scores=Object.fromEntries(classes.map(c=>[c,0]));
@@ -64,30 +77,47 @@ function streak(rows,market){
  if(run>=2){const others=Object.keys(scores).filter(k=>k!==last);if(others.length){scores[last]*=1/Math.sqrt(run);others.forEach(k=>scores[k]+=Math.min(.25,run*.025)/others.length);}}
  let alternations=0;for(let i=seq.length-1;i>0&&seq[i]!==seq[i-1];i--)alternations++;
  if(alternations>=3){const candidate=seq.at(-2);scores[candidate]=(scores[candidate]||0)+.15;}
- return {...choose(scores),runLength:run,alternationLength:alternations,support:following};
+ let staircase=null,mirror=null;
+ if(market==="NUMBER"&&rows.length>=3){
+  const a=rows.at(-3).number,b=rows.at(-2).number,d=rows.at(-1).number;
+  if(b-a===d-b&&Math.abs(d-b)===1){staircase=String((d+(d-b)+10)%10);scores[staircase]+=.3;}
+  if(a===d&&a!==b){mirror=String(b);scores[mirror]+=.25;}
+ }
+ return {...choose(scores),runLength:run,alternationLength:alternations,staircase,mirror,support:following};
 }
 function indicator(rows,market){
- if(rows.length<20)return null;
+ if(rows.length<30)return null;
  const values=rows.map(r=>r.number),mean=a=>a.reduce((s,v)=>s+v,0)/Math.max(1,a.length);
+ const emaSeries=(a,p)=>{if(!a.length)return[];let v=a[0],k=2/(p+1),out=[v];for(let i=1;i<a.length;i++){v=a[i]*k+v*(1-k);out.push(v);}return out;};
+ const ema=(a,p)=>emaSeries(a,p).at(-1)||0;
  const last=values.at(-1),sma5=mean(values.slice(-5)),sma14=mean(values.slice(-14));
- const ema=(a,p)=>{let v=a[0],k=2/(p+1);for(let i=1;i<a.length;i++)v=a[i]*k+v*(1-k);return v;};
- const fast=ema(values.slice(-30),9),slow=ema(values.slice(-30),21);
+ const series=values.slice(-40),fastSeries=emaSeries(series,9),fast=fastSeries.at(-1),slow=ema(series,21);
+ const dema=2*fast-ema(fastSeries,9);
  const deltas=values.slice(-15).slice(1).map((v,i)=>v-values.slice(-15)[i]);
  const gains=deltas.filter(v=>v>0).reduce((s,v)=>s+v,0),losses=-deltas.filter(v=>v<0).reduce((s,v)=>s+v,0);
  const rsi=losses?100-100/(1+gains/losses):50;
- const momentum=sma5-sma14+(fast-slow)*.5;
+ const last20=values.slice(-20),bbMean=mean(last20),bbStd=Math.sqrt(mean(last20.map(v=>(v-bbMean)**2))),bollingerZ=bbStd?(last-bbMean)/bbStd:0;
+ const range=values.slice(-30),low=Math.min(...range),high=Math.max(...range),fib618=low+(high-low)*.618;
+ const momentum=sma5-sma14+(fast-slow)*.5+(dema-fast)*.25;
  const sequence=rows.map(r=>label(r.number,market));
  const macd=alg.macdSignal&&alg.macdSignal(sequence,12,26,9);
  const autocorrelation=alg.autocorrelationLag&&alg.autocorrelationLag(sequence,1);
- if(market==="NUMBER"){const target=Math.max(0,Math.min(9,Math.round(last+momentum*.35)));const scores={};classesFor(market).forEach(c=>scores[c]=Math.exp(-Math.abs(Number(c)-target)/1.8));[macd,autocorrelation].filter(v=>v!==null&&v!==undefined).forEach(v=>{if(v in scores)scores[v]+=.2;});return {...choose(scores),rsi,momentum,macd,autocorrelation,support:rows.length,reused:["macdSignal","autocorrelationLag"]};}
+ if(market==="NUMBER"){
+  let target=Math.round(last+momentum*.35+(bollingerZ>1.5?-.5:bollingerZ< -1.5?.5:0));
+  if(Number.isFinite(fib618)&&high>low&&Math.abs(target-fib618)<1)target=Math.round(fib618);
+  target=Math.max(0,Math.min(9,target));
+  const scores={};classesFor(market).forEach(k=>scores[k]=Math.exp(-Math.abs(Number(k)-target)/1.8));
+  [macd,autocorrelation].filter(v=>v!==null&&v!==undefined).forEach(v=>{if(v in scores)scores[v]+=.2;});
+  return {...choose(scores),rsi,momentum,dema,bollingerZ,fib618,macd,autocorrelation,support:rows.length,reused:["macdSignal","autocorrelationLag"]};
+ }
  const binary=rows.map(r=>market==="BIG_SMALL"?(r.number>=5?1:0):(r.number%2===0?1:0));
  const trend=ema(binary.slice(-30),8)-ema(binary.slice(-30),21);
- let one=(binary.at(-1)+trend*.7+(rsi-50)/100)>0.5?1:0;
+ let one=(binary.at(-1)+trend*.7+(rsi-50)/100+(dema-last)/20)>0.5?1:0;
  if(Math.abs(momentum)<.15)one=mean(binary.slice(-10))>=.5?1:0;
  const pred=market==="BIG_SMALL"?(one?"BIG":"SMALL"):(one?"RED":"GREEN");
- const scores=Object.fromEntries(classesFor(market).map(c=>[c,c===pred?.62:c==="VIOLET"?.12:.26]));
+ const scores=Object.fromEntries(classesFor(market).map(k=>[k,k===pred?.62:k==="VIOLET"?.12:.26]));
  [macd,autocorrelation].filter(v=>v!==null&&v!==undefined).forEach(v=>{if(v in scores)scores[v]+=.2;});
- return {...choose(scores),rsi,momentum,macd,autocorrelation,support:rows.length,reused:["macdSignal","autocorrelationLag"]};
+ return {...choose(scores),rsi,momentum,dema,bollingerZ,fib618,macd,autocorrelation,support:rows.length,reused:["RSI","EMA","SMA","DEMA","MACD","Bollinger","Fibonacci","momentum"]};
 }
 function regime(rows,market){
  if(rows.length<30)return null;
@@ -112,13 +142,14 @@ function gap(rows,market){
 }
 function ml(rows,market){
  if(rows.length<40||!alg.naiveBayesProbability)return null;
- const scores={};const classes=classesFor(market);
- classes.forEach(c=>{
-  const seq=rows.map(r=>hit(c,r.number,market)?1:0);
-  const p1=alg.naiveBayesProbability(seq,seq.length),p2=alg.decisionStumpProbability(seq,seq.length),p3=alg.onlinePerceptronProbability(seq,seq.length);
-  scores[c]=(p1+p2+p3)/3;
+ const scores={},classes=classesFor(market);
+ classes.forEach(k=>{
+  const seq=rows.map(r=>hit(k,r.number,market)?1:0),index=seq.length;
+  const p1=alg.naiveBayesProbability(seq,index),p2=alg.decisionStumpProbability(seq,index),p3=alg.onlinePerceptronProbability(seq,index);
+  const p4=alg.stackingProbability?alg.stackingProbability(seq,index):.5;
+  scores[k]=(p1+p2+p3+p4)/4;
  });
- return {...choose(scores),models:["Naive Bayes","Decision Stump","Online Perceptron"],support:rows.length};
+ return {...choose(scores),models:["Logistic/Stacking","Naive Bayes","Decision Stump","Online Perceptron"],support:rows.length};
 }
 function periodMath(rows,market,targetPeriod){
  if(rows.length<20||!alg.periodCycle)return null;

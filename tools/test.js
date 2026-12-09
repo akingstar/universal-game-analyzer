@@ -169,7 +169,7 @@ async function saveWingoHistory(tf, records) {
   assert.match(workerSource, /fetchUpstreamWithRetry\(game, env\)/);
   assert.match(workerSource, /function buildCachedHistoryPayload/);
   assert.ok(workerSource.includes("readCachedHistoryPayload(game, detail)"));
-  assert.match(workerSource, /source: "firebase-cache"/);
+  assert.ok(workerSource.includes('source:"firebase-cache"'));
   assert.match(workerSource, /status: 502/);
   assert.doesNotMatch(workerSource, /No cached history fallback is used/);
   assert.ok(workerSource.includes("isUpstreamSnapshotMergeable(upstreamValidation.latestPeriod, existing)"));

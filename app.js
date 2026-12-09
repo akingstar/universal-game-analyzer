@@ -417,6 +417,10 @@ function classifyTrend(history) {
 }
 
 function calculateHistoricalBacktest(records) {
+    if (Array.isArray(records)) {
+        const cached = calculateHistoricalBacktest.__cache?.get(records);
+        if (cached) return cached;
+    }
     const byPeriod = new Map();
     const conflicting = new Set();
 
@@ -495,7 +499,13 @@ function calculateHistoricalBacktest(records) {
         };
     }
 
-    return { ...strategies[7], strategies };
+    const result = { ...strategies[7], strategies };
+    if (Array.isArray(records)) {
+        const cache = calculateHistoricalBacktest.__cache ||
+            (calculateHistoricalBacktest.__cache = new WeakMap());
+        cache.set(records, result);
+    }
+    return result;
 }
 function updateSettings() {
     // Betting configuration is disabled; legacy saved state remains untouched.
@@ -3019,23 +3029,26 @@ window.__strategyMetaCache = window.__strategyMetaCache || {};
 window.__strategyCardsCache = window.__strategyCardsCache || {};
 
 function makeStrategyHistoryCacheKey(records, timeframe) {
-    const rows = (Array.isArray(records) ? records : []).map(r => [
-        String(r?.period ?? ""),
-        String(r?.number ?? ""),
-        String(r?.color ?? ""),
-        String(r?.colour ?? "")
-    ]);
-    const source = JSON.stringify(rows);
+    const rows = Array.isArray(records) ? records : [];
     let hashA = 2166136261;
     let hashB = 5381;
+    const add = value => {
+        const part = String(value ?? "") + "\\u001f";
+        for (let i = 0; i < part.length; i++) {
+            const code = part.charCodeAt(i);
+            hashA = Math.imul(hashA ^ code, 16777619);
+            hashB = (Math.imul(hashB, 33) ^ code) >>> 0;
+        }
+    };
 
-    for (let i = 0; i < source.length; i++) {
-        const code = source.charCodeAt(i);
-        hashA = Math.imul(hashA ^ code, 16777619);
-        hashB = (Math.imul(hashB, 33) ^ code) >>> 0;
+    for (const row of rows) {
+        add(row?.period);
+        add(row?.number);
+        add(row?.color);
+        add(row?.colour);
     }
 
-    return "strategy-cards-v2:" + String(timeframe || "30s") + ":" + rows.length + ":" +
+    return "strategy-cards-v3:" + String(timeframe || "30s") + ":" + rows.length + ":" +
         (hashA >>> 0).toString(36) + ":" + hashB.toString(36);
 }
 
@@ -3334,11 +3347,6 @@ function renderStrategyHistory(records, baseBet) {
     if (!host) return;
     window.__wingoLastCards = [];
     const tfKey = globalState?.activeTimeframe || "30s";
-    renderWingoTimeAnalysis(records, tfKey);
-    const patternHistory = (Array.isArray(records) ? records : [])
-        .filter(row => row && /^\\d+$/.test(String(row.period)) &&
-            Number.isInteger(Number(row.number)) && Number(row.number) >= 0 && Number(row.number) <= 9);
-    if (window.WingoPatternMatch) window.WingoPatternMatch.render(patternHistory, tfKey);
     const cacheKey = makeStrategyHistoryCacheKey(records, tfKey);
     if (window.__strategyHtmlCache[cacheKey]) {
         if (host.innerHTML !== window.__strategyHtmlCache[cacheKey]) {
@@ -3353,6 +3361,13 @@ function renderStrategyHistory(records, baseBet) {
         applyStrategyMeta(window.__strategyMetaCache[cacheKey]);
         return;
     }
+
+    // Expensive descriptive panels only run when the underlying history changes.
+    renderWingoTimeAnalysis(records, tfKey);
+    const patternHistory = (Array.isArray(records) ? records : [])
+        .filter(row => row && /^\\d+$/.test(String(row.period)) &&
+            Number.isInteger(Number(row.number)) && Number(row.number) >= 0 && Number(row.number) <= 9);
+    if (window.WingoPatternMatch) window.WingoPatternMatch.render(patternHistory, tfKey);
 
     const valid = (Array.isArray(records) ? records : [])
         .filter(r =>
@@ -5422,6 +5437,12 @@ function renderDashboardNow() {
         ? latestWingoRecordsByTimeframe[tf] : rawLive;
 
     const normalizeRecords = source => {
+        const cache = window.__wingoNormalizedRecordsCache ||
+            (window.__wingoNormalizedRecordsCache = new WeakMap());
+        if (Array.isArray(source)) {
+            const cached = cache.get(source);
+            if (cached) return cached;
+        }
         const byPeriod = new Map();
         for (const record of Array.isArray(source) ? source : []) {
             if (!record || typeof record !== "object") continue;
@@ -5442,10 +5463,12 @@ function renderDashboardNow() {
             };
             byPeriod.set(normalized.period, normalized);
         }
-        return [...byPeriod.values()].sort((a, b) => {
+        const normalizedRows = [...byPeriod.values()].sort((a, b) => {
             const x = BigInt(a.period), y = BigInt(b.period);
             return x > y ? -1 : x < y ? 1 : 0;
         });
+        if (Array.isArray(source)) cache.set(source, normalizedRows);
+        return normalizedRows;
     };
 
     const validHistory = normalizeRecords(historySource);

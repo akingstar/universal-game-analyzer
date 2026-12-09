@@ -5907,7 +5907,10 @@ function summarizeWingoBsLedger(predictions, records, statsResetAt = 0) {
     const conflictedPeriods = new Set();
 
     for (const item of Array.isArray(predictions) ? predictions : []) {
-        if (!item || item.market !== "BIG_SMALL" || !/^\d+$/.test(String(item.period))) continue;
+        // The canonical settled ledger stores exact-number calls as NUMBER.
+        // Their saved predicted/actual size is also a valid B/S evaluation.
+        if (!item || !["BIG_SMALL", "NUMBER"].includes(String(item.market || "").toUpperCase()) ||
+            !/^\d+$/.test(String(item.period))) continue;
         const period = canonical(item.period);
         if (!period || !["BIG", "SMALL"].includes(
             String(item.size || "").trim().toUpperCase()
@@ -6214,7 +6217,38 @@ loadFirebaseState();
 window.__wingoHistoryReady = true;
 // Archived Firebase timeframes are not loaded into the live dashboard.
 renderTimeframeComparison();
-// No boot-time Firebase history restore; original upstream is authoritative.
+// Restore analytics and settled ledgers independently of the live feed.
+// Archived results are display/backtest-only; they never authorize live signals.
+async function restoreWingoAnalytics(tf) {
+    try {
+        const [archiveResult, cloudResult] = await Promise.allSettled([
+            fetchWingoArchivedHistory(tf),
+            syncWingoPredictionCloud(tf)
+        ]);
+        if (archiveResult.status === "fulfilled") {
+            const existing = Array.isArray(latestWingoRecordsByTimeframe[tf])
+                ? latestWingoRecordsByTimeframe[tf] : [];
+            latestWingoRecordsByTimeframe[tf] =
+                mergeWingoRecords(archiveResult.value, existing);
+        } else {
+            console.warn(tf + " archive restore unavailable:", archiveResult.reason);
+        }
+        if (cloudResult.status === "rejected") {
+            console.warn(tf + " settled ledger restore unavailable:", cloudResult.reason);
+        }
+        if (globalState.activeTimeframe === tf) {
+            latestWingoRecords = latestWingoRecordsByTimeframe[tf] || [];
+            renderWingoHistory(latestWingoRecords);
+            renderDashboard();
+        }
+        renderWingoPerformanceDashboard();
+    } catch (error) {
+        console.warn(tf + " analytics restore failed:", error);
+    }
+}
+
+restoreWingoAnalytics("30s");
+restoreWingoAnalytics("1m");
 fetchWingoHistory("30s");
 setTimeout(() => fetchWingoHistory("1m"), 600);
 

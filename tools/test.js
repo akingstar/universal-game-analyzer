@@ -1238,7 +1238,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(app, /CLOUD AUTHORITATIVE/);
   assert.doesNotMatch(app, /const CLOUD_WRITES_ENABLED = true/);
   // Asset versions must change with dashboard code so clients cannot retain stale JS.
-  assert.ok(html.includes("strategy-prediction-history.js?v=20261209-reset1"),
+  assert.ok(html.includes("strategy-prediction-history.js?v=20261210-cloud1"),
     "Strategy history module must receive a fresh asset version");
   assert.ok(html.includes("app.js?v=20261210-livefresh1"),
     "Dashboard code must receive a fresh asset version");
@@ -1246,7 +1246,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
     "PWA registration code must receive a fresh asset version");
   assert.ok(pwa.includes("sw.js?v=20261209-reset1"),
     "PWA must register the versioned service worker");
-  assert.ok(sw.includes("quantterminal-v43-livefresh-20261210"),
+  assert.ok(sw.includes("quantterminal-v44-strategy-cloud-20261210"),
     "Service worker cache must advance for the reset release");
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
@@ -2073,7 +2073,7 @@ async function testIndexedDbStrategyHistory() {
   assert.match(html, /strategy-prediction-history\.js/);
   assert.match(html, /strategyHistoryExportCsv/);
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
-  assert.match(sw, /quantterminal-v43-livefresh-20261210/);
+  assert.match(sw, /quantterminal-v44-strategy-cloud-20261210/);
   assert.match(sw, /strategy-prediction-history\.js/);
 }
 
@@ -2240,7 +2240,7 @@ function testStrategyCloudHistory() {
   const end = worker.indexOf("\nasync function syncPredictionLedgerOnce(", start);
   assert.ok(start >= 0 && end > start,
     "Worker must expose isolated strategy-history validation and merge helpers");
-  const sandbox = { Number, String, Array, Object, Date, BigInt, Set, Map, Math, encodeURIComponent };
+  const sandbox = { Number, String, Array, Object, Date, BigInt, Set, Map, Math, encodeURIComponent, workerActualDigit: value => /^\\d$/.test(String(value)) ? Number(value) : null };
   vm.runInNewContext(worker.slice(start, end) +
     "\nthis.normalizeStrategyHistoryRow = normalizeStrategyHistoryRow;" +
     "\nthis.mergeStrategyHistorySnapshot = mergeStrategyHistorySnapshot;", sandbox);

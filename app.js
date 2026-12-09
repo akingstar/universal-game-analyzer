@@ -1796,13 +1796,11 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
     ]);
 
     const list = rawList.filter(item =>
-        item &&
-        typeof item === "object" &&
+        item && typeof item === "object" &&
         /^\d+$/.test(String(item.period)) &&
-        Number.isInteger(item.number) &&
-        item.number >= 0 &&
-        item.number <= 9 &&
-        allowedStatuses.has(item.status)
+        Number.isInteger(item.number) && item.number >= 0 && item.number <= 9 &&
+        allowedStatuses.has(item.status) &&
+        ["NUMBER", "BIG_SMALL"].includes(String(item.market || "NUMBER").toUpperCase())
     );
 
     let changed = list.length !== rawList.length;
@@ -1879,7 +1877,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         const item = list[i];
         let key;
         try {
-            key = BigInt(item.period).toString() + "|" + item.status;
+            key = String(item.market || "NUMBER").toUpperCase() + "|" + BigInt(item.period).toString() + "|" + item.status;
         } catch (_) {
             key = String(item.period) + "|" + item.status;
         }
@@ -1968,9 +1966,26 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
         // Revalidate the selected source record immediately before settlement.
         if (!/^\d+$/.test(String(actual.period)) ||
-            !Number.isInteger(actual.number) ||
-            actual.number < 0 || actual.number > 9) {
+            !Number.isInteger(actual.number) || actual.number < 0 || actual.number > 9) {
             console.warn("Invalid settlement source record:", item.period);
+            continue;
+        }
+        if (String(item.market || "NUMBER").toUpperCase() === "BIG_SMALL") {
+            const actualSize = wingoActualSize(actual.number);
+            const predictedSize = String(item.size || "").trim().toUpperCase();
+            if (!["BIG", "SMALL"].includes(predictedSize) ||
+                (actual.size && String(actual.size).trim().toUpperCase() !== actualSize)) continue;
+            if (item.actualNumber !== undefined || item.evaluatedAt) continue;
+            item.settlementSource = "LIVE_WORKER";
+            item.settlementRecord = { period: String(actual.period), number: actual.number,
+                size: actualSize, colour: wingoActualColour(actual.number) };
+            item.settlementVerifiedAt = new Date().toISOString();
+            item.actualNumber = actual.number;
+            item.actualSize = actualSize;
+            item.actualColour = wingoActualColour(actual.number);
+            item.status = predictedSize === actualSize ? "MATCH" : "MISS";
+            item.evaluatedAt = new Date().toISOString();
+            changed = true;
             continue;
         }
 
@@ -2098,8 +2113,8 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         // Keep only one active prediction for each upcoming period.
         // Match periods numerically to avoid formatting or leading-zero mismatches.
         const activeForPeriod = list.filter(item => {
-            if (!item || item.status !== "PENDING" ||
-                item.signalAllowed !== true ||
+            if (!item || String(item.market || "NUMBER").toUpperCase() !== "NUMBER" ||
+                item.status !== "PENDING" || item.signalAllowed !== true ||
                 !/^\d+$/.test(String(item.period))) {
                 return false;
             }
@@ -2204,6 +2219,37 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
             list.push(prediction);
             changed = true;
+        }
+        }
+    }
+
+    // Separate BIG/SMALL market estimate; never count it as a NUMBER call.
+    if (freshValid.length > 0 && valid.length >= 250) {
+        const latestPeriod = String(freshValid[0].period);
+        const nextPeriod = (BigInt(latestPeriod) + 1n).toString().padStart(latestPeriod.length, "0");
+        const activeBs = list.find(item =>
+            item && String(item.market || "").toUpperCase() === "BIG_SMALL" &&
+            item.status === "PENDING" && /^\d+$/.test(String(item.period)) &&
+            BigInt(item.period) === BigInt(nextPeriod)
+        );
+        if (!activeBs) {
+            const bsResult = selectWingoPredictionModel(valid);
+            if (Number.isInteger(bsResult.number) && bsResult.number >= 0 && bsResult.number <= 9) {
+                const predictedNumber = bsResult.number;
+                list.push({
+                    period: nextPeriod, targetPeriod: nextPeriod,
+                    auditVersion: 1, auditId: "bs:" + tf + ":" + nextPeriod + ":" + Date.now(),
+                    sourceType: "LIVE_WORKER_HISTORY", experimental: true,
+                    market: "BIG_SMALL", number: predictedNumber,
+                    size: predictedNumber >= 5 ? "BIG" : "SMALL",
+                    status: "PENDING", sampleSize: valid.length,
+                    model: "history-v8-" + bsResult.method,
+                    signalAllowed: bsResult.signalAllowed === true,
+                    validationScore: bsResult.validationScore,
+                    signalFilterReason: bsResult.signalFilterReason || "",
+                    createdAt: new Date().toISOString()
+                });
+                changed = true;
             }
         }
     }
@@ -5976,7 +6022,8 @@ function renderWingoHistory(records) {
     const numberRowsByPeriod = new Map();
     const numberConflicts = new Set();
     for (const item of predictions) {
-        if (!item || !["MATCH", "MISS"].includes(String(item.status || "").toUpperCase())) continue;
+        if (!item || String(item.market || "NUMBER").toUpperCase() !== "NUMBER" ||
+            !["MATCH", "MISS"].includes(String(item.status || "").toUpperCase())) continue;
         const actualNumber = normalizeWingoSettlementDigit(
             item.actualNumber ?? (item.settlementRecord && item.settlementRecord.number)
         );

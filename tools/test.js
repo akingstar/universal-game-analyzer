@@ -1212,7 +1212,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(app, /sourceMeta\.stale === true/);
   assert.match(app, /original feed only · live calls paused/);
   assert.match(app, /latestWingoRecordsByTimeframe\[tf\] = analyticsRecords/);
-  assert.match(app, /const retainedHistory = Array\.isArray\(latestWingoRecordsByTimeframe\[tf\]\)/);
+  assert.match(app, /const retainedHistory = mergeWingoRecords\(\s*archivedOnFailure/);
   assert.doesNotMatch(app, /loadSavedWingoHistory|saveWingoHistory|__fbCache|__wingoStaleUpstreamRecordsByTimeframe/);
 }
 
@@ -1540,7 +1540,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(source, /latestLiveWingoRecordsByTimeframe\[tf\] = liveRecords/);
   assert.match(source, /latestWingoRecordsByTimeframe\[tf\] = analyticsRecords/);
   assert.match(source, /getLockedWingoPrediction\(tf, analyticsRecords, trustedLiveRecords\)/);
-  assert.match(source, /const retainedHistory = Array\.isArray\(latestWingoRecordsByTimeframe\[tf\]\)/);
+  assert.match(source, /const retainedHistory = mergeWingoRecords\(\s*archivedOnFailure/);
 }
 
 // Live feed readiness is derived from verified Worker metadata; missing state cannot break dashboard rendering.

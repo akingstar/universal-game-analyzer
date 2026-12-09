@@ -1259,11 +1259,12 @@ fs.rmSync(tmp, { recursive: true, force: true });
 
 {
   const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
-  assert.match(worker, /Original upstream unavailable\. No cached history fallback is used\./);
-  assert.match(worker, /status: 502/);
-  assert.doesNotMatch(worker, /readLastKnownHistory|buildUnavailableHistoryPayload/);
+  assert.match(worker, /function buildCachedHistoryPayload/);
+  assert.ok(worker.includes("readCachedHistoryPayload(game,detail)"));
+  assert.ok(worker.includes('"X-Wingo-Feed":"CACHED-STALE"'));
+  assert.match(worker, /status:502/);
+  assert.doesNotMatch(worker, /No cached history fallback is used/);
 }
-
 
 
 // Firebase cache fallback and monotonic snapshot merge behavior.

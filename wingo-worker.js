@@ -1046,7 +1046,7 @@ async function autoPredictAndSettle(game) {
     nextPeriod
   };
 }
-async function syncPredictionLedger(game, incoming) {
+async function syncPredictionLedgerOnce(game, incoming) {
   if (!["30s", "1m"].includes(game)) throw new Error("Invalid prediction timeframe");
   const base = FIREBASE + "/universal-game-analyzer/";
   const historyUrl = base + "history/wingo_" + game + ".json";
@@ -1255,6 +1255,26 @@ async function syncPredictionLedger(game, incoming) {
     bigSmallAccepted: Object.keys(bsLockPatch).length,
     performanceVerified: Object.keys(perfPatch).length,
     cloudLockedTotal: Object.keys(mergedLocks).length };
+}
+
+
+// Retry complete ETag transactions after concurrent device/tab writes.
+// Each retry re-reads the current Firebase values and ETags before patching.
+async function syncPredictionLedger(game, incoming) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      return await syncPredictionLedgerOnce(game, incoming);
+    } catch (error) {
+      lastError = error;
+      const message = String(error && error.message || error || "");
+      const retryable = /changed concurrently|HTTP 412|write HTTP (408|425|429|500|502|503|504)/i.test(message) ||
+        (error && error.name === "TypeError");
+      if (!retryable || attempt === 3) throw error;
+      await new Promise(resolve => setTimeout(resolve, 180 * attempt));
+    }
+  }
+  throw lastError || new Error("Cloud prediction transaction failed");
 }
 
 async function collectBoth(env = {}) {

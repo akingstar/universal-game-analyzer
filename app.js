@@ -1989,6 +1989,14 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
             console.warn("Invalid settlement source record:", item.period);
             continue;
         }
+        let actualPeriodKey;
+        try {
+            actualPeriodKey = BigInt(actual.period).toString();
+        } catch (_) {
+            continue;
+        }
+        if (actualPeriodKey !== BigInt(item.period).toString()) continue;
+
         if (String(item.market || "NUMBER").toUpperCase() === "BIG_SMALL") {
             const actualSize = wingoActualSize(actual.number);
             const predictedSize = String(item.size || "").trim().toUpperCase();
@@ -2007,14 +2015,6 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
             changed = true;
             continue;
         }
-
-        let actualPeriodKey;
-        try {
-            actualPeriodKey = BigInt(actual.period).toString();
-        } catch (_) {
-            continue;
-        }
-        if (actualPeriodKey !== BigInt(item.period).toString()) continue;
 
         // Validate source metadata before recording a settlement.
         const expectedSize = actual.number >= 5 ? "BIG" : "SMALL";

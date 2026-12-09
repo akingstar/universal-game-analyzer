@@ -1935,6 +1935,25 @@ async function testIndexedDbStrategyHistory() {
   assert.match(sw, /strategy-prediction-history\.js/);
 }
 
+function testCloudAndBigSmallDisplayRules() {
+  const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  assert.ok(source.includes('["B/S WIN", bsWins'), "B/S stats must start with WIN");
+  assert.ok(source.includes('["B/S LOSS", bsLosses'), "B/S stats must include LOSS");
+  assert.ok(source.includes('["B/S WIN RATE", bsPercent + "%"'), "B/S stats must include WIN RATE");
+  assert.ok(source.includes('["B/S LOSS RATE", bsLossPercent + "%"'), "B/S stats must include LOSS RATE");
+  assert.ok(!source.includes('"B/S " + (bsPredictedSize || "—") + " · " + bsLabel'),
+    "Active B/S predictions must not display a PENDING badge");
+  assert.ok(source.includes('bsLabel === "ACTIVE"'), "Pending B/S predictions should remain visibly identified as active");
+  assert.ok(!source.includes('" · PENDING=" + count("PENDING")'),
+    "Storage diagnostics should not expose the PENDING label");
+  assert.ok(source.includes("const retainedLocked = mergeRows(cloudLocked, locked, false)"),
+    "Cloud refresh must retain local-only and pending ledger records");
+  assert.ok(source.includes("const retainedPerformance = mergeRows(cloudPerformance, performance, true)"),
+    "Cloud refresh must retain locally saved performance rows");
+  assert.ok(source.includes('"Cloud sync issue · " + String(error && error.message || error)'),
+    "Cloud status must expose the actionable failure reason");
+}
+
 function testPatternMatch() {
   const source = fs.readFileSync(path.join(root, "pattern-match.js"), "utf8");
   const sandbox = { console, Math, Number, String, Array, Map, Set, Object, BigInt };
@@ -2024,8 +2043,9 @@ function testStrategyAlgorithms() {
 testIndexedDbStrategyHistory().then(() => {
   testStrategyAlgorithms();
   testPatternMatch();
+  testCloudAndBigSmallDisplayRules();
   console.log("IndexedDB strategy history regression tests passed.");
-  console.log("Strategy algorithm and pattern match regression tests passed.");
+  console.log("Strategy algorithm, pattern match, cloud retention and B/S UI tests passed.");
 }).catch(error => {
   console.error("IndexedDB strategy history regression failed:", error);
   process.exitCode = 1;

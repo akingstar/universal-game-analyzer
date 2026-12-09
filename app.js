@@ -5685,7 +5685,7 @@ function renderDashboardNow() {
 
     renderPredictionHistory(predictionState.history);
     try {
-        renderStrategyHistory(latestWingoRecordsByTimeframe[tf] || validLive);
+        renderStrategyHistory(validHistory);
     } catch (error) {
         console.error("Strategy dashboard render failed:", error);
         const strategyHost = document.getElementById("strategyHistory");

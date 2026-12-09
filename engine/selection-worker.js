@@ -1,5 +1,5 @@
 "use strict";
-importScripts("../agent-registry.js","../data/wingo-data-contract.js","../strategy-algorithms.js","../agents/agent-engine.js","./evaluation.js");
+importScripts("../agent-registry.js","../data/wingo-data-contract.js","../engine/strategy-algorithms.js","../agents/pattern-match.js","../agents/agent-engine.js","./evaluation.js");
 function runDaily(data){
  const split=self.WingoEvaluation.chronologicalSplit(data.history);
  if(split.train.length<40||split.validation.length<100||split.holdout.length<100)

@@ -40,7 +40,7 @@ function patternEcho(rows,market){
  for(let n=3;n<=8;n++){
   if(seq.length<n+2)continue;
   const target=seq.slice(-n);
-  for(let i=0;i+n<seq.length-1;i++){
+  for(let i=0;i+n<seq.length-n;i++){
    const candidate=seq.slice(i,i+n);let dist=0;
    for(let j=0;j<n;j++)if(candidate[j]!==target[j])dist++;
    if(dist===0){exact++;const next=seq[i+n];votes[next]=(votes[next]||0)+1;bestN=n;}

@@ -207,8 +207,14 @@
     const rows = await readAll();
     const remove = [];
     ["30s", "1m"].forEach(timeframe => {
-      const resolved = rows.filter(row => row && row.timeframe === timeframe && row.status !== "PENDING")
-        .sort((a, b) => Date.parse(a.settledAt || a.createdAt) - Date.parse(b.settledAt || b.createdAt));
+      const resolved = rows.filter(row => row && row.timeframe === timeframe &&
+        (row.status === "HIT" || row.status === "MISS"))
+        .sort((a, b) => {
+          const at = Date.parse(a.settledAt || a.createdAt || "");
+          const bt = Date.parse(b.settledAt || b.createdAt || "");
+          if (Number.isFinite(at) && Number.isFinite(bt) && at !== bt) return at - bt;
+          return comparePeriod(a, b);
+        });
       resolved.slice(0, Math.max(0, resolved.length - MAX_SETTLED_PER_TIMEFRAME)).forEach(row => remove.push(row.id));
     });
     if (!remove.length) return 0;

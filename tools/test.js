@@ -2051,3 +2051,7 @@ testIndexedDbStrategyHistory().then(() => {
   console.error("IndexedDB strategy history regression failed:", error);
   process.exitCode = 1;
 });
+
+
+// Ten-agent registry and safe worker contract.
+execFileSync(process.execPath, [path.join(__dirname, "agent-foundation.test.js")]);

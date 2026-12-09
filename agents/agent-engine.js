@@ -195,14 +195,29 @@ function predict(job){
  const rows=normalize(job.history),market=job.market,agentId=job.agentId;
  if(!registry||!registry.validScope(market,job.timeframe)||!adapters[agentId])return {agentId,status:"PAUSED",action:"SKIP",reason:"INVALID_SCOPE_OR_AGENT"};
  if(rows.length<20)return {agentId,status:"WARMUP",action:"SKIP",prediction:null,confidence:null,sampleSize:rows.length,reason:"INSUFFICIENT_HISTORY"};
- const raw=adapters[agentId](rows,market,job.period),candidate=raw&&raw.prediction;
- if(candidate==null)return {agentId,status:"NO_EDGE",action:"SKIP",prediction:null,confidence:null,sampleSize:rows.length,reason:"NO_MODEL_SIGNAL"};
+ const raw=adapters[agentId](rows,market,job.period);
+ if(!raw||raw.prediction==null)return {agentId,status:"NO_EDGE",action:"SKIP",prediction:null,confidence:null,sampleSize:rows.length,reason:"NO_MODEL_SIGNAL"};
+ const evidence=job.performance&&job.performance[agentId]||{},priorN=Number(evidence.sampleSize)||0;
+ const priorHit=Number.isFinite(Number(evidence.hitRate))?Number(evidence.hitRate):null;
+ const priorBaseline=Number.isFinite(Number(evidence.baseline))?Number(evidence.baseline):baseline(raw.prediction,market);
+ const priorEdge=priorHit===null?0:priorHit-priorBaseline;
+ const age=Number(evidence.lastSettledAt)>0?Math.max(0,Date.now()-Number(evidence.lastSettledAt)):0;
+ const freshness=Math.max(.25,Math.exp(-age/(7*86400000)));
+ const learningWeight=priorN>=20?Math.max(.25,Math.min(1.5,(.5+priorEdge*4)*freshness)):.5;
+ const adjustedScores={};
+ Object.entries(raw.distribution||{[raw.prediction]:1}).forEach(([candidate,probability])=>{
+  const p=Math.max(0,Math.min(1,Number(probability)||0)),baseRate=baseline(candidate,market);
+  adjustedScores[candidate]=Math.max(.0001,baseRate+(p-baseRate)*learningWeight);
+ });
+ const adjusted=choose(adjustedScores)||raw,candidate=adjusted.prediction||raw.prediction;
  const base=baseline(candidate,market),eligible=baselineMetrics(agentId,market,job.performance);
+ const signals={...raw,rawDistribution:raw.distribution||{},distribution:adjusted.distribution||raw.distribution,
+   learningWeight,priorOosSampleSize:priorN,priorOosHitRate:priorHit,priorOosEdge:priorHit===null?null:priorEdge,freshness};
  return {agentId,timeframe:job.timeframe,market,period:String(job.period),prediction:candidate,candidate,
-   confidence:raw.confidence,confidenceType:"MODEL_ESTIMATE_NOT_PROBABILITY_GUARANTEE",
+   confidence:adjusted.confidence??raw.confidence,confidenceType:"MODEL_ESTIMATE_NOT_PROBABILITY_GUARANTEE",
    baseline:base,status:eligible?"ACTIVE":"NO_EDGE",action:eligible?"PREDICT":"SKIP",
-   reason:eligible?"HOLDOUT_AND_FRESH_OOS_GATE_PASSED":"EDGE_NOT_PROVEN",
-   patternBadge:raw.badge||null,signals:raw, sampleSize:rows.length};
+   reason:eligible?"WILSON_GATED_FRESH_OOS_EDGE":"EDGE_NOT_PROVEN",
+   patternBadge:raw.badge||null,signals, sampleSize:rows.length};
 }
 function judge(votes,performance,market,now){
  const valid=(Array.isArray(votes)?votes:[]).filter(v=>v&&v.prediction!=null&&baselineMetrics(v.agentId,market,performance));

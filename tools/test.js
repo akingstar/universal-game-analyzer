@@ -2055,3 +2055,6 @@ testIndexedDbStrategyHistory().then(() => {
 
 // Ten-agent registry and safe worker contract.
 execFileSync(process.execPath, [path.join(__dirname, "agent-foundation.test.js")]);
+
+execFileSync(process.execPath, [path.join(root, "tests/evaluation.test.js")]);
+execFileSync(process.execPath, [path.join(root, "tests/agent-engine.test.js")]);

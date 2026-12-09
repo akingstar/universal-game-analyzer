@@ -1440,10 +1440,10 @@ console.log("ALL REGRESSION TESTS PASSED");
 {
  const vm=require("vm"), source=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
  const start=source.indexOf("function estimateWingoHistoricalPicks(records) {");
- const end=source.indexOf("\\n\\nfunction formatWingoPct",start);
+ const end=source.indexOf("\n\nfunction formatWingoPct",start);
  assert.ok(start>=0&&end>start,"Full-history estimate function missing");
  const sandbox={Array,BigInt,Math,Number,Object,String};
- vm.runInNewContext(source.slice(start,end)+"\\nthis.estimate=estimateWingoHistoricalPicks;",sandbox);
+ vm.runInNewContext(source.slice(start,end)+"\nthis.estimate=estimateWingoHistoricalPicks;",sandbox);
  const rows=Array.from({length:600},(_,i)=>({period:String(600-i),number:i<300?8:1}));
  const estimate=sandbox.estimate(rows);
  assert.strictEqual(estimate.sampleSize,600);

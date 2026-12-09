@@ -6158,11 +6158,9 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             );
         }
 
-        // Merge legacy local predictions with Firebase and persist both histories.
-        const cloudSyncResult = await syncWingoPredictionCloud(tf);
-
-        renderWingoPerformanceDashboard();
-
+        // Cloud restore/write is deliberately non-blocking: live results and
+        // the dashboard must render even when Firebase is slow or retrying.
+        const cloudSyncPromise = syncWingoPredictionCloud(tf);
         const sourceInfo = wingoSourceMetaByTimeframe[tf];
         const sourceSummary = sourceInfo
             ? " · Source " + sourceInfo.returnedRecords +
@@ -6177,30 +6175,44 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
                     ? " · Complete"
                     : " · Latest page only")
             : "";
+        const liveStatusPrefix = "LIVE " + tf + " · " + merged.length +
+            " saved · " + liveRecords.length + " latest" + sourceSummary;
 
         // Automatic PASS/FAIL uses only fresh live results and exact period matches.
 
         if (isActive()) {
-            const topAfter = merged?.[0]?.period ? String(merged[0].period) : "";
             latestWingoRecords = merged;
             if (!__hadData || newTopPeriod !== prevTopPeriod) {
                 renderWingoHistory(merged);
             }
-
             setIntegrationStatus(
-                "apiStatus",
-                "LIVE " + tf + " · " + merged.length +
-                    " saved · " + liveRecords.length + " latest" +
-                    sourceSummary +
-                    (cloudSyncResult.ok
-                        ? (cloudSyncResult.local ? " · Predictions local only" : " · Predictions cloud synced")
-                        : " · PREDICTION CLOUD ERROR: " + String(cloudSyncResult.error || "Unknown error").slice(0, 180) + ""),
-                cloudSyncResult.ok
+                "apiStatus", liveStatusPrefix + " · Predictions syncing", false
             );
             if (!__hadData || newTopPeriod !== prevTopPeriod) {
                 renderDashboard();
             }
         }
+
+        // Keep cloud errors visible, but never hold the live-feed lock or UI
+        // hostage while the remote ledger is being restored and verified.
+        renderWingoPerformanceDashboard();
+        cloudSyncPromise.then(cloudSyncResult => {
+            renderWingoPerformanceDashboard();
+            if (!isActive()) return;
+            const currentTop = String(latestLiveWingoRecordsByTimeframe[tf]?.[0]?.period || "");
+            if (currentTop !== newTopPeriod) return;
+            setIntegrationStatus(
+                "apiStatus",
+                liveStatusPrefix +
+                    (cloudSyncResult.ok
+                        ? (cloudSyncResult.local ? " · Predictions local only" : " · Predictions cloud synced")
+                        : " · PREDICTION CLOUD ERROR: " +
+                            String(cloudSyncResult.error || "Unknown error").slice(0, 180)),
+                cloudSyncResult.ok
+            );
+        }).catch(cloudError => {
+            console.warn(tf + " background cloud sync:", cloudError);
+        });
 
     } catch (error) {
         console.warn(tf + " live history:", error);

@@ -1240,13 +1240,13 @@ fs.rmSync(tmp, { recursive: true, force: true });
   // Asset versions must change with dashboard code so clients cannot retain stale JS.
   assert.ok(html.includes("strategy-prediction-history.js?v=20261209-reset1"),
     "Strategy history module must receive a fresh asset version");
-  assert.ok(html.includes("app.js?v=20261210-livefresh1"),
+  assert.ok(html.includes("app.js?v=20261210-bsexplain1"),
     "Dashboard code must receive a fresh asset version");
-  assert.ok(html.includes("pwa.js?v=20261209-reset1"),
+  assert.ok(html.includes("pwa.js?v=20261210-bsexplain1"),
     "PWA registration code must receive a fresh asset version");
-  assert.ok(pwa.includes("sw.js?v=20261209-reset1"),
+  assert.ok(pwa.includes("sw.js?v=20261210-bsexplain1"),
     "PWA must register the versioned service worker");
-  assert.ok(sw.includes("quantterminal-v43-livefresh-20261210"),
+  assert.ok(sw.includes("quantterminal-v44-bsexplain-20261210"),
     "Service worker cache must advance for the reset release");
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
@@ -2102,7 +2102,7 @@ async function testIndexedDbStrategyHistory() {
   assert.match(html, /strategy-prediction-history\.js/);
   assert.match(html, /strategyHistoryExportCsv/);
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
-  assert.match(sw, /quantterminal-v43-livefresh-20261210/);
+  assert.match(sw, /quantterminal-v44-bsexplain-20261210/);
   assert.match(sw, /strategy-prediction-history\.js/);
 }
 

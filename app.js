@@ -2305,8 +2305,6 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
                 sourceMetaSnapshot: sourceMeta ? { ...sourceMeta } : null,
                 experimental: true,
                 confidenceType: "historical-validation-not-probability",
-                riskMode: "FLAT_ONLY",
-                moneyFlowAvailable: false,
                 market: "NUMBER",
                 number,
                 top3Numbers: Array.isArray(modelResult.top3)
@@ -6816,7 +6814,7 @@ function runOnDeviceWingoAI(records) {
             ];
         };
 
-        // Learn from own mistake on the latest settled period (2x penalty on FAIL)
+        // Update model weights only after the latest trusted settled outcome
         if (saved && saved.lastPeriod && saved.lastPeriod !== lastPeriodAi && saved.lastFeat && saved.lastPred != null) {
             const actual = seq[seq.length - 1];
             const passed = (saved.lastPred >= 0.5 ? 1 : 0) === actual;

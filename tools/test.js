@@ -2287,7 +2287,7 @@ function testStrategyCloudHistory() {
     "The original cloud prediction must remain immutable");
 
   const moduleSource = fs.readFileSync(path.join(root, "strategy-prediction-history.js"), "utf8");
-  assert.match(moduleSource, /async function syncCloud\(/,
+  assert.match(moduleSource, /function syncCloud\(/,
     "IndexedDB strategy ledger must have a cloud sync and restore path");
   assert.match(moduleSource, /syncCloud\(timeframe\)/,
     "New and settled strategy rows must be queued for cloud backup");

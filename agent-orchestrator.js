@@ -139,15 +139,38 @@
       const actual=market==="NUMBER"?String(actualNumber):market==="BIG_SMALL"?(actualNumber>=5?"BIG":"SMALL"):actualNumber%2===0?"RED":"GREEN";
       const prior=all.filter(x=>x.agentId===row.agentId&&x.timeframe===timeframe&&x.market===market&&x.period!==target&&(x.status==="HIT"||x.status==="MISS"))
         .sort((a,b)=>BigInt(a.period)>BigInt(b.period)?-1:1)[0];
-      const notes=[];
-      if(row.patternBadge==="NAYA")notes.push("NAYA pattern: no exact prior echo was found when this candidate was generated.");
-      if(row.agentId==="streak"&&row.signals&&Number.isFinite(Number(row.signals.runLength)))
-        notes.push("Streak model used a run length of "+Number(row.signals.runLength)+"; the candidate "+(hit?"matched":"missed")+" the verified result.");
-      if(row.agentId==="regime"&&prior&&prior.signals&&prior.signals.regime&&row.signals&&row.signals.regime&&prior.signals.regime!==row.signals.regime)
-        notes.push("Regime label changed from "+prior.signals.regime+" to "+row.signals.regime+" between these predictions.");
-      if(!notes.length)notes.push(hit?"Candidate matched the verified outcome.":"Candidate did not match the verified outcome; no unsupported causal explanation is asserted.");
-      const postMortem={prediction:row.predicted,actual,outcome:hit?"HIT":"MISS",signals:row.signals||[],notes,
-        summary:notes.join(" "),learningSummary:"One fresh out-of-sample observation recorded; Master weights change only through accumulated baseline-adjusted evidence."};
+      const notes=[],signals=row.signals||{};
+      const dist=signals.distribution||{},topClass=Object.entries(dist).sort((a,b)=>Number(b[1])-Number(a[1]))[0];
+      if(row.agentId==="frequency")notes.push("Frequency evidence: "+(signals.posterior?.type||"Bayesian frequency posterior")+
+        (topClass?" selected "+topClass[0]+" with model share "+(Number(topClass[1])*100).toFixed(1)+"%":"; no ranked posterior class")+".");
+      else if(row.agentId==="markov")notes.push("Markov evidence: order "+(signals.orderUsed||"backoff")+", context support "+(signals.support||0)+
+        "; existing Markov/PPM primitives contributed to the candidate.");
+      else if(row.agentId==="pattern-echo")notes.push("Pattern evidence: "+(signals.exactCount||0)+" exact and "+(signals.fuzzyCount||0)+
+        " fuzzy matches; label "+(row.patternBadge||"NAYA")+".");
+      else if(row.agentId==="streak")notes.push("Sequence evidence: run length "+(signals.runLength||0)+", alternation length "+(signals.alternationLength||0)+
+        (signals.staircase?" and staircase candidate "+signals.staircase:"")+(signals.mirror?" and mirror candidate "+signals.mirror:"")+".");
+      else if(row.agentId==="indicator")notes.push("Indicator evidence: RSI "+(Number.isFinite(signals.rsi)?signals.rsi.toFixed(1):"—")+
+        ", DEMA "+(Number.isFinite(signals.dema)?signals.dema.toFixed(2):"—")+", Bollinger z "+(Number.isFinite(signals.bollingerZ)?signals.bollingerZ.toFixed(2):"—")+
+        ", MACD "+(signals.macd??"—")+".");
+      else if(row.agentId==="regime")notes.push("Regime evidence: "+(signals.regime||"unclassified")+", Hurst "+(Number.isFinite(signals.hurst)?signals.hurst.toFixed(2):"—")+
+        ", entropy "+(Number.isFinite(signals.entropy)?signals.entropy.toFixed(2):"—")+", autocorrelation "+(Number.isFinite(signals.autocorrelation)?signals.autocorrelation.toFixed(2):"—")+".");
+      else if(row.agentId==="gap")notes.push("Gap evidence: selected-class gap score "+(Number.isFinite(signals.gaps?.[row.predicted])?signals.gaps[row.predicted].toFixed(2):"—")+".");
+      else if(row.agentId==="ml")notes.push("ML evidence: "+(Array.isArray(signals.models)?signals.models.join(", "):"online classifier ensemble")+" produced the candidate.");
+      else if(row.agentId==="period-math")notes.push("Period evidence: digit sum "+(signals.periodFeatures?.digitSum??"—")+", last digit "+(signals.periodFeatures?.lastDigit??"—")+
+        ", parity "+(signals.periodFeatures?.parity??"—")+", mod3 "+(signals.periodFeatures?.mod3??"—")+", mod5 "+(signals.periodFeatures?.mod5??"—")+".");
+      else if(row.agentId==="master"){
+        const votes=Array.isArray(signals.votes)?signals.votes:[];
+        const supporting=votes.filter(v=>String(v.prediction)===String(row.predicted)).map(v=>v.agentId);
+        const other=votes.filter(v=>String(v.prediction)!==String(row.predicted)).map(v=>v.agentId);
+        notes.push("Master vote audit: "+supporting.length+" eligible vote(s) supported "+row.predicted+" ("+supporting.join(", ")+"); "+other.length+" eligible vote(s) disagreed ("+other.join(", ")+").");
+      }
+      if(row.patternBadge==="NAYA")notes.push("NAYA warning: no exact prior echo was found when this candidate was generated.");
+      if(row.agentId==="streak"&&signals.runLength>1&&!hit)notes.push("The observed run did not continue as the streak candidate expected.");
+      if(row.agentId==="regime"&&prior?.signals?.regime&&signals.regime&&prior.signals.regime!==signals.regime)
+        notes.push("Regime label changed from "+prior.signals.regime+" to "+signals.regime+" between predictions.");
+      notes.push("Observed outcome "+(hit?"matched":"did not match")+" the candidate; this is a factual result, not a causal claim.");
+      const postMortem={prediction:row.predicted,actual,actualNumber,outcome:hit?"HIT":"MISS",signals,notes,
+        summary:notes.join(" "),learningSummary:"One fresh out-of-sample observation recorded; Master weights update only through accumulated baseline-adjusted evidence."};
       await persist({...row,actual,actualNumber,hit,status:hit?"HIT":"MISS",postMortem,settledAt:new Date().toISOString()});
     }
     emit({type:"SETTLED",timeframe,market,period:target,settled:matches.length});return{settled:matches.length,skipped:false};

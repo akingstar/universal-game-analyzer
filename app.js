@@ -5005,6 +5005,16 @@ function renderDashboard() {
     }, 50);
 }
 
+function isWingoLiveFeedReady(tf, records, sourceMeta, feedFlags) {
+    if (!["30s", "1m"].includes(tf) || !Array.isArray(records) || records.length === 0 ||
+        !sourceMeta || typeof sourceMeta !== "object" || !feedFlags || feedFlags[tf] !== true) return false;
+    const maxAgeMs = tf === "30s" ? 90000 : 180000;
+    const ageMinutes = Number(sourceMeta.ageMinutes);
+    return sourceMeta.stale === false && sourceMeta.live === true && sourceMeta.signalAllowed === true &&
+        sourceMeta.freshnessSource === "firebase-period-advance-monitor" &&
+        sourceMeta.freshnessStatus === "rounds-advancing" && Number.isFinite(ageMinutes) &&
+        ageMinutes >= 0 && ageMinutes * 60000 <= maxAgeMs;
+}
 function renderDashboardNow() {
     const tf = globalState.activeTimeframe || "30s";
 
@@ -5051,6 +5061,8 @@ function renderDashboardNow() {
     const validHistory = normalizeRecords(historySource);
     const validLive = normalizeRecords(rawLive);
     latestLiveWingoRecordsByTimeframe[tf] = validLive;
+    const liveFeedReady = isWingoLiveFeedReady(tf, validLive,
+        wingoSourceMetaByTimeframe[tf], window.__wingoLiveFeedOkByTimeframe);
 
     const trend = classifyTrend(validHistory);
     const estimatedPicks = estimateWingoHistoricalPicks(validHistory);
@@ -5152,11 +5164,12 @@ function renderDashboardNow() {
     const numberPct = estimatedPicks.digitPct[predictedNumber] || 10;
     const sizePct = predictedSize === "BIG" ? estimatedPicks.bigPct : estimatedPicks.smallPct;
     const colourPct = getWingoColourEventPct(predictedColour, estimatedPicks.digitPct);
-    const estimateLabel = liveFeedReady ? "LIVE · HISTORICAL SCORE" : estimatedPicks.source;
+    const estimateLabel = liveFeedReady ? "LIVE FEED · HISTORY-BASED ESTIMATE ONLY" : estimatedPicks.source;
     const feedStatusEl = document.getElementById("feedEstimateStatus");
     if (feedStatusEl) {
-        feedStatusEl.textContent = liveFeedReady ? "LIVE · VERIFIED FEED" :
-            validHistory.length ? "CACHED EST. · LIVE FEED STALE/OFFLINE" : "PRIOR EST. · NO HISTORY LOADED";
+        feedStatusEl.textContent = liveFeedReady
+            ? "LIVE FEED VERIFIED · HISTORICAL ESTIMATE ONLY"
+            : validHistory.length ? "CACHED EST. · LIVE FEED NOT VERIFIED" : "PRIOR EST. · NO HISTORY LOADED";
         feedStatusEl.className = "text-[10px] font-extrabold " +
             (liveFeedReady ? "text-emerald-300" : "text-amber-300");
     }
@@ -5169,7 +5182,7 @@ function renderDashboardNow() {
     // Display the locked signal for the upcoming period.
     if (signal) {
         signal.textContent = predictedSize + " · " + formatWingoPct(sizePct) +
-            (liveFeedReady ? "" : " · CACHED EST.");
+            (liveFeedReady ? " · LIVE DATA · ESTIMATE ONLY" : " · CACHED EST.");
         signal.className = "text-2xl font-black " +
             (!upcomingPrediction ? "text-amber-400" :
              predictedSize === "BIG"
@@ -5178,7 +5191,7 @@ function renderDashboardNow() {
 
     if (number) {
         number.textContent = predictedNumber + " · " + formatWingoPct(numberPct) +
-            (liveFeedReady ? "" : " · EST.");
+            (liveFeedReady ? " · LIVE DATA · EST." : " · CACHED EST.");
         number.className = "text-3xl font-black text-cyan-400";
     }
 
@@ -5648,7 +5661,10 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             source: String(sourceMeta.source || "upstream"),
             ageMinutes: sourceMeta.ageMinutes !== null && sourceMeta.ageMinutes !== undefined && Number.isFinite(Number(sourceMeta.ageMinutes))
                 ? Number(sourceMeta.ageMinutes) : null,
-            upstreamError: String(sourceMeta.upstreamError || "")
+            upstreamError: String(sourceMeta.upstreamError || ""),
+            signalAllowed: sourceMeta.signalAllowed === true,
+            freshnessSource: String(sourceMeta.freshnessSource || ""),
+            freshnessStatus: String(sourceMeta.freshnessStatus || "")
         } : null;
 
         if (sourceMeta && sourceMeta.stale === true) {
@@ -6037,8 +6053,8 @@ function renderWingoHistory(records) {
     restBar.className = "flex justify-end mb-2";
     const restButton = document.createElement("button");
     restButton.type = "button";
-    restButton.textContent = "↻ REST";
-    restButton.title = "Start counting statistics from zero; old history remains محفوظ";
+    restButton.textContent = "↻ RESET STATS";
+    restButton.title = "Reset displayed statistics from this date; all saved history and prediction records remain preserved.";
     restButton.className = "px-3 py-1 rounded-lg border border-cyan-700/60 bg-slate-900 text-cyan-300 text-[10px] font-extrabold hover:bg-cyan-950";
     restButton.addEventListener("click", () => {
         if (!confirm("Start fresh statistics? Old history will remain safe.")) return;
@@ -6055,10 +6071,10 @@ function renderWingoHistory(records) {
     const stats = document.createElement("div");
     stats.className = "sticky top-0 z-10 grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2 p-2 rounded-xl border border-cyan-800/60 bg-slate-950";
     [
-        ["TOTAL SETTLED", total, "text-cyan-300"],
-        ["TOTAL LOSS", losses, "text-rose-400"],
-        ["TOTAL WIN", wins, "text-emerald-400"],
-        ["WIN PERCENT", percent + "%", "text-amber-300"]
+        ["SETTLED SINCE RESET", total, "text-cyan-300"],
+        ["LOSS SINCE RESET", losses, "text-rose-400"],
+        ["WIN SINCE RESET", wins, "text-emerald-400"],
+        ["WIN RATE SINCE RESET", percent + "%", "text-amber-300"]
     ].forEach(([label, value, color]) => {
         const cell = document.createElement("div");
         cell.className = "rounded-lg bg-slate-900 px-2 py-2 text-center";
@@ -6075,10 +6091,10 @@ function renderWingoHistory(records) {
     const bsStats = document.createElement("div");
     bsStats.className = "col-span-2 sm:col-span-4 grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-700";
     [
-        ["B/S TOTAL", bsTotal, "text-cyan-300"],
-        ["B/S LOSS", bsLosses, "text-rose-400"],
-        ["B/S WIN", bsWins, "text-emerald-400"],
-        ["B/S WIN PERCENT", bsPercent + "%", "text-amber-300"]
+        ["B/S SETTLED SINCE RESET", bsTotal, "text-cyan-300"],
+        ["B/S LOSS SINCE RESET", bsLosses, "text-rose-400"],
+        ["B/S WIN SINCE RESET", bsWins, "text-emerald-400"],
+        ["B/S RATE SINCE RESET", bsPercent + "%", "text-amber-300"]
     ].forEach(([label, value, color]) => {
         const cell = document.createElement("div");
         cell.className = "rounded-lg bg-slate-900 px-2 py-2 text-center";
@@ -6100,7 +6116,7 @@ function renderWingoHistory(records) {
         const period = canonical(record.period);
         const status = period ? settledByPeriod.get(period) : null;
         const label = status === "MATCH" ? "WIN" :
-            status === "MISS" ? "LOSS" : "WAIT";
+            status === "MISS" ? "LOSS" : "NO CALL";
 
         const bsPrediction = period ? bsByPeriod.get(period) : null;
         const bsPredictedSize = String(bsPrediction?.size || "").toUpperCase();
@@ -6138,7 +6154,7 @@ function renderWingoHistory(records) {
         badge.className = "whitespace-nowrap rounded-lg px-2 py-1 text-[9px] font-extrabold " +
             (label === "WIN" ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" :
              label === "LOSS" ? "bg-rose-500/15 text-rose-300 border border-rose-500/30" :
-             "bg-amber-500/15 text-amber-300 border border-amber-500/30");
+             "bg-slate-500/15 text-slate-300 border border-slate-500/30");
         badge.textContent = label;
 
         const bsBadge = document.createElement("span");

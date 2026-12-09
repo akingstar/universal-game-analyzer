@@ -1466,7 +1466,31 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(source, /const retainedHistory = Array\.isArray\(latestWingoRecordsByTimeframe\[tf\]\)/);
 }
 
-console.log("ALL REGRESSION TESTS PASSED");
+// Live feed readiness is derived from verified Worker metadata; missing state cannot break dashboard rendering.
+{
+  const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const start = source.indexOf("function isWingoLiveFeedReady(");
+  const end = source.indexOf(String.fromCharCode(10) + "}", start);
+  assert.ok(start >= 0 && end > start, "Live feed readiness helper missing");
+  const vm = require("vm");
+  const sandbox = { Array, Number };
+  vm.runInNewContext(source.slice(start, end + 2) + String.fromCharCode(10) + "this.ready = isWingoLiveFeedReady;", sandbox);
+  const meta = { stale:false, live:true, signalAllowed:true, freshnessSource:"firebase-period-advance-monitor", freshnessStatus:"rounds-advancing", ageMinutes:0.2 };
+  const records = [{ period:"1", number:7 }];
+  assert.strictEqual(sandbox.ready("30s", records, meta, { "30s":true }), true);
+  assert.strictEqual(sandbox.ready("1m", records, meta, { "1m":true }), true);
+  assert.strictEqual(sandbox.ready("30s", [], meta, { "30s":true }), false);
+  assert.strictEqual(sandbox.ready("30s", records, { ...meta, stale:true }, { "30s":true }), false);
+  assert.strictEqual(sandbox.ready("30s", records, { ...meta, signalAllowed:false }, { "30s":true }), false);
+  assert.strictEqual(sandbox.ready("30s", records, { ...meta, ageMinutes:2 }, { "30s":true }), false);
+  assert.strictEqual(sandbox.ready("30s", records, meta, { "30s":false }), false);
+  const dashboard = source.slice(source.indexOf("function renderDashboardNow()"));
+  assert.match(dashboard, /const liveFeedReady = isWingoLiveFeedReady/);
+  assert.match(source, /LIVE FEED VERIFIED · HISTORICAL ESTIMATE ONLY/);
+  assert.match(source, /SETTLED SINCE RESET/);
+  assert.match(source, /NO CALL/);
+}
+
 
 
 // Read-only product surface: no wager controls or stake/strategy prompts remain.
@@ -1496,3 +1520,4 @@ console.log("ALL REGRESSION TESTS PASSED");
  assert.strictEqual(sandbox.estimate([]).size,"BIG");
  assert.strictEqual(sandbox.estimate([]).sizePct,50);
 }
+console.log("ALL REGRESSION TESTS PASSED");

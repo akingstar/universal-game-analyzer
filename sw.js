@@ -1,4 +1,4 @@
-const CACHE = "quantterminal-v29-fullhistory-estimate-20261209";
+const CACHE = "quantterminal-v30-live-feed-state-fix-20261209";
 const CORE = ["/universal-game-analyzer/", "/universal-game-analyzer/index.html"];
 
 self.addEventListener("install", event => {

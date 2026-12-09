@@ -5964,13 +5964,13 @@ function summarizeWingoBsLedger(predictions, records, statsResetAt = 0) {
 
     let wins = 0;
     let losses = 0;
-    let passes = 0;
+    let noCall = 0;
     let waiting = 0;
 
     for (const record of Array.isArray(records) ? records : []) {
         const period = canonical(record && record.period);
         const prediction = period ? byPeriod.get(period) : null;
-        if (!prediction || String(prediction.status).toUpperCase() === "EXPIRED") passes++;
+        if (!prediction || String(prediction.status).toUpperCase() === "EXPIRED") noCall++;
         else if (String(prediction.status).toUpperCase() === "PENDING") waiting++;
     }
 
@@ -5987,7 +5987,7 @@ function summarizeWingoBsLedger(predictions, records, statsResetAt = 0) {
         ).trim().toUpperCase();
         if (!["BIG", "SMALL"].includes(predictedSize) ||
             !["BIG", "SMALL"].includes(actualSize)) {
-            passes++;
+            noCall++;
         } else if (predictedSize === actualSize) {
             wins++;
         } else {
@@ -6000,7 +6000,7 @@ function summarizeWingoBsLedger(predictions, records, statsResetAt = 0) {
         byPeriod,
         wins,
         losses,
-        passes,
+        noCall,
         waiting,
         total,
         percent: total ? (wins / total * 100).toFixed(1) : "0.0"
@@ -6092,7 +6092,7 @@ function renderWingoHistory(records) {
     const bsByPeriod = bsSummary.byPeriod;
     const bsWins = bsSummary.wins;
     const bsLosses = bsSummary.losses;
-    const bsPasses = bsSummary.passes;
+    const bsNoCall = bsSummary.noCall;
     const bsWaiting = bsSummary.waiting;
     const bsTotal = bsSummary.total;
     const bsPercent = bsSummary.percent;
@@ -6141,10 +6141,10 @@ function renderWingoHistory(records) {
     const bsStats = document.createElement("div");
     bsStats.className = "col-span-2 sm:col-span-4 grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-700";
     [
-        ["B/S SETTLED SINCE RESET", bsTotal, "text-cyan-300"],
-        ["B/S LOSS SINCE RESET", bsLosses, "text-rose-400"],
-        ["B/S WIN SINCE RESET", bsWins, "text-emerald-400"],
-        ["B/S RATE SINCE RESET", bsPercent + "%", "text-amber-300"]
+        ["B/S SETTLED", bsTotal, "text-cyan-300"],
+        ["B/S FAIL", bsLosses, "text-rose-400"],
+        ["B/S PASS", bsWins, "text-emerald-400"],
+        ["B/S ACCURACY", bsPercent + "%", "text-amber-300"]
     ].forEach(([label, value, color]) => {
         const cell = document.createElement("div");
         cell.className = "rounded-lg bg-slate-900 px-2 py-2 text-center";
@@ -6172,13 +6172,13 @@ function renderWingoHistory(records) {
         const bsPredictedSize = String(bsPrediction?.size || "").toUpperCase();
         const bsActualSize = String(bsPrediction?.actualSize || wingoActualSize(bsPrediction?.actualNumber)).toUpperCase();
         const bsLabel = !bsPrediction || bsPrediction.status === "EXPIRED"
-            ? "NO BET"
+            ? "NO CALL"
             : bsPrediction.status === "PENDING"
-                ? "WAIT"
+                ? "PENDING"
                 : !["BIG", "SMALL"].includes(bsPredictedSize) ||
                   !["BIG", "SMALL"].includes(bsActualSize)
-                    ? "NO BET"
-                    : bsPredictedSize === bsActualSize ? "WIN" : "LOSS";
+                    ? "NO CALL"
+                    : bsPredictedSize === bsActualSize ? "PASS" : "FAIL";
 
         const row = document.createElement("div");
         row.className = "grid grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] items-center gap-2 sm:gap-3 bg-slate-950/80 rounded-xl px-2.5 sm:px-3 py-3 border border-slate-800";
@@ -6209,9 +6209,9 @@ function renderWingoHistory(records) {
 
         const bsBadge = document.createElement("span");
         bsBadge.className = "whitespace-nowrap rounded-lg px-2 py-1 text-[9px] font-extrabold " +
-            (bsLabel === "WIN" ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" :
-             bsLabel === "LOSS" ? "bg-rose-500/15 text-rose-300 border border-rose-500/30" :
-             bsLabel === "NO BET" ? "bg-slate-500/15 text-slate-300 border border-slate-500/30" :
+            (bsLabel === "PASS" ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" :
+             bsLabel === "FAIL" ? "bg-rose-500/15 text-rose-300 border border-rose-500/30" :
+             bsLabel === "NO CALL" ? "bg-slate-500/15 text-slate-300 border border-slate-500/30" :
              "bg-amber-500/15 text-amber-300 border border-amber-500/30");
         bsBadge.textContent = "B/S " + bsLabel;
         bsBadge.title = bsPredictedSize

@@ -1208,7 +1208,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
       return { ok: true, attempts };
     };
     vm.runInNewContext(worker.slice(start, end) +
-      "\\nthis.autoPredictAndSettle = autoPredictAndSettle;", sandbox);
+      ";this.autoPredictAndSettle = autoPredictAndSettle;", sandbox);
     void (async () => {
       const result = await sandbox.autoPredictAndSettle("30s");
       assert.strictEqual(attempts, 3);

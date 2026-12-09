@@ -2153,7 +2153,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         if (!prediction) {
             const sample = valid;
             const modelResult = selectWingoPredictionModel(sample);
-            if (modelResult.signalAllowed === true) {
+            if (Number.isInteger(modelResult.number) && modelResult.number >= 0 && modelResult.number <= 9) {
             const number = modelResult.number;
 
             const colour = number === 0 ? "RED/VIOLET" :
@@ -2385,70 +2385,50 @@ function renderPredictionHistory(history, baseBet, strategy) {
         return;
     }
 
-    const colFromNum = n => n === 0 ? "RED/VIOLET" : n === 5 ? "GREEN/VIOLET" : (n % 2 === 0 ? "RED" : "GREEN");
-    const sizeFromNum = n => n >= 5 ? "BIG" : "SMALL";
-    const colMatch = (a, b) => {
-        const x = String(a || "").toUpperCase().split("/").filter(Boolean);
-        const y = String(b || "").toUpperCase().split("/").filter(Boolean);
-        if (!x.length || !y.length) return false;
-        if (x[0] === y[0]) return true;
-        if (x.length === 1 && x[0] === "VIOLET" && y.includes("VIOLET")) return true;
-        return false;
-    };
-    const sizeSpan = sz => `<span class="${sz === "BIG" ? "text-emerald-300" : "text-rose-300"} font-bold">${escapeHtml(sz)}</span>`;
-    const colSpan = cl => `<span class="${cl.includes("GREEN") ? "text-emerald-400" : cl.includes("VIOLET") ? "text-purple-400" : "text-rose-400"} font-semibold">${escapeHtml(cl)}</span>`;
-
-    let bsPass = 0, bsTotal = 0, colPass = 0, colTotal = 0, numPass = 0, numTotal = 0, t3Pass = 0, t3Total = 0;
+    const top3Numbers = item => Array.isArray(item.top3Numbers)
+        ? item.top3Numbers.map(Number).filter(n => Number.isInteger(n) && n >= 0 && n <= 9).slice(0, 3)
+        : [Number(item.number)];
+    let numPass = 0, numTotal = 0, t3Pass = 0, t3Total = 0;
 
     const body = rows.map(item => {
         const pNum = Number(item.number);
-        const pSize = String(item.size || sizeFromNum(pNum)).toUpperCase();
-        const pCol = String(item.colour || item.color || colFromNum(pNum)).toUpperCase();
-        const top3 = Array.isArray(item.top3Numbers) ? item.top3Numbers.map(Number) : [pNum];
-        const hasActual = Number.isInteger(item.actualNumber);
+        const top3 = top3Numbers(item);
+        const hasActual = ["MATCH", "MISS"].includes(String(item.status || "").toUpperCase()) &&
+            Number.isInteger(item.actualNumber) && item.actualNumber >= 0 && item.actualNumber <= 9;
 
         let actualHtml = '<span class="text-slate-500">—</span>';
         let resultHtml = item.status === "EXPIRED"
-            ? '<span class="inline-block px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-bold">EXPIRED</span>'
+            ? '<span class="inline-block px-1.5 py-0.5 rounded bg-slate-800 text-slate-400 font-bold">EXPIRED · NO RESULT</span>'
             : '<span class="inline-block px-1.5 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">PENDING</span>';
 
         if (hasActual) {
-            const aNum = Number(item.actualNumber);
-            const aSize = String(item.actualSize || sizeFromNum(aNum)).toUpperCase();
-            const aCol = String(item.actualColour || item.actualColor || colFromNum(aNum)).toUpperCase();
-
-            const okNum = aNum === pNum;
-            const okT3 = top3.includes(aNum);
-            const okSize = aSize === pSize;
-            const okCol = colMatch(pCol, aCol);
-
-            numTotal++; if (okNum) numPass++;
-            t3Total++; if (okT3) t3Pass++;
-            bsTotal++; if (okSize) bsPass++;
-            colTotal++; if (okCol) colPass++;
-
+            const actual = Number(item.actualNumber);
+            const numberPassed = actual === pNum;
+            const top3Passed = top3.includes(actual);
+            numTotal++; if (numberPassed) numPass++;
+            t3Total++; if (top3Passed) t3Pass++;
             const pill = (label, ok) =>
-                `<span class="inline-block px-1 py-0.5 rounded text-[8px] font-bold ${
+                `<span class="inline-block px-1.5 py-1 rounded text-[9px] font-extrabold ${
                     ok
                         ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30"
                         : "bg-rose-500/15 text-rose-300 border border-rose-500/30"
-                }">${label} ${ok ? "✓" : "✗"}</span>`;
-
-            actualHtml = `<b class="text-white">${escapeHtml(aNum)}</b> · ${sizeSpan(aSize)} · ${colSpan(aCol)}`;
-            resultHtml = `<div class="flex flex-wrap gap-1">${pill("B/S", okSize)}${pill("Col", okCol)}${pill("T3", okT3)}${pill("#", okNum)}</div>`;
+                }">${label} · ${ok ? "PASS" : "FAIL"}</span>`;
+            actualHtml = `<b class="text-white">${escapeHtml(actual)}</b>`;
+            resultHtml = `<div class="flex flex-wrap gap-1">${pill("NUMBER", numberPassed)}${pill("TOP-3", top3Passed)}</div>`;
         }
 
         if (hasActual) {
-            const _aNum = Number(item.actualNumber);
-            if (filterMode === "bs" && ((_aNum >= 5 ? "BIG" : "SMALL") !== pSize)) return "";
-            if (filterMode === "col" && !colMatch(pCol, String(item.actualColour || item.actualColor || colFromNum(_aNum)).toUpperCase())) return "";
-            if (filterMode === "num" && _aNum !== pNum) return "";
+            const actual = Number(item.actualNumber);
+            if (filterMode === "num" && actual === pNum) return "";
+            if (filterMode === "num-pass" && actual !== pNum) return "";
+            if (filterMode === "num-fail" && actual === pNum) return "";
+            if (filterMode === "top3" && !top3.includes(actual)) return "";
         } else if (filterMode !== "all") {
             return "";
         }
         return `<tr class="border-t border-slate-800/80 hover:bg-slate-900/50">
             <td class="px-1.5 py-2 font-mono text-[9px] text-slate-300" title="${escapeHtml(item.period)}">${escapeHtml(String(item.period).slice(-6))}</td>
-            <td class="px-2 py-2 text-[10px]"><b class="text-cyan-300">${escapeHtml(pNum)}</b> · ${sizeSpan(pSize)} · ${colSpan(pCol)}</td>
+            <td class="px-2 py-2 text-[10px]"><b class="text-cyan-300">#${escapeHtml(pNum)}</b> · TOP-3 ${escapeHtml(top3.join(" / ") || "—")}</td>
             <td class="px-2 py-2 text-[10px]">${actualHtml}</td>
             <td class="px-2 py-2 text-[10px]">${resultHtml}</td>
         </tr>`;
@@ -2456,18 +2436,18 @@ function renderPredictionHistory(history, baseBet, strategy) {
 
     const pending = rows.filter(x => x.status === "PENDING").length;
     const expired = rows.filter(x => x.status === "EXPIRED").length;
-    const pct = (w, t) => t ? (w / t * 100).toFixed(1) + "%" : "0.0%";
+    const numFail = numTotal - numPass;
+    const t3Fail = t3Total - t3Pass;
+    const pct = (w, t) => t ? (w / t * 100).toFixed(1) + "%" : "—";
 
     host.innerHTML = `${bestTimeCard}
         <div class="flex flex-wrap gap-1.5 text-[10px] mb-2.5">
-            <span class="px-2 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">B/S ${bsPass}/${bsTotal} (${pct(bsPass, bsTotal)})</span>
-            <span class="px-2 py-0.5 rounded-lg bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-bold">Col ${colPass}/${colTotal} (${pct(colPass, colTotal)})</span>
-            <span class="px-2 py-0.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 font-bold">Top-3 ${t3Pass}/${t3Total} (${pct(t3Pass, t3Total)})</span>
-            <span class="px-2 py-0.5 rounded-lg bg-violet-500/15 text-violet-300 border border-violet-500/30 font-bold"># ${numPass}/${numTotal} (${pct(numPass, numTotal)})</span>
-            <span class="px-2 py-0.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">PENDING ${pending}</span>${expired ? `<span class="px-2 py-0.5 rounded-lg bg-slate-800 text-slate-400 font-bold">EXPIRED ${expired}</span>` : ""}
+            <span class="px-2 py-1 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 font-bold">NUMBER PASS ${numPass} · FAIL ${numFail} · ${pct(numPass, numTotal)}</span>
+            <span class="px-2 py-1 rounded-lg bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 font-bold">TOP-3 PASS ${t3Pass} · FAIL ${t3Fail} · ${pct(t3Pass, t3Total)}</span>
+            <span class="px-2 py-1 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 font-bold">PENDING ${pending}</span>${expired ? `<span class="px-2 py-1 rounded-lg bg-slate-800 text-slate-400 font-bold">EXPIRED ${expired}</span>` : ""}
         </div>
         <div class="flex flex-wrap gap-1 mb-2 text-[9px]">
-            ${[["all","All"],["bs","B/S PASS"],["col","Col PASS"],["num","# PASS"]].map(([k, lbl]) =>
+            ${[["all","All"],["num-pass","NUMBER PASS"],["num-fail","NUMBER FAIL"],["top3","TOP-3 PASS"]].map(([k, lbl]) =>
                 `<button onclick="setPredHistoryFilter('${k}')" class="px-2 py-1 rounded-lg font-bold cursor-pointer transition-all ${
                     filterMode === k
                         ? "bg-cyan-500 text-slate-950"
@@ -2478,12 +2458,12 @@ function renderPredictionHistory(history, baseBet, strategy) {
         <div class="overflow-x-auto">
             <table class="w-full min-w-[420px] text-left text-[10px]">
                 <thead class="text-slate-400 border-b border-slate-800"><tr>
-                    <th class="px-1.5 py-2">Period</th><th class="px-1.5 py-2">Prediction</th>
-                    <th class="px-1.5 py-2">Actual</th><th class="px-1.5 py-2">Result</th>
+                    <th class="px-1.5 py-2">Period</th><th class="px-1.5 py-2">NUMBER / TOP-3 PREDICTION</th>
+                    <th class="px-1.5 py-2">ACTUAL</th><th class="px-1.5 py-2">PASS / FAIL RESULT</th>
                 </tr></thead><tbody>${body}</tbody>
             </table>
         </div>
-        <p class="text-[9px] text-amber-300 mt-2">Experimental analysis only. No actual bets, money-flow data, or guaranteed outcomes are represented.</p>`;
+        <p class="text-[9px] text-amber-300 mt-2">Historical estimate ledger only. PASS/FAIL is counted only after the exact period's trusted result arrives. No betting or guaranteed outcomes.</p>`;
 }
 
 
@@ -5730,7 +5710,7 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         }
 
         const automaticPredictionState =
-            getLockedWingoPrediction(tf, liveRecords, trustedLiveRecords);
+            getLockedWingoPrediction(tf, analyticsRecords, trustedLiveRecords);
 
         if (automaticPredictionState.storageSaved) {
             recordWingoPerformance(tf, automaticPredictionState.history);

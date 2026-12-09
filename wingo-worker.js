@@ -1460,7 +1460,7 @@ async function syncStrategyHistoryCloudOnce(game, incoming) {
   for (const raw of Array.isArray(incoming) ? incoming.slice(0, 200) : []) {
     const row = normalizeStrategyCloudRow(raw, game, history, latestPeriod);
     if (!row) continue;
-    const key = encodeURIComponent(row.id);
+    const key = encodeURIComponent(row.id).replace(/[.#$\[\]\/]/g, "_");
     const old = ledger[key];
     const oldStatus = String(old && old.status || "").toUpperCase();
     if (old && ["HIT", "MISS"].includes(oldStatus)) continue;
@@ -1483,9 +1483,9 @@ async function syncStrategyHistoryCloudOnce(game, incoming) {
   const verified = await verify.json();
   for (const raw of Array.isArray(incoming) ? incoming.slice(0, 200) : []) {
     if (!raw || typeof raw !== "object") continue;
-    const key = encodeURIComponent(String(raw.id || ""));
+    const key = encodeURIComponent(String(raw.id || "")).replace(/[.#$\[\]\/]/g, "_");
     const expected = ledger[key];
-    if (expected && !verified?.[key]) throw new Error("Firebase strategy verification missing row");
+    if (expected && (!verified?.[key] || String(verified[key].status || "") !== String(expected.status || "") || String(verified[key].period || "") !== String(expected.period || ""))) throw new Error("Firebase strategy verification mismatch");
   }
   return { ok: true, game, accepted, settled, total: Object.keys(ledger).length, latestPeriod };
 }

@@ -4422,8 +4422,17 @@ function renderStrategyHistory(records, baseBet) {
         if (sequence.length < 21) return [];
 
         const marketKey = label.indexOf("NUMBER") >= 0 ? "NUMBER" : label === "COLOUR" ? "COLOUR" : "BIG_SMALL";
-        return customConfigs.map(([name, predictor]) => {
-            const strategyId = marketKey.toLowerCase() + ":" + strategySlug(name);
+        const marketRegistry = (window.WingoStrategyRegistry || []).filter(entry => entry.market === marketKey);
+        const selectedRegistry = customConfigs.map(([name, fallbackPredictor]) =>
+            marketRegistry.find(entry => entry.name === name) || {
+                id: marketKey.toLowerCase() + ":" + strategySlug(name),
+                name, predict: fallbackPredictor
+            }
+        );
+        return selectedRegistry.map(entry => {
+            const name = entry.name;
+            const predictor = entry.predict;
+            const strategyId = entry.id;
             let tested = 0;
             let wins = 0;
             const recent = [];

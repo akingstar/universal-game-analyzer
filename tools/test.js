@@ -1935,6 +1935,47 @@ async function testIndexedDbStrategyHistory() {
   assert.match(sw, /strategy-prediction-history\.js/);
 }
 
+function testPatternMatch() {
+  const source = fs.readFileSync(path.join(root, "pattern-match.js"), "utf8");
+  const sandbox = { console, Math, Number, String, Array, Map, Set, Object, BigInt };
+  vm.runInNewContext(source, sandbox, { filename: "pattern-match.js" });
+  const api = sandbox.WingoPatternMatch;
+  assert.ok(api, "Pattern match module must initialize");
+  const makeRows = numbers => numbers.map((number, index) => ({ period: String(100 + index), number }));
+  const exactRows = makeRows([6, 6, 6, 1, 6, 6, 6, 9, 6, 6, 6]);
+  const exact = api.analyze(exactRows, "BIG_SMALL", 3);
+  assert.strictEqual(exact.status, "OLD");
+  assert.strictEqual(exact.exactCount, 2);
+  assert.strictEqual(exact.breakdown.SMALL, 1);
+  assert.strictEqual(exact.breakdown.BIG, 1);
+  assert.strictEqual(exact.sampleSize, 2);
+  assert.strictEqual(exact.lowData, true);
+  assert.strictEqual(exact.lastOccurrence, "106");
+
+  const fuzzy = api.analyze(makeRows([6, 6, 1, 1, 6, 6, 6]), "BIG_SMALL", 3);
+  assert.strictEqual(fuzzy.status, "NEW_WITH_FUZZY");
+  assert.strictEqual(fuzzy.exactCount, 0);
+  assert.strictEqual(fuzzy.fuzzyCount, 1);
+  assert.strictEqual(fuzzy.sampleSize, 1);
+
+  const fresh = api.analyze(makeRows([0, 1, 2, 3, 4, 5, 6, 7, 8, 9]), "NUMBER", 3);
+  assert.strictEqual(fresh.status, "NEW");
+  assert.strictEqual(fresh.exactCount, 0);
+  assert.strictEqual(fresh.fuzzyCount, 0);
+  assert.strictEqual(fresh.pattern.join(""), "789");
+
+  const lower = api.wilsonLowerBound(10, 10);
+  assert.ok(lower > 0.70 && lower < 0.75, "Wilson lower bound should be conservative for 10/10");
+  assert.strictEqual(api.wilsonLowerBound(0, 10), 0);
+
+  const conflictRows = [
+    { period: "001", number: 1 }, { period: "1", number: 8 },
+    { period: "2", number: 2 }, { period: "3", number: 3 }
+  ];
+  const conflict = api.analyze(conflictRows, "NUMBER", 3);
+  assert.strictEqual(conflict.conflictingPeriods, 1, "Conflicting period duplicates must be excluded");
+}
+
 function testStrategyAlgorithms() {
   const source = fs.readFileSync(path.join(root, "strategy-algorithms.js"), "utf8");
   const sandbox = { console, Math, Number, String, Array, Map, Set, Object, Promise };
@@ -1982,8 +2023,9 @@ function testStrategyAlgorithms() {
 
 testIndexedDbStrategyHistory().then(() => {
   testStrategyAlgorithms();
+  testPatternMatch();
   console.log("IndexedDB strategy history regression tests passed.");
-  console.log("Strategy algorithm regression tests passed.");
+  console.log("Strategy algorithm and pattern match regression tests passed.");
 }).catch(error => {
   console.error("IndexedDB strategy history regression failed:", error);
   process.exitCode = 1;

@@ -141,7 +141,8 @@ async function resetSession() {
     const keys = [
         "universal_terminal_v90",
         WINGO_LOCKED_PREDICTIONS_KEY,
-        "wingo_performance_history_v1"
+        "wingo_performance_history_v1",
+        WINGO_STATS_RESET_KEY
     ];
     const previous = {};
 
@@ -160,6 +161,7 @@ async function resetSession() {
         for (const key of keys) {
             localStorage.removeItem(key);
         }
+        localStorage.setItem(WINGO_STATS_RESET_KEY, String(Date.now()));
 
         if (!window.WingoStrategyHistory ||
             typeof window.WingoStrategyHistory.clear !== "function") {

@@ -1617,6 +1617,10 @@ fs.rmSync(tmp, { recursive: true, force: true });
   const dashboard = source.slice(source.indexOf("function renderDashboardNow()"));
   assert.match(dashboard, /const liveFeedReady = isWingoLiveFeedReady/);
   assert.match(source, /LIVE FEED VERIFIED · HISTORICAL ESTIMATE ONLY/);
+  assert.match(source, /renderStrategyHistory\(validHistory\)/,
+    "Pattern and strategy analysis must use the normalized history used by the dashboard");
+  assert.doesNotMatch(source, /renderStrategyHistory\(latestWingoRecordsByTimeframe\[tf\] \|\| validLive\)/,
+    "Strategy analysis must not receive a stale empty timeframe array");
   assert.match(source, /NUMBER SETTLED SINCE RESET/);
   assert.match(source, /NO CALL/);
 }

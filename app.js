@@ -49,9 +49,9 @@ let globalState = readInitialGlobalState() || {
     reverseMode: false,
     timeframes: {
         '30s': { total: 0, wins: 0, losses: 0, history: [], aiWeights: { bigWeight: 50, smallWeight: 50 } },
-        '1m':  { total: 0, wins: 0, losses: 0, profit: 0, history: [], recoveryLevel: 0, aiWeights: { bigWeight: 50, smallWeight: 50 } },
-        '3m':  { total: 0, wins: 0, losses: 0, profit: 0, history: [], recoveryLevel: 0, aiWeights: { bigWeight: 50, smallWeight: 50 } },
-        '5m':  { total: 0, wins: 0, losses: 0, profit: 0, history: [], recoveryLevel: 0, aiWeights: { bigWeight: 50, smallWeight: 50 } }
+        '1m':  { total: 0, wins: 0, losses: 0, history: [], aiWeights: { bigWeight: 50, smallWeight: 50 } },
+        '3m':  { total: 0, wins: 0, losses: 0, history: [], aiWeights: { bigWeight: 50, smallWeight: 50 } },
+        '5m':  { total: 0, wins: 0, losses: 0, history: [], aiWeights: { bigWeight: 50, smallWeight: 50 } }
     }
 };
 
@@ -472,7 +472,7 @@ function calculateHistoricalBacktest(records) {
     return { ...strategies[7], strategies };
 }
 function updateSettings() {
-    // Betting configuration is disabled; legacy saved state remains untouched.
+    // Legacy wagering fields are ignored; this application is research-only.
     renderDashboard();
 }
 
@@ -2786,7 +2786,7 @@ function renderWingoConsensusPanel(cards, records, live = false) {
     const sources = [result.bs.source, result.colour.source, result.digitSource].filter((value, index, all) => all.indexOf(value) === index).join(" · ");
     panel.innerHTML = '<div class="rounded-xl border border-cyan-500/30 bg-slate-950/90 p-3 text-left">' +
         '<div class="flex flex-wrap items-center justify-between gap-2"><strong class="text-xs font-extrabold text-cyan-300">MAJORITY / CROWD TILT · CONSENSUS WEIGHTAGE</strong><span class="text-[9px] font-bold ' + (live ? "text-emerald-300" : "text-amber-300") + '">' + (live ? "LIVE FEED" : "CACHED / PRIOR EST.") + '</span></div>' +
-        '<p class="mt-1 text-[9px] text-slate-500">Strategy / historical sample share · real-money bet counts and order-book data are not supplied by this API.</p>' +
+        '<p class="mt-1 text-[9px] text-slate-500">Strategy / historical sample share · No crowd or wagering feed is connected; this panel is disabled.</p>' +
         '<p class="mt-2 rounded-lg bg-cyan-500/10 p-2 text-[10px] font-bold text-cyan-200">' + tiltLine + '</p>' +
         '<div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px]"><div class="rounded-lg bg-slate-900 p-2"><strong class="text-slate-300">BIG / SMALL</strong><p class="mt-1 text-emerald-300">' + line(result.bs, ["BIG", "SMALL"]) + '</p><p class="text-[9px] text-slate-500">' + result.bs.source + '</p></div>' +
         '<div class="rounded-lg bg-slate-900 p-2"><strong class="text-slate-300">RED / GREEN / VIOLET</strong><p class="mt-1 text-cyan-300">' + line(result.colour, ["RED", "GREEN", "VIOLET"]) + '</p><p class="text-[9px] text-slate-500">' + result.colour.source + ' · colour shares overlap on 0 and 5</p></div></div>' +

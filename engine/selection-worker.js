@@ -23,7 +23,7 @@ function runDaily(data){
  const validationScores=self.WingoEvaluation.scoreValidationCandidates(candidates,actualValidation,baseline,{minSignals:100,priorStrength:20,alpha:.05,familySize:200});
  const ranked=validationScores.slice(0,25),holdoutActual=new Map(split.holdout.map(r=>[r.period,String(r.number)]));
  const fixedHistory=split.train.concat(split.validation);
- const holdoutScores=ranked.map(selected=>{
+ const holdoutScores=(data.includeHoldout===false?[]:ranked).map(selected=>{
   const predictions=[];
   split.holdout.forEach(target=>{
    const result=self.WingoAgentModels.predict({agentId:selected.id,timeframe,market,period:target.period,history:fixedHistory,performance:{}});

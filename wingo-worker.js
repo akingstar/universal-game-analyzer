@@ -24,8 +24,17 @@ function noStoreRequestOptions(options = {}) {
   return requestOptions;
 }
 
+let firebaseEnvironment = null;
+
 async function fetchNoStore(url, options = {}) {
-  return fetch(url, noStoreRequestOptions(options));
+  let requestOptions = options;
+  if (String(url).startsWith(FIREBASE) && firebaseEnvironment) {
+    const auth = await firebaseAuthHeaders(firebaseEnvironment);
+    const headers = new Headers(options.headers || {});
+    headers.set("Authorization", auth.Authorization);
+    requestOptions = { ...options, headers };
+  }
+  return fetch(url, noStoreRequestOptions(requestOptions));
 }
 
 function responseHeaders() {
@@ -1578,6 +1587,7 @@ async function collectBoth(env = {}) {
 
 export default {
   async fetch(request, env, ctx) {
+    firebaseEnvironment = env || null;
     const headers = responseHeaders();
 
     if (request.method === "OPTIONS")
@@ -1768,6 +1778,7 @@ export default {
   },
 
   async scheduled(controller, env, ctx) {
+    firebaseEnvironment = env || null;
     ctx.waitUntil(collectBoth(env));
   }
 };

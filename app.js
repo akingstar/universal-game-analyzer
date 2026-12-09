@@ -6139,12 +6139,14 @@ function renderWingoHistory(records) {
     });
 
     const bsStats = document.createElement("div");
-    bsStats.className = "col-span-2 sm:col-span-4 grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-700";
+    bsStats.className = "col-span-2 sm:col-span-4 grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-700";
     [
         ["B/S SETTLED", bsTotal, "text-cyan-300"],
-        ["B/S FAIL", bsLosses, "text-rose-400"],
         ["B/S PASS", bsWins, "text-emerald-400"],
-        ["B/S ACCURACY", bsPercent + "%", "text-amber-300"]
+        ["B/S FAIL", bsLosses, "text-rose-400"],
+        ["B/S ACCURACY", bsPercent + "%", "text-amber-300"],
+        ["B/S PENDING", bsWaiting, "text-amber-300"],
+        ["B/S NO CALL", bsNoCall, "text-slate-400"]
     ].forEach(([label, value, color]) => {
         const cell = document.createElement("div");
         cell.className = "rounded-lg bg-slate-900 px-2 py-2 text-center";
@@ -6213,7 +6215,7 @@ function renderWingoHistory(records) {
              bsLabel === "FAIL" ? "bg-rose-500/15 text-rose-300 border border-rose-500/30" :
              bsLabel === "NO CALL" ? "bg-slate-500/15 text-slate-300 border border-slate-500/30" :
              "bg-amber-500/15 text-amber-300 border border-amber-500/30");
-        bsBadge.textContent = "B/S " + bsLabel;
+        bsBadge.textContent = "B/S " + (bsPredictedSize || "—") + " · " + bsLabel;
         bsBadge.title = bsPredictedSize
             ? "Predicted: " + bsPredictedSize + (bsActualSize ? " · Actual: " + bsActualSize : "")
             : "No BIG/SMALL prediction was recorded for this period";

@@ -1637,6 +1637,7 @@ async function syncWingoPredictionCloud(tf) {
                 status: item.status,
                 market: item.market || "NUMBER",
                 signalAllowed: item.signalAllowed === true,
+                experimental: item.experimental === true,
                 model: String(item.model || ""),
                 validationScore: item.validationScore,
                 sampleSize: item.sampleSize,

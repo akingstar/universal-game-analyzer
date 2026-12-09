@@ -1942,17 +1942,17 @@ function testPatternMatch() {
   const api = sandbox.WingoPatternMatch;
   assert.ok(api, "Pattern match module must initialize");
   const makeRows = numbers => numbers.map((number, index) => ({ period: String(100 + index), number }));
-  const exactRows = makeRows([6, 6, 6, 1, 6, 6, 6, 9, 6, 6, 6]);
-  const exact = api.analyze(exactRows, "BIG_SMALL", 3);
+  const exactRows = makeRows([7, 8, 9, 0, 7, 8, 9, 1, 7, 8, 9]);
+  const exact = api.analyze(exactRows, "NUMBER", 3);
   assert.strictEqual(exact.status, "OLD");
   assert.strictEqual(exact.exactCount, 2);
-  assert.strictEqual(exact.breakdown.SMALL, 1);
-  assert.strictEqual(exact.breakdown.BIG, 1);
+  assert.strictEqual(exact.breakdown["0"], 1);
+  assert.strictEqual(exact.breakdown["1"], 1);
   assert.strictEqual(exact.sampleSize, 2);
   assert.strictEqual(exact.lowData, true);
   assert.strictEqual(exact.lastOccurrence, "106");
 
-  const fuzzy = api.analyze(makeRows([6, 6, 1, 1, 6, 6, 6]), "BIG_SMALL", 3);
+  const fuzzy = api.analyze(makeRows([7, 8, 8, 3, 1, 2, 4, 7, 8, 9]), "NUMBER", 3);
   assert.strictEqual(fuzzy.status, "NEW_WITH_FUZZY");
   assert.strictEqual(fuzzy.exactCount, 0);
   assert.strictEqual(fuzzy.fuzzyCount, 1);
@@ -1970,7 +1970,7 @@ function testPatternMatch() {
 
   const conflictRows = [
     { period: "001", number: 1 }, { period: "1", number: 8 },
-    { period: "2", number: 2 }, { period: "3", number: 3 }
+    { period: "2", number: 2 }, { period: "3", number: 3 }, { period: "4", number: 4 }
   ];
   const conflict = api.analyze(conflictRows, "NUMBER", 3);
   assert.strictEqual(conflict.conflictingPeriods, 1, "Conflicting period duplicates must be excluded");

@@ -12,12 +12,20 @@ assert.deepEqual(Array.from(registry.TIMEFRAMES), ["30s","1m"]);
 assert.equal(registry.getAgent("master").name, "Master Agent (Judge)");
 assert.equal(registry.validScope("NUMBER","30s"), true);
 assert.equal(registry.validScope("NUMBER","5m"), false);
-const workerContext = { self:{ addEventListener(name, fn){ this.handler=fn; }, postMessage(value){ this.last=value; } } };
+const workerContext = {
+  addEventListener(name, fn){ this.handler=fn; },
+  postMessage(value){ this.last=value; }
+};
+workerContext.self=workerContext;
+workerContext.importScripts=(...files)=>files.forEach(file=>{
+  const source=fs.readFileSync(path.join(root,file.replace(/^\.\//,"")),"utf8");
+  vm.runInNewContext(source,workerContext);
+});
 vm.runInNewContext(fs.readFileSync(path.join(root, "agent-worker.js"), "utf8"), workerContext);
-workerContext.self.handler({data:{id:1,type:"PREDICT",agentId:"frequency",timeframe:"30s",market:"NUMBER",period:"123",history:[]}});
-assert.equal(workerContext.self.last.status, "NO_EDGE");
-assert.equal(workerContext.self.last.prediction, null);
-assert.equal(workerContext.self.last.confidence, null);
-workerContext.self.handler({data:{id:2,type:"PREDICT",agentId:"frequency",timeframe:"3m",market:"NUMBER",period:"123"}});
-assert.equal(workerContext.self.last.status, "PAUSED");
+workerContext.handler({data:{id:1,type:"PREDICT",agentId:"frequency",timeframe:"30s",market:"NUMBER",period:"123",history:[]}});
+assert.equal(workerContext.last.status, "NO_EDGE");
+assert.equal(workerContext.last.prediction, null);
+assert.equal(workerContext.last.confidence, null);
+workerContext.handler({data:{id:2,type:"PREDICT",agentId:"frequency",timeframe:"3m",market:"NUMBER",period:"123"}});
+assert.equal(workerContext.last.status, "PAUSED");
 console.log("AGENT FOUNDATION TESTS PASSED");

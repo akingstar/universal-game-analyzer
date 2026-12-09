@@ -108,7 +108,10 @@ function renderHistory(){
 }
 async function refresh(){
  try{
-  cachedRows=await orchestrator.readAll();lastStats=holdoutStats(cachedRows);
+  const [scopeRows,recentRows]=await Promise.all([orchestrator.readScope(scope.timeframe,scope.market),orchestrator.readRecent(500)]);
+  const merged=new Map();
+  [...scopeRows,...recentRows].filter(row=>row.agentId!=="__seal__"&&row.evaluationSet!=="HOLDOUT_SEAL").forEach(row=>merged.set(row.id,row));
+  cachedRows=[...merged.values()];lastStats=holdoutStats(cachedRows);
   const live=await orchestrator.buildPerformance(scope.timeframe,scope.market);liveMetricsCache=live;
   renderLeaderboard(live);openAgent(selectedAgent);renderHistory();
  }catch(error){const log=$("agentLog");if(log)log.textContent="Agent ledger unavailable: "+String(error.message||error);}

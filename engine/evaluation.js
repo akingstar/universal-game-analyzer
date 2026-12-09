@@ -79,7 +79,7 @@
     const wins=valid.reduce((n,x)=>n+((typeof x.hit==="boolean"?x.hit:String(x.predicted)===String(x.actual))?1:0),0),n=valid.length;
     const interval=wilson(wins,n);
     const baselineValues=valid.map((row,i)=>row.baseline!==null&&row.baseline!==undefined&&Number.isFinite(Number(row.baseline))?Number(row.baseline):(Array.isArray(baseline)?Number(baseline[i]):Number(baseline)));
-    const baselineMean=baselineValues.length?baselineValues.reduce((s,p)=>s+Math.max(0,Math.min(1,p)),0)/baselineValues.length:Number(baseline);
+    const baselineMean=baselineValues.length?baselineValues.reduce((s,p)=>s+Math.max(0,Math.min(1,p)),0)/baselineValues.length:(Array.isArray(baseline)?0.5:Number(baseline));
     const prior=cfg.priorStrength, shrunk=n?(wins+prior*baselineMean)/(n+prior):baselineMean;
     return {sampleSize:n,wins,losses:n-wins,hitRate:n?wins/n:null,shrunkHitRate:shrunk,
       baseline:baselineMean,edge:n?wins/n-baselineMean:null,wilsonLower:interval.lower,wilsonUpper:interval.upper,

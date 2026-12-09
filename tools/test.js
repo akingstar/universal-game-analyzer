@@ -1701,8 +1701,10 @@ console.log("ALL REGRESSION TESTS PASSED");
 // scoreboard windows, CSV escaping, and resolved-only retention.
 async function testIndexedDbStrategyHistory() {
   const moduleSource = fs.readFileSync(path.join(root, "strategy-prediction-history.js"), "utf8");
-  assert.doesNotMatch(moduleSource, /localStorage/,
-    "Per-strategy history must not consume localStorage quota or import old aggregate predictions");
+  assert.match(moduleSource, /migrateLegacyFromLocalStorage/,
+    "Legacy ledgers must be imported through an explicit, idempotent migration path");
+  assert.match(moduleSource, /indexedDB\.open/);
+  assert.match(moduleSource, /sourceType: "VERIFIED_LIVE_NEXT_PERIOD"/);
   const fake = (() => {
     const state = { data: new Map(), created: false };
     const clone = value => JSON.parse(JSON.stringify(value));
@@ -1774,8 +1776,10 @@ async function testIndexedDbStrategyHistory() {
     };
   })();
 
+  const legacyStorage = new Map();
   const sandbox = { indexedDB: fake, console, setTimeout, clearTimeout, Date, Map, Set,
-    Number, String, Array, Math, BigInt, Promise, JSON, Blob, URL };
+    Number, String, Array, Math, BigInt, Promise, JSON, Blob, URL,
+    localStorage: { getItem: key => legacyStorage.has(key) ? legacyStorage.get(key) : null } };
   vm.runInNewContext(moduleSource, sandbox, { filename: "strategy-prediction-history.js" });
   const api = sandbox.WingoStrategyHistory;
   assert.ok(api, "IndexedDB strategy history API must initialize");
@@ -1795,11 +1799,11 @@ async function testIndexedDbStrategyHistory() {
     { name: "Estimate Only", label: "BIG / SMALL", next: "SMALL", hasModelPick: false, estimateOnly: true, tested: 90, rate: 90 }
   ];
   const saved = await api.record("30s", "501", cards);
-  assert.strictEqual(saved.saved, 3, "Only eligible real strategy calls should be stored");
+  assert.strictEqual(saved.saved, 4, "Every real strategy signal is stored, including below-display-threshold samples");
   const duplicate = await api.record("30s", "00501", cards);
   assert.strictEqual(duplicate.saved, 0, "Same timeframe/period/strategy must not duplicate after reload");
   let rows = await api.refresh();
-  assert.strictEqual(rows.length, 3, "Saved predictions must reload from IndexedDB");
+  assert.strictEqual(rows.length, 4, "Saved predictions must reload from IndexedDB");
   assert.ok(rows.every(row => row.status === "PENDING"));
 
   const settled = await api.settle("30s", [
@@ -1808,12 +1812,12 @@ async function testIndexedDbStrategyHistory() {
   ]);
   assert.strictEqual(settled.settled, 3, "All strategy predictions must settle on the exact period");
   rows = await api.refresh();
-  assert.ok(rows.every(row => row.status === "HIT"));
+  assert.strictEqual(rows.filter(row => row.status === "HIT").length, 3);
+  assert.strictEqual(rows.filter(row => row.status === "MISS").length, 1);
   assert.ok(rows.every(row => row.actualNumber === 7));
   const scoreboard = api.buildScoreboard(rows);
-  assert.strictEqual(scoreboard.length, 3);
-  assert.ok(scoreboard.every(item => item.total === 1 && item.hits === 1 && item.hitRate === 100));
-  assert.ok(scoreboard.every(item => item.last20.tested === 1 && item.last50.tested === 1 && item.last100.tested === 1));
+  assert.strictEqual(scoreboard.length, 4);
+  assert.ok(scoreboard.every(item => item.total === 1 && item.last20.tested === 1 && item.last50.tested === 1 && item.last100.tested === 1));
 
   await api.record("30s", "502", [cards[0]]);
   rows = await api.refresh();
@@ -1824,6 +1828,34 @@ async function testIndexedDbStrategyHistory() {
   const missed = rows.find(row => row.period === "502");
   assert.strictEqual(missed.status, "MISS");
   assert.strictEqual(missed.actualNumber, 3);
+
+
+  // Legacy localStorage/cloud-merged aggregate ledgers are preserved as clearly
+  // labelled legacy models, never misrepresented as individual strategy cards.
+  legacyStorage.set("wingo_locked_predictions_v1", JSON.stringify({
+    "30s": [
+      { period: "700", market: "NUMBER", number: 3, model: "markov2", status: "PENDING", createdAt: "2026-12-01T00:00:00.000Z" },
+      { period: "701", market: "BIG_SMALL", size: "BIG", model: "bs-momentum", status: "MATCH", actualNumber: 8, createdAt: "2026-12-01T00:01:00.000Z", evaluatedAt: "2026-12-01T00:01:30.000Z" },
+      { period: "703", market: "NUMBER", number: 2, model: "conflict-model", status: "PENDING" },
+      { period: "703", market: "NUMBER", number: 4, model: "conflict-model", status: "PENDING" }
+    ]
+  }));
+  legacyStorage.set("wingo_performance_history_v1", JSON.stringify([
+    { timeframe: "30s", period: "702", market: "NUMBER", number: 9, actualNumber: 8, status: "MISS", model: "frequency" }
+  ]));
+  const migrated = await api.migrateLegacyFromLocalStorage();
+  assert.strictEqual(migrated.imported, 3, "Valid pending and settled legacy rows should migrate; conflicts should not");
+  const migrationRows = await api.refresh();
+  const legacyRows = migrationRows.filter(row => String(row.sourceType || "").startsWith("LEGACY_"));
+  assert.strictEqual(legacyRows.length, 3);
+  assert.ok(legacyRows.some(row => row.period === "700" && row.status === "PENDING"));
+  assert.ok(legacyRows.some(row => row.period === "701" && row.market === "BIG_SMALL" && row.status === "HIT"));
+  assert.ok(legacyRows.some(row => row.period === "702" && row.status === "MISS"));
+  assert.ok(legacyRows.every(row => row.strategyName.startsWith("Legacy aggregate")));
+  assert.strictEqual((await api.migrateLegacyFromLocalStorage()).imported, 0,
+    "Legacy migration must be idempotent");
+  assert.ok(!legacyRows.some(row => row.period === "703"),
+    "Conflicting legacy predictions must not be imported");
 
   const exported = api.csv(rows);
   assert.match(exported, /^timeframe,period,market/);
@@ -1853,6 +1885,9 @@ async function testIndexedDbStrategyHistory() {
 {
   const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
   assert.match(app, /window\.WingoStrategyHistory\.process\([\s\S]*?liveFeedReady\s*\)/);
+  assert.match(app, /migrateLegacyFromLocalStorage\(\)/);
+  assert.match(app, /__wingoStrategyPredictionCandidates = allCards\.filter/);
+  assert.doesNotMatch(app, /__wingoStrategyPredictionCandidates = allCards\.filter\([\s\S]{0,300}card\.tested\s*\|\|\s*0\)\s*>=\s*50/);
   assert.match(app, /window\.__wingoStrategyPredictionCandidates\s*=\s*allCards\.filter/);
   const moduleSource = fs.readFileSync(path.join(root, "strategy-prediction-history.js"), "utf8");
   assert.match(moduleSource, /sourceType:\s*"VERIFIED_LIVE_NEXT_PERIOD"/);

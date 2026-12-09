@@ -28,17 +28,29 @@ function runDaily(data){
   split.holdout.forEach(target=>{
    const result=self.WingoAgentModels.predict({agentId:selected.id,timeframe,market,period:target.period,history:fixedHistory,performance:{}});
    if(result.prediction!==null&&result.prediction!==undefined)
-    predictions.push({period:target.period,predicted:String(result.prediction),hit:self.WingoAgentModels.hit(result.prediction,target.number,market),baseline:self.WingoAgentModels.baseline(result.prediction,market)});
+    predictions.push({period:target.period,predicted:String(result.prediction),confidence:result.confidence,hit:self.WingoAgentModels.hit(result.prediction,target.number,market),baseline:self.WingoAgentModels.baseline(result.prediction,market)});
   });
   return {selected,predictions,score:self.WingoEvaluation.evaluateFinalHoldout({id:selected.id,adjustedP:selected.adjustedP},predictions,holdoutActual,baseline,{minSignals:100,priorStrength:20,alpha:.05})};
  });
+ if(data.includeHoldout!==false){
+  const validationPerformance=Object.fromEntries(validationScores.map(x=>[x.id,{sampleSize:x.sampleSize,wilsonLower:x.wilsonLower,baseline:x.baseline,adjustedP:x.adjustedP,lastSettledAt:Date.now()}]));
+  const masterPredictions=[];
+  split.holdout.forEach(target=>{
+   const votes=agents.map(agent=>self.WingoAgentModels.predict({agentId:agent.id,timeframe,market,period:target.period,history:fixedHistory,performance:{}}));
+   const master=self.WingoAgentModels.judge(votes,validationPerformance,market,Date.now());
+   if(master.prediction!==null&&master.prediction!==undefined)
+    masterPredictions.push({period:target.period,predicted:String(master.prediction),confidence:master.confidence,hit:self.WingoAgentModels.hit(master.prediction,target.number,market),baseline:self.WingoAgentModels.baseline(master.prediction,market)});
+  });
+  holdoutScores.push({selected:{id:"master",adjustedP:0},predictions:masterPredictions,
+   score:self.WingoEvaluation.evaluateFinalHoldout({id:"master",adjustedP:0},masterPredictions,holdoutActual,baseline,{minSignals:100,priorStrength:20,alpha:.05})});
+ }
  const adjusted=self.WingoEvaluation.holmAdjust(holdoutScores.map(x=>({p:x.score.pValue==null?1:x.score.pValue})),200);
  const holdoutRows=[];
  holdoutScores.forEach((item,i)=>{
   const score=item.score;score.adjustedP=adjusted[i];
   score.validationAdjustedP=item.selected.adjustedP;
   score.eligible=score.sampleSize>=100&&score.wilsonLower!==null&&score.wilsonLower>score.baseline&&score.adjustedP<.05&&item.selected.adjustedP<.05;
-  item.predictions.forEach(p=>holdoutRows.push({period:p.period,agentId:item.selected.id,predicted:p.predicted,actual:holdoutActual.get(p.period),hit:p.hit,baseline:p.baseline,confidence:null,evaluationSet:"FINAL_HOLDOUT",status:p.hit?"HIT":"MISS",validationAdjustedP:item.selected.adjustedP,holdoutAdjustedP:score.adjustedP,holdoutEligible:score.eligible}));
+  item.predictions.forEach(p=>holdoutRows.push({period:p.period,agentId:item.selected.id,predicted:p.predicted,actual:holdoutActual.get(p.period),hit:p.hit,baseline:p.baseline,confidence:p.confidence??null,evaluationSet:"FINAL_HOLDOUT",status:p.hit?"HIT":"MISS",validationAdjustedP:item.selected.adjustedP,holdoutAdjustedP:score.adjustedP,holdoutEligible:score.eligible}));
  });
  const signature=[timeframe,market,split.cutoffs.trainEndPeriod,split.cutoffs.validationEndPeriod,split.cutoffs.holdoutStartPeriod,split.cutoffs.holdoutEndPeriod].join("|");
  return {type:"DAILY_EVALUATION",timeframe,market,signature,counts:{train:split.train.length,validation:split.validation.length,holdout:split.holdout.length},

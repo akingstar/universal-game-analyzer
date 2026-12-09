@@ -1,4 +1,4 @@
-const CACHE = "quantterminal-v42-hidden-worker-pause-20261209";
+const CACHE = "quantterminal-v43-rolling-hit-rate-20261209";
 const CORE = ["/universal-game-analyzer/", "/universal-game-analyzer/index.html", "/universal-game-analyzer/data/strategy-prediction-history.js", "/universal-game-analyzer/engine/strategy-algorithms.js", "/universal-game-analyzer/agents/pattern-match.js", "/universal-game-analyzer/agent-registry.js", "/universal-game-analyzer/agent-orchestrator.js", "/universal-game-analyzer/agent-worker.js", "/universal-game-analyzer/data/wingo-data-contract.js", "/universal-game-analyzer/engine/evaluation.js", "/universal-game-analyzer/engine/selection-worker.js", "/universal-game-analyzer/agents/agent-engine.js", "/universal-game-analyzer/ui/agent-dashboard.js", "/universal-game-analyzer/ui/app-shell.js"];
 
 self.addEventListener("install", event => {

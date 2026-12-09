@@ -3500,7 +3500,14 @@ function renderStrategyHistory(records, baseBet) {
     ];
 
     function strategySlug(name) {
-        return String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+        const text = String(name || "").trim().toLowerCase();
+        const base = text.replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "strategy";
+        let hash = 2166136261;
+        for (let i = 0; i < text.length; i++) {
+            hash ^= text.charCodeAt(i);
+            hash = Math.imul(hash, 16777619);
+        }
+        return base + "-" + (hash >>> 0).toString(36);
     }
 
     function crossWin(a, sW, lW) {

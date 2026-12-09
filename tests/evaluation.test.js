@@ -25,7 +25,7 @@ assert.equal(scored.hitRate,0.5);
 const marketAware=e.score([{hit:true,baseline:0.1},{hit:false,baseline:0.2}], [0.1,0.2]);
 assert.equal(marketAware.wins,1);
 assert.ok(Math.abs(marketAware.baseline-0.15)<1e-9);
-const holdout=e.evaluateFinalHoldout({id:"test",adjustedP:0.001},[{period:"81",predicted:"0"},{period:"82",predicted:"1"}],new Map([["81","0"],["82","0"]]),0.5,{minSignals:1});
+const holdout=e.evaluateFinalHoldout({id:"test",adjustedP:0.001},[{period:"81",predicted:"0"},{period:"82",predicted:"1"}],{"81":"0","82":"0"},0.5,{minSignals:1});
 assert.equal(holdout.dataset,"FINAL_HOLDOUT");
 assert.equal(holdout.wins,1);
 assert.equal(holdout.sampleSize,2);

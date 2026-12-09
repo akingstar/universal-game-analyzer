@@ -155,18 +155,22 @@
   const dailyEvaluationInFlight=new Map(),dailyEvaluationAttemptAt=new Map();
   async function dailyEvaluate({timeframe,market,history},workerUrl){
     if(!["30s","1m"].includes(timeframe)||!["BIG_SMALL","NUMBER","COLOUR"].includes(market))return{skipped:true,reason:"INVALID_SCOPE"};
+    if(root.document&&root.document.hidden)return{skipped:true,reason:"TAB_HIDDEN"};
     const scope=timeframe+"|"+market,now=Date.now(),day=new Date().toISOString().slice(0,10),dayKey="wingo_agent_selection_day_v2|"+scope;
     if(dailyEvaluationInFlight.has(scope))return dailyEvaluationInFlight.get(scope);
     try{if(root.localStorage.getItem(dayKey)===day)return{skipped:true,reason:"ALREADY_SELECTED_TODAY"};}catch(_){}
     if(now-(dailyEvaluationAttemptAt.get(scope)||0)<60000)return{skipped:true,reason:"RETRY_COOLDOWN"};
     dailyEvaluationAttemptAt.set(scope,now);
     const task=(async()=>{
+      if(queue.length||workers.some(slot=>slot.busy))return{skipped:true,reason:"AGENT_POOL_BUSY"};
+      const workerCount=workers.length||MAX_WORKERS;
+      stopWorkers();
       const all=await readAll(),sealId="HOLDOUT_SEAL|"+scope;
       const seal=all.find(row=>row.id===sealId);
       const snapshot=seal&&Array.isArray(seal.snapshotRecords)?seal.snapshotRecords:
         (root.WingoEvaluation?root.WingoEvaluation.normalizeRecords(history):[]);
-      if(snapshot.length<100)return{skipped:true,reason:"INSUFFICIENT_HISTORY",sampleSize:snapshot.length};
-      if(!root.Worker)return{skipped:true,reason:"WEB_WORKERS_UNAVAILABLE"};
+      if(snapshot.length<500){create("./agent-worker.js",workerCount);return{skipped:true,reason:"INSUFFICIENT_HISTORY",sampleSize:snapshot.length};}
+      if(!root.Worker){create("./agent-worker.js",workerCount);return{skipped:true,reason:"WEB_WORKERS_UNAVAILABLE"};}
       const result=await new Promise(resolve=>{
         const worker=new root.Worker(workerUrl||"./engine/selection-worker.js"),id=++requestId;
         const timeout=root.setTimeout(()=>{worker.terminate();resolve({error:"SELECTION_TIMEOUT"});},45000);
@@ -174,6 +178,7 @@
         worker.onerror=()=>{root.clearTimeout(timeout);worker.terminate();resolve({error:"SELECTION_WORKER_ERROR"});};
         worker.postMessage({id,type:"DAILY_EVALUATION",timeframe,market,history:snapshot,includeHoldout:!seal});
       });
+      create("./agent-worker.js",workerCount);
       if(result.error)return{skipped:true,reason:result.error};
       if(result.type!=="DAILY_EVALUATION"||result.error)return{skipped:true,reason:result.error||"INVALID_SELECTION_RESULT"};
       const writes=[];

@@ -1930,7 +1930,7 @@ async function testIndexedDbStrategyHistory() {
   assert.match(moduleSource, /sourceType:\s*"VERIFIED_LIVE_NEXT_PERIOD"/);
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   assert.match(html, /strategy-prediction-history\.js/);
-  assert.match(html, /strategyHistoryExportCsv/);
+  assert.match(html, /agentHistoryExportCsv/);
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
   assert.match(sw, /quantterminal-v40-modular-agent-20261209/);
   assert.match(sw, /strategy-prediction-history\.js/);

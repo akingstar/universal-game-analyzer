@@ -1676,7 +1676,7 @@ async function syncWingoPredictionCloud(tf) {
 
         // Re-read after writes only. With no new candidates, reuse the fresh
         // no-store cloud snapshot already fetched above.
-        const cloudSnapshot = cloudCandidates.length
+        const cloudSnapshot = (cloudCandidates.length || cloudBsCandidates.length)
             ? await Promise.all([
                 readRemote(lockedPath, 500),
                 readRemote(lockedPath + "/byPeriod", 500),
@@ -1691,7 +1691,8 @@ async function syncWingoPredictionCloud(tf) {
             [...cloudLegacyLocked, ...cloudIndexedLocked, ...cloudBsLocked], [], false
         );
         const cloudLockedPerformance = cloudLocked
-            .filter(item => ["MATCH", "MISS"].includes(String(item.status || "").toUpperCase()))
+            .filter(item => String(item.market || "NUMBER").toUpperCase() === "NUMBER" &&
+                ["MATCH", "MISS"].includes(String(item.status || "").toUpperCase()))
             .map(item => ({
                 timeframe: tf, period: String(item.period),
                 market: item.market || "NUMBER",

@@ -26,8 +26,10 @@ jobs:
           wranglerVersion: "4.171.0"
           secrets: |
             WINGOBOT_API_KEY
+            FIREBASE_SERVICE_ACCOUNT_JSON
         env:
           WINGOBOT_API_KEY: ${{ secrets.WINGOBOT_API_KEY }}
+          FIREBASE_SERVICE_ACCOUNT_JSON: ${{ secrets.FIREBASE_SERVICE_ACCOUNT_JSON }}
       - name: Verify advancing 30s and 1m feeds
         env:
           WORKER_URL: https://quant-wingo-proxy.akingstar205.workers.dev

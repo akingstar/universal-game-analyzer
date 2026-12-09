@@ -502,6 +502,14 @@
       await trim();
       const localRows = (await readAll()).filter(row => row && row.timeframe === timeframe);
       const cloudById = new Map(snapshot.rows.map(row => [row.id, row]));
+      const conflicts = localRows.filter(row => {
+        const cloudRow = cloudById.get(row.id);
+        if (!cloudRow) return false;
+        if (row.predicted !== cloudRow.predicted || row.market !== cloudRow.market ||
+            row.strategyId !== cloudRow.strategyId) return true;
+        return isSettled(row) && isSettled(cloudRow) &&
+          (row.status !== cloudRow.status || row.actualNumber !== cloudRow.actualNumber);
+      });
       const upload = localRows.filter(row => {
         const cloudRow = cloudById.get(row.id);
         if (!cloudRow) return true;
@@ -530,8 +538,10 @@
           throw new Error("Strategy cloud read-back verification failed for period " + row.period);
         }
       }
-      const status = { ok: true, timeframe, local: localRows.length,
-        cloud: verified.rows.length, uploaded, restored: snapshot.rows.length };
+      const status = { ok: conflicts.length === 0, timeframe, local: localRows.length,
+        cloud: verified.rows.length, uploaded, restored: snapshot.rows.length,
+        conflicts: conflicts.length,
+        ...(conflicts.length ? { error: conflicts.length + " local/cloud conflict(s) preserved without overwrite" } : {}) };
       cloudSyncStatus.set(timeframe, status);
       await refresh();
       return status;

@@ -1203,9 +1203,14 @@ fs.rmSync(tmp, { recursive: true, force: true });
     };
     vm.runInNewContext(worker.slice(start, end) +
       "\\nthis.autoPredictAndSettle = autoPredictAndSettle;", sandbox);
-    const result = await sandbox.autoPredictAndSettle("30s");
-    assert.strictEqual(attempts, 3);
-    assert.strictEqual(result.ok, true);
+    void (async () => {
+      const result = await sandbox.autoPredictAndSettle("30s");
+      assert.strictEqual(attempts, 3);
+      assert.strictEqual(result.ok, true);
+    })().catch(error => {
+      console.error("Scheduled settlement retry regression failed:", error);
+      process.exitCode = 1;
+    });
   }
 
   assert.match(worker, /actualSize/);

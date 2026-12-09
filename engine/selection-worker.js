@@ -2,7 +2,7 @@
 importScripts("../agent-registry.js","../data/wingo-data-contract.js","../strategy-algorithms.js","../agents/agent-engine.js","./evaluation.js");
 function runDaily(data){
  const split=self.WingoEvaluation.chronologicalSplit(data.history);
- if(split.train.length<40||split.validation.length<20||split.holdout.length<20)
+ if(split.train.length<40||split.validation.length<100||split.holdout.length<100)
   return {type:"DAILY_EVALUATION",error:"INSUFFICIENT_CHRONOLOGICAL_DATA",counts:{train:split.train.length,validation:split.validation.length,holdout:split.holdout.length}};
  const market=data.market,timeframe=data.timeframe;
  if(!["30s","1m"].includes(timeframe)||!["BIG_SMALL","NUMBER","COLOUR"].includes(market))
@@ -21,7 +21,7 @@ function runDaily(data){
   return {id:agent.id,predictions};
  });
  const validationScores=self.WingoEvaluation.scoreValidationCandidates(candidates,actualValidation,baseline,{minSignals:100,priorStrength:20,alpha:.05,familySize:200});
- const ranked=validationScores.slice(0,25),holdoutActual=new Map(split.holdout.map(r=>[r.period,String(r.number)]));
+ const ranked=validationScores.slice(0,25),holdoutActual=data.includeHoldout===false?new Map():new Map(split.holdout.map(r=>[r.period,String(r.number)]));
  const fixedHistory=split.train.concat(split.validation);
  const holdoutScores=(data.includeHoldout===false?[]:ranked).map(selected=>{
   const predictions=[];

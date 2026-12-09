@@ -1291,7 +1291,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   const hs=source.indexOf("function isUpstreamSnapshotMergeable("), he=source.indexOf("async function readCachedHistoryPayload",hs);
   assert.ok(ns>=0&&ne>ns&&hs>=0&&he>hs);
   const sandbox={Array,BigInt,Date,Map,Math,Number,Object,String};
-  vm.runInNewContext([source.slice(ns,ne),source.slice(hs,he),"this.build=buildCachedHistoryPayload;this.mergeable=isUpstreamSnapshotMergeable"].join(String.fromCharCode(10)),sandbox);
+  const ts=source.indexOf("function normalizeWingoTimestamp(");\n  assert.ok(ts>=0&&ts<ns,"Worker timestamp normalizer missing from cache test");\n  vm.runInNewContext([source.slice(ts,ne),source.slice(hs,he),"this.build=buildCachedHistoryPayload;this.mergeable=isUpstreamSnapshotMergeable"].join(String.fromCharCode(10)),sandbox);
   const cached=sandbox.build("30s",{
     "20261209100000002":{number:"2"},"20261209100000001":{number:"8"}
   },{confirmed:true,lastAdvancedAt:1765248000000},"origin timeout",1765248120000);

@@ -22,6 +22,52 @@ function responseHeaders() {
   };
 }
 
+
+const FIREBASE_RETRYABLE = new Set([408, 425, 429, 500, 502, 503, 504]);
+
+async function fetchFirebaseReadWithRetry(url, options = {}, maxAttempts = 3) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+    try {
+      const response = await fetch(url, options);
+      if (!FIREBASE_RETRYABLE.has(response.status) || attempt === maxAttempts)
+        return response;
+      lastError = new Error("Firebase read HTTP " + response.status);
+    } catch (error) {
+      lastError = error;
+      if (attempt === maxAttempts) break;
+    }
+    await new Promise(resolve => setTimeout(resolve, 250 * attempt));
+  }
+  throw lastError || new Error("Firebase read failed after retries");
+}
+
+async function readPredictionSnapshot(game) {
+  if (!["30s", "1m"].includes(game)) throw new Error("Invalid prediction timeframe");
+  const base = FIREBASE + "/universal-game-analyzer/predictions/";
+  const readRows = async (path, limit) => {
+    const url = base + path + ".json?orderBy=%22%24key%22&limitToLast=" + limit;
+    const response = await fetchFirebaseReadWithRetry(url, {
+      headers: { "Accept": "application/json" },
+      cf: { cacheTtl: 0, cacheEverything: false }
+    });
+    if (!response.ok) throw new Error("Firebase snapshot " + path + " HTTP " + response.status);
+    const value = await response.json();
+    if (Array.isArray(value)) return value;
+    return value && typeof value === "object" ? Object.values(value) : [];
+  };
+  const [legacyLocked, indexedLocked, bigSmallLocked, legacyPerformance, indexedPerformance] =
+    await Promise.all([
+      readRows("locked/" + game, 500),
+      readRows("locked/" + game + "/byPeriod", 500),
+      readRows("locked_bs/" + game + "/byPeriod", 1000),
+      readRows("performance/" + game, 2000),
+      readRows("performance/" + game + "/byPeriod", 2000)
+    ]);
+  return { ok: true, game, legacyLocked, indexedLocked, bigSmallLocked,
+    legacyPerformance, indexedPerformance, fetchedAt: new Date().toISOString() };
+}
+
 function extractRows(data) {
   const rows = data?.data?.list ||
     data?.data?.records ||
@@ -999,10 +1045,10 @@ async function syncPredictionLedger(game, incoming) {
   const bsLockUrl = base + "predictions/locked_bs/" + game + "/byPeriod.json";
   const perfUrl = base + "predictions/performance/" + game + "/byPeriod.json";
   const [historyResponse, lockResponse, bsLockResponse, perfResponse] = await Promise.all([
-    fetch(historyUrl, { headers: { "Accept": "application/json" }, cf: { cacheTtl: 0 } }),
-    fetch(lockUrl, { headers: { "X-Firebase-ETag": "true" }, cf: { cacheTtl: 0 } }),
-    fetch(bsLockUrl, { headers: { "X-Firebase-ETag": "true" }, cf: { cacheTtl: 0 } }),
-    fetch(perfUrl, { headers: { "X-Firebase-ETag": "true" }, cf: { cacheTtl: 0 } })
+    fetchFirebaseReadWithRetry(historyUrl, { headers: { "Accept": "application/json" }, cf: { cacheTtl: 0 } }),
+    fetchFirebaseReadWithRetry(lockUrl, { headers: { "X-Firebase-ETag": "true" }, cf: { cacheTtl: 0 } }),
+    fetchFirebaseReadWithRetry(bsLockUrl, { headers: { "X-Firebase-ETag": "true" }, cf: { cacheTtl: 0 } }),
+    fetchFirebaseReadWithRetry(perfUrl, { headers: { "X-Firebase-ETag": "true" }, cf: { cacheTtl: 0 } })
   ]);
   if (!historyResponse.ok || !lockResponse.ok || !bsLockResponse.ok || !perfResponse.ok)
     throw new Error("Firebase cloud ledger read failed: " +
@@ -1145,7 +1191,7 @@ async function syncPredictionLedger(game, incoming) {
     }
   }
   if (Object.keys(bsLockPatch).length) {
-    const saved = await fetch(bsLockUrl, {
+    const saved = await fetchFirebaseReadWithRetry(bsLockUrl, {
       method: "PUT", headers: { "Content-Type": "application/json", "If-Match": bsLockEtag },
       body: JSON.stringify({ ...bsLockObject, ...bsLockPatch }), cf: { cacheTtl: 0 }
     });
@@ -1153,7 +1199,7 @@ async function syncPredictionLedger(game, incoming) {
     if (!saved.ok) throw new Error("Cloud BIG_SMALL ledger write HTTP " + saved.status);
   }
   if (Object.keys(lockPatch).length) {
-    const saved = await fetch(lockUrl, {
+    const saved = await fetchFirebaseReadWithRetry(lockUrl, {
       method: "PUT", headers: { "Content-Type": "application/json", "If-Match": lockEtag },
       body: JSON.stringify({ ...lockObject, ...lockPatch }), cf: { cacheTtl: 0 }
     });
@@ -1161,7 +1207,7 @@ async function syncPredictionLedger(game, incoming) {
     if (!saved.ok) throw new Error("Cloud locked ledger write HTTP " + saved.status);
   }
   if (Object.keys(perfPatch).length) {
-    const saved = await fetch(perfUrl, {
+    const saved = await fetchFirebaseReadWithRetry(perfUrl, {
       method: "PUT", headers: { "Content-Type": "application/json", "If-Match": perfEtag },
       body: JSON.stringify({ ...perfObject, ...perfPatch }), cf: { cacheTtl: 0 }
     });
@@ -1170,9 +1216,9 @@ async function syncPredictionLedger(game, incoming) {
   }
   if (Object.keys(lockPatch).length || Object.keys(bsLockPatch).length || Object.keys(perfPatch).length) {
     const [verifyLockResponse, verifyBsLockResponse, verifyPerfResponse] = await Promise.all([
-      fetch(lockUrl, { cache: "no-store", cf: { cacheTtl: 0 } }),
-      fetch(bsLockUrl, { cache: "no-store", cf: { cacheTtl: 0 } }),
-      fetch(perfUrl, { cache: "no-store", cf: { cacheTtl: 0 } })
+      fetchFirebaseReadWithRetry(lockUrl, { cache: "no-store", cf: { cacheTtl: 0 } }),
+      fetchFirebaseReadWithRetry(bsLockUrl, { cache: "no-store", cf: { cacheTtl: 0 } }),
+      fetchFirebaseReadWithRetry(perfUrl, { cache: "no-store", cf: { cacheTtl: 0 } })
     ]);
     if (!verifyLockResponse.ok || !verifyBsLockResponse.ok || !verifyPerfResponse.ok)
       throw new Error("Cloud write verification read failed");
@@ -1266,6 +1312,17 @@ export default {
       return new Response(null, { headers });
 
     const requestUrl = new URL(request.url);
+    if (request.method === "GET" && requestUrl.pathname.endsWith("/predictions/snapshot")) {
+      if ((request.headers.get("Origin") || "") !== ALLOWED)
+        return Response.json({ ok: false, error: "Origin not allowed" }, { status: 403, headers });
+      const game = requestUrl.searchParams.get("game") || "";
+      try {
+        return Response.json(await readPredictionSnapshot(game), { headers });
+      } catch (error) {
+        return Response.json({ ok: false, game,
+          error: String(error.message || error).slice(0, 240) }, { status: 502, headers });
+      }
+    }
     if (request.method === "POST" && requestUrl.pathname.endsWith("/predictions/sync")) {
       if ((request.headers.get("Origin") || "") !== ALLOWED)
         return Response.json({ error: "Origin not allowed" }, { status: 403, headers });

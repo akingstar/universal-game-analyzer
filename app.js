@@ -6304,9 +6304,23 @@ function summarizeWingoBsLedger(predictions, records, statsResetAt = 0) {
         if (!item || String(item.market || "").toUpperCase() !== "BIG_SMALL" ||
             !/^\d+$/.test(String(item.period))) continue;
         const period = canonical(item.period);
-        if (!period || !["BIG", "SMALL"].includes(
-            String(item.size || "").trim().toUpperCase()
-        ) || conflictedPeriods.has(period)) continue;
+        const predictedSize = String(item.size || "").trim().toUpperCase();
+        if (!period || !["BIG", "SMALL"].includes(predictedSize) ||
+            conflictedPeriods.has(period)) continue;
+
+        const itemStatus = String(item.status || "").toUpperCase();
+        if (["MATCH", "MISS"].includes(itemStatus)) {
+            const actualNumber = wingoActualNumber(
+                item.actualNumber ?? (item.settlementRecord && item.settlementRecord.number)
+            );
+            const settlementPeriod = item.settlementRecord &&
+                item.settlementRecord.period !== undefined
+                ? canonical(item.settlementRecord.period) : period;
+            if (actualNumber === null || settlementPeriod !== period) continue;
+            const actualSize = wingoActualSize(actualNumber);
+            if ((item.actualSize && String(item.actualSize).trim().toUpperCase() !== actualSize) ||
+                itemStatus !== (predictedSize === actualSize ? "MATCH" : "MISS")) continue;
+        }
 
         const previous = byPeriod.get(period);
         if (!previous) {
@@ -6348,9 +6362,10 @@ function summarizeWingoBsLedger(predictions, records, statsResetAt = 0) {
 
     for (const prediction of byPeriod.values()) {
         if (!prediction || !["MATCH", "MISS"].includes(String(prediction.status || "").toUpperCase())) continue;
-        const settledAt = Date.parse(
-            prediction.evaluatedAt || prediction.settlementVerifiedAt || ""
-        );
+        const dates = [prediction.evaluatedAt, prediction.settlementVerifiedAt]
+            .map(value => Date.parse(value || ""))
+            .filter(Number.isFinite);
+        const settledAt = dates.length ? Math.min(...dates) : 0;
         if (!(settledAt > statsResetAt)) continue;
 
         const predictedSize = String(prediction.size || "").trim().toUpperCase();
@@ -6385,6 +6400,75 @@ function normalizeWingoSettlementDigit(value) {
     return Number.isInteger(number) && number >= 0 && number <= 9 ? number : null;
 }
 
+
+function summarizeWingoNumberLedger(predictions, statsResetAt = 0) {
+    const canonical = value => {
+        try { return BigInt(String(value)).toString(); }
+        catch (_) { return ""; }
+    };
+    const resetAt = Number.isFinite(Number(statsResetAt)) && Number(statsResetAt) > 0
+        ? Number(statsResetAt) : 0;
+    const byPeriod = new Map();
+    const countedByPeriod = new Map();
+    const conflictedPeriods = new Set();
+
+    for (const item of Array.isArray(predictions) ? predictions : []) {
+        if (!item || String(item.market || "NUMBER").toUpperCase() !== "NUMBER" ||
+            !/^\d+$/.test(String(item.period)) ||
+            !["MATCH", "MISS"].includes(String(item.status || "").toUpperCase())) continue;
+
+        const period = canonical(item.period);
+        if (!period || conflictedPeriods.has(period)) continue;
+        const predictedNumber = normalizeWingoSettlementDigit(item.number);
+        const actualNumber = normalizeWingoSettlementDigit(
+            item.actualNumber ?? (item.settlementRecord && item.settlementRecord.number)
+        );
+        if (predictedNumber === null || actualNumber === null) continue;
+
+        const settlementPeriod = item.settlementRecord &&
+            item.settlementRecord.period !== undefined
+            ? canonical(item.settlementRecord.period) : period;
+        if (!settlementPeriod || settlementPeriod !== period) continue;
+
+        const status = String(item.status).toUpperCase();
+        const expectedStatus = predictedNumber === actualNumber ? "MATCH" : "MISS";
+        if (status !== expectedStatus) continue;
+
+        const dates = [item.evaluatedAt, item.settlementVerifiedAt]
+            .map(value => Date.parse(value || ""))
+            .filter(Number.isFinite);
+        const settledAt = dates.length ? Math.min(...dates) : 0;
+        const entry = { status, number: predictedNumber, actualNumber, settledAt };
+        const previous = byPeriod.get(period);
+        if (previous && (previous.status !== entry.status ||
+            previous.number !== entry.number ||
+            previous.actualNumber !== entry.actualNumber)) {
+            byPeriod.delete(period);
+            countedByPeriod.delete(period);
+            conflictedPeriods.add(period);
+            continue;
+        }
+        if (!previous || (settledAt && (!previous.settledAt || settledAt < previous.settledAt))) {
+            byPeriod.set(period, entry);
+        }
+    }
+
+    for (const [period, entry] of byPeriod) {
+        // createdAt is deliberately NOT a settlement timestamp. A prediction
+        // created after reset but settled before it must never count as a new win.
+        if (entry.settledAt > resetAt) countedByPeriod.set(period, entry);
+    }
+
+    const wins = [...countedByPeriod.values()].filter(row => row.status === "MATCH").length;
+    const losses = [...countedByPeriod.values()].filter(row => row.status === "MISS").length;
+    const total = wins + losses;
+    return {
+        byPeriod: new Map([...byPeriod].map(([period, row]) => [period, row.status])),
+        wins, losses, total,
+        percent: total ? (wins / total * 100).toFixed(1) : "0.0"
+    };
+}
+
 function renderWingoHistory(records) {
     const box = document.getElementById("wingoHistory");
     if (!box) return;
@@ -6411,53 +6495,12 @@ function renderWingoHistory(records) {
         statsResetAt = Number(localStorage.getItem(WINGO_STATS_RESET_KEY)) || 0;
     } catch (_) {}
 
-    const settledByPeriod = new Map();
-    const countedSettledByPeriod = new Map();
-    const numberRowsByPeriod = new Map();
-    const numberConflicts = new Set();
-    for (const item of predictions) {
-        if (!item || String(item.market || "NUMBER").toUpperCase() !== "NUMBER" ||
-            !["MATCH", "MISS"].includes(String(item.status || "").toUpperCase())) continue;
-        const actualNumber = normalizeWingoSettlementDigit(
-            item.actualNumber ?? (item.settlementRecord && item.settlementRecord.number)
-        );
-        const predictedNumber = normalizeWingoSettlementDigit(item.number);
-        if (actualNumber === null) continue;
-
-        const period = canonical(item.period);
-        if (!period || numberConflicts.has(period)) continue;
-        const status = String(item.status).toUpperCase();
-        const prior = numberRowsByPeriod.get(period);
-        const settledAt = Date.parse(
-            item.evaluatedAt || item.settlementVerifiedAt || item.createdAt || ""
-        ) || 0;
-        const hasPredictedNumber = predictedNumber !== null;
-        if (hasPredictedNumber && ((predictedNumber === actualNumber ? "MATCH" : "MISS") !== status)) {
-            numberConflicts.add(period);
-            settledByPeriod.delete(period);
-            countedSettledByPeriod.delete(period);
-            numberRowsByPeriod.delete(period);
-            continue;
-        }
-        if (prior && (prior.status !== status ||
-            prior.actualNumber !== actualNumber ||
-            prior.number !== predictedNumber)) {
-            countedSettledByPeriod.delete(period);
-            settledByPeriod.delete(period);
-            numberRowsByPeriod.delete(period);
-            numberConflicts.add(period);
-            continue;
-        }
-        const entry = { status, actualNumber, number: predictedNumber };
-        numberRowsByPeriod.set(period, entry);
-        settledByPeriod.set(period, status);
-        if (settledAt > statsResetAt) countedSettledByPeriod.set(period, entry);
-    }
-
-    const wins = [...countedSettledByPeriod.values()].filter(x => x.status === "MATCH").length;
-    const losses = [...countedSettledByPeriod.values()].filter(x => x.status === "MISS").length;
-    const total = wins + losses;
-    const percent = total ? (wins / total * 100).toFixed(1) : "0.0";
+    const numberSummary = summarizeWingoNumberLedger(predictions, statsResetAt);
+    const settledByPeriod = numberSummary.byPeriod;
+    const wins = numberSummary.wins;
+    const losses = numberSummary.losses;
+    const total = numberSummary.total;
+    const percent = numberSummary.percent;
 
     // Keep B/S evaluation independent from the exact-number settlement totals.
     const bsSummary = summarizeWingoBsLedger(predictions, records, statsResetAt);

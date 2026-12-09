@@ -557,6 +557,30 @@
     return migrationInFlight;
   }
 
+  function clear() {
+    return openDb().then(database => new Promise((resolve, reject) => {
+      let transaction;
+      try {
+        transaction = database.transaction(STORE, "readwrite");
+        transaction.objectStore(STORE).clear();
+      } catch (error) {
+        reject(error);
+        return;
+      }
+      transaction.oncomplete = () => {
+        lastSettledPeriod.clear();
+        lastRecordedSignature.clear();
+        resolve(true);
+      };
+      transaction.onerror = () => reject(
+        transaction.error || new Error("Could not clear strategy prediction history")
+      );
+      transaction.onabort = () => reject(
+        transaction.error || new Error("Strategy prediction history reset aborted")
+      );
+    }));
+  }
+
   function init() {
     if (!root.document) return;
     ["strategyHistoryFilterTimeframe", "strategyHistoryFilterStrategy", "strategyHistoryFilterStatus",
@@ -574,7 +598,7 @@
 
   root.WingoStrategyHistory = {
     canonicalPeriod, normalizeMarket, normalizeSignal, outcomeFor,
-    buildScoreboard, csv, record, settle, trim, refresh, process,
+    buildScoreboard, csv, record, settle, trim, clear, refresh, process,
     migrateLegacyFromLocalStorage, init
   };
   if (root.document) {

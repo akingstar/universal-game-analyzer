@@ -1,4 +1,4 @@
-const CACHE = "quantterminal-v41-nonblocking-sync-20261209";
+const CACHE = "quantterminal-v42-reset-idb-20261209";
 const CORE = ["/universal-game-analyzer/", "/universal-game-analyzer/index.html", "/universal-game-analyzer/strategy-prediction-history.js", "/universal-game-analyzer/strategy-algorithms.js", "/universal-game-analyzer/pattern-match.js"];
 
 self.addEventListener("install", event => {

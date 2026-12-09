@@ -31,7 +31,7 @@ const holdout=e.evaluateFinalHoldout({id:"test",adjustedP:0.001},[{period:"81",p
 assert.equal(holdout.dataset,"FINAL_HOLDOUT");
 assert.equal(holdout.wins,1);
 assert.equal(holdout.sampleSize,2);
-const rolling=e.rolling(Array.from({length:25},(_,i)=>({hit:i>=5,baseline:0.1})),100,0.5,20);
+const rolling=e.rolling(Array.from({length:25},(_,i)=>({hit:i>=5,baseline:0.1})),100,0.1,20);
 assert.equal(rolling.length,25);
 assert.equal(rolling[19].hitRate,0.75);
 assert.equal(rolling[24].hitRate,1);

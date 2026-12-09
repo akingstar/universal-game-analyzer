@@ -1615,3 +1615,19 @@ fs.rmSync(tmp, { recursive: true, force: true });
     /selectWingoPredictionModel\(valid\)/);
 }
 console.log("ALL REGRESSION TESTS PASSED");
+
+
+// Strategy cards deduplicate by full historical prediction stream and show
+// time analysis only when real timestamps span enough days and samples.
+{
+  const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  assert.match(source, /signalSeq/);
+  assert.match(source, /c\.signalSeq\.map/);
+  assert.match(source, /renderWingoTimeAnalysis\(records, tfKey\)/);
+  assert.match(source, /days\.size < 3 \|\| rows\.length < 300/);
+  assert.match(source, /95% Wilson lower-bound check/);
+  assert.match(source, /takeLabel\("BIG \/ SMALL", 40\)/);
+  assert.match(source, /takeLabel\("COLOUR", 10\)/);
+  assert.match(source, /takeLabel\("NUMBER \(0–9\)", 10\)/);
+  assert.match(source, /row\.timestamp \?\? row\.drawTime/);
+}

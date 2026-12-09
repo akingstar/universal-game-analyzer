@@ -34,6 +34,36 @@ function extractRows(data) {
   return Array.isArray(rows) ? rows : [];
 }
 
+function normalizeWingoTimestamp(rawTime) {
+  if (typeof rawTime === "number" && Number.isFinite(rawTime)) {
+    if (!Number.isSafeInteger(Math.round(rawTime))) return null;
+    const value = rawTime < 1e12 ? Math.round(rawTime * 1000) : Math.round(rawTime);
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) &&
+      date.getUTCFullYear() >= 2020 && date.getUTCFullYear() <= 2100
+      ? value : null;
+  }
+  if (typeof rawTime !== "string" || !rawTime.trim()) return null;
+  const valueText = rawTime.trim();
+  if (/^\d+$/.test(valueText)) {
+    if (!/^\d{10}(?:\d{3})?$/.test(valueText)) return null;
+    const numeric = Number(valueText);
+    const value = numeric < 1e12 ? Math.round(numeric * 1000) : Math.round(numeric);
+    const date = new Date(value);
+    return Number.isFinite(date.getTime()) &&
+      date.getUTCFullYear() >= 2020 && date.getUTCFullYear() <= 2100
+      ? value : null;
+  }
+  // Accept explicit calendar dates / ISO timestamps, not arbitrary strings
+  // such as "30", "2026", or timer/countdown text.
+  if (!/^\d{4}[-/]\d{2}[-/]\d{2}(?:[T\s].*)?$/.test(valueText)) return null;
+  const parsed = Date.parse(valueText);
+  if (!Number.isFinite(parsed)) return null;
+  const date = new Date(parsed);
+  return date.getUTCFullYear() >= 2020 && date.getUTCFullYear() <= 2100
+    ? parsed : null;
+}
+
 function normalize(row) {
   if (!row || typeof row !== "object") return null;
   const period = String(row.issueNumber ?? row.issue ?? row.period ?? row.issue_no ?? row.periodNumber ?? "");
@@ -44,18 +74,7 @@ function normalize(row) {
   const normalizedPeriod = BigInt(period).toString();
   const rawTime = row.timestamp ?? row.drawTime ?? row.openTime ?? row.createTime ??
     row.time ?? row.date ?? row.open_time ?? row.create_time;
-  let timestamp = null;
-  if (typeof rawTime === "number" && Number.isFinite(rawTime)) {
-    timestamp = rawTime < 1e12 ? Math.round(rawTime * 1000) : Math.round(rawTime);
-  } else if (typeof rawTime === "string" && rawTime.trim()) {
-    const numeric = Number(rawTime);
-    if (/^\d{10,13}$/.test(rawTime.trim()) && Number.isFinite(numeric)) {
-      timestamp = numeric < 1e12 ? Math.round(numeric * 1000) : Math.round(numeric);
-    } else {
-      const parsed = Date.parse(rawTime);
-      if (Number.isFinite(parsed)) timestamp = parsed;
-    }
-  }
+  const timestamp = normalizeWingoTimestamp(rawTime);
   return { issueNumber: normalizedPeriod, number: String(number),
     ...(timestamp !== null ? { timestamp } : {}) };
 }

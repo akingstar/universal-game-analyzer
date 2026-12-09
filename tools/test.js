@@ -1033,7 +1033,7 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /st\.n - st\.hits/);
   assert.match(source, /<th class="px-2 py-1">Losses<\/th>/);
   assert.match(source, /orderBy=%22%24key%22&limitToLast=/);
-  assert.match(source, /readRemote\(performancePath \/\+\s*"\/byPeriod", 2000\)/);
+  assert.match(source, /readRemote\(performancePath \+ "\/byPeriod", 2000\)/);
   assert.match(source, /window\.__wingoLiveFeedOkByTimeframe\[tf\] = false/);
   assert.match(source, /renderWingoHistory\(retainedHistory\)/);
   assert.doesNotMatch(source, /saveWingoHistory\(tf, trustedLiveRecords\)/);

@@ -47,7 +47,7 @@
 
   function canonicalPeriod(value) {
     const s = String(value == null ? "" : value).trim();
-    if (!/^\\d+$/.test(s)) return "";
+    if (!/^\d+$/.test(s)) return "";
     try { return BigInt(s).toString(); } catch (_) { return ""; }
   }
 

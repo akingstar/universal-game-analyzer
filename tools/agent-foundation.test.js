@@ -23,7 +23,8 @@ workerContext.importScripts=(...files)=>files.forEach(file=>{
 });
 vm.runInNewContext(fs.readFileSync(path.join(root, "agent-worker.js"), "utf8"), workerContext);
 workerContext.handler({data:{id:1,type:"PREDICT",agentId:"frequency",timeframe:"30s",market:"NUMBER",period:"123",history:[]}});
-assert.equal(workerContext.last.status, "NO_EDGE");
+assert.equal(workerContext.last.status, "WARMUP");
+assert.equal(workerContext.last.action, "SKIP");
 assert.equal(workerContext.last.prediction, null);
 assert.equal(workerContext.last.confidence, null);
 workerContext.handler({data:{id:2,type:"PREDICT",agentId:"frequency",timeframe:"3m",market:"NUMBER",period:"123"}});

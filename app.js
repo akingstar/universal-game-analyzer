@@ -1865,7 +1865,6 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         }
 
         if (String(item.market || "NUMBER").toUpperCase() === "BIG_SMALL") continue;
-        if (String(item.market || "NUMBER").toUpperCase() === "BIG_SMALL") continue;
         const expectedSize = wingoActualSize(item.actualNumber);
         const actualSize = String(item.actualSize || "").trim().toUpperCase();
         const actualColour = String(item.actualColour || "").trim().toUpperCase();

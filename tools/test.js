@@ -2254,6 +2254,9 @@ function testStrategyCloudHistory() {
   });
   const valid = sandbox.normalizeStrategyHistoryRow("30s", makeRow());
   assert.ok(valid, "A valid pending strategy row must be accepted");
+  const legacy = sandbox.normalizeStrategyHistoryRow("30s", makeRow({ id: "legacy|30s|123|test-strategy" }));
+  assert.ok(legacy && legacy.id === "legacy|30s|123|test-strategy",
+    "Migrated legacy rows must retain their original immutable identifiers");
   assert.strictEqual(sandbox.normalizeStrategyHistoryRow("1m", makeRow()), null,
     "A row from another timeframe must not enter this cloud ledger");
   assert.strictEqual(sandbox.normalizeStrategyHistoryRow("30s", makeRow({ period: "../x" })), null,

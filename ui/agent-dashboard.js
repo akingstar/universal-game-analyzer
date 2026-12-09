@@ -47,14 +47,14 @@ function renderLeaderboard(live){
   button.className="min-w-0 rounded-lg border border-emerald-900 bg-slate-950 p-2 text-left hover:border-cyan-500";
   const title=root.document.createElement("span");title.className="block truncate text-[10px] font-bold text-emerald-300";title.textContent=item.name;
   const state=root.document.createElement("span");state.className="mt-1 block text-[9px] "+(active?"text-emerald-300":"text-amber-300");state.textContent=paused?"PAUSED":active?"ACTIVE · PREDICT":"NO EDGE · SKIP";
-  const metric=root.document.createElement("span");metric.className="mt-1 block text-[9px] text-slate-500";metric.textContent="HOLDOUT "+(rate===null?"—":(rate*100).toFixed(1)+"%")+" · n="+(item.score?.sampleSize||0);
+  const metric=root.document.createElement("span");metric.className="mt-1 block text-[9px] text-slate-500";metric.textContent="RAW "+(rate===null?"—":(rate*100).toFixed(1)+"%")+" · SHRUNK "+(item.score?.shrunkHitRate==null?"—":(item.score.shrunkHitRate*100).toFixed(1)+"%")+" · n="+(item.score?.sampleSize||0);
   button.append(title,state,metric);button.addEventListener("click",()=>openAgent(item.id));host.appendChild(button);
  });
  const status=$("agentSystemStatus");
  if(status){const active=Object.values(live).filter(p=>p.sampleSize>=100&&p.wilsonLower!==null&&p.wilsonLower>p.baseline&&p.adjustedP<.05).length;status.textContent=active+" LIVE OOS QUALIFIED · ACCURACY DISPLAY = HOLDOUT";}
  const top=$("agentTopThree");
- const qualified=stats.filter(s=>s.score?.eligible).sort((a,b)=>(b.score.hitRate||0)-(a.score.hitRate||0)).slice(0,3);
- if(top)top.textContent=qualified.length?qualified.map(s=>s.name+" "+(s.score.hitRate*100).toFixed(1)+"%").join(" · "):"No statistically verified holdout edge yet";
+ const qualified=stats.filter(s=>s.score?.eligible).sort((a,b)=>(b.score.shrunkHitRate||0)-(a.score.shrunkHitRate||0)).slice(0,3);
+ if(top)top.textContent=qualified.length?qualified.map(s=>s.name+" "+(s.score.shrunkHitRate*100).toFixed(1)+"% shrunk").join(" · "):"No statistically verified holdout edge yet";
 }
 function openAgent(id){
  selectedAgent=id;const agent=registry.getAgent(id),host=$("agentDetail");if(!agent||!host)return;
@@ -82,7 +82,7 @@ function openAgent(id){
  '<div class="rounded bg-slate-900 p-2"><div class="text-[9px] text-slate-500">CURRENT STREAK</div><b class="text-xs">'+(streak.current?(streak.currentHit?"HIT ":"MISS ")+streak.current:"—")+'</b></div></div>'+
  '<p class="mt-2 text-[9px] text-slate-400">Best hit streak '+streak.bestWin+' · Worst miss streak '+streak.worstMiss+'</p>'+
  '<div class="mt-3 rounded border border-slate-800 bg-slate-950 p-2">'+rollingChart(hold,baseline)+'</div>'+
- '<p class="mt-2 text-[9px] text-slate-400">Wilson 95%: '+(metrics?.wilsonLower==null?"—":(metrics.wilsonLower*100).toFixed(1)+"% – "+(metrics.wilsonUpper*100).toFixed(1)+"%")+' · Baseline '+(baseline*100).toFixed(1)+'% · Holm-adjusted p '+(metrics?.adjustedP==null?"—":metrics.adjustedP.toFixed(4))+'</p>'+
+ '<p class="mt-2 text-[9px] text-slate-400">Shrink-adjusted holdout estimate: '+(metrics?.shrunkHitRate==null?"—":(metrics.shrunkHitRate*100).toFixed(1)+"%")+'</p><p class="mt-2 text-[9px] text-slate-400">Wilson 95%: '+(metrics?.wilsonLower==null?"—":(metrics.wilsonLower*100).toFixed(1)+"% – "+(metrics.wilsonUpper*100).toFixed(1)+"%")+' · Baseline '+(baseline*100).toFixed(1)+'% · Holm-adjusted p '+(metrics?.adjustedP==null?"—":metrics.adjustedP.toFixed(4))+'</p>'+
  '<p class="mt-2 text-[9px] text-slate-400">Methods: '+esc(agent.methods.join(" · "))+'</p>'+
  '<p class="mt-2 text-[9px] text-cyan-300">POST-MORTEM: '+esc(post?.summary||"No settled prediction post-mortem yet.")+'</p>'+
  '<p class="mt-1 text-[9px] text-slate-500">LEARNED: '+esc(post?.learningSummary||"No learning update until a trusted result settles.")+'</p>'+\n '<p class="mt-1 text-[9px] text-slate-500">SIGNALS: '+esc(post?.signals?JSON.stringify(post.signals).slice(0,500):"No signal audit yet.")+'</p>'+

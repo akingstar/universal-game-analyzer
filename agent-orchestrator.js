@@ -1,6 +1,6 @@
 (function (root) {
   "use strict";
-  const DB_NAME="ak-wingo-agent-ledger",DB_VERSION=2,STORE="predictions",MAX_WORKERS=2,MAX_QUEUE=24;
+  const DB_NAME="ak-wingo-agent-ledger",DB_VERSION=2,STORE="predictions",MAX_WORKERS=2,MAX_QUEUE=32;
   const AGENT_IDS=["frequency","markov","pattern-echo","streak","indicator","regime","gap","ml","period-math"];
   let dbPromise=null,workers=[],queue=[],paused=true,requestId=0;
   const batches=new Map(),scheduledScopes=new Set();

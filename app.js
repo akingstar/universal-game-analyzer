@@ -4422,9 +4422,11 @@ function renderStrategyHistory(records, baseBet) {
         if (sequence.length < 21) return [];
 
         const marketKey = label.indexOf("NUMBER") >= 0 ? "NUMBER" : label === "COLOUR" ? "COLOUR" : "BIG_SMALL";
-        const marketRegistry = (window.WingoStrategyRegistry || []).filter(entry => entry.market === marketKey);
+        const marketRegistry = new Map((window.WingoStrategyRegistry || [])
+            .filter(entry => entry.market === marketKey)
+            .map(entry => [entry.name, entry]));
         const selectedRegistry = customConfigs.map(([name, fallbackPredictor]) =>
-            marketRegistry.find(entry => entry.name === name) || {
+            marketRegistry.get(name) || {
                 id: marketKey.toLowerCase() + ":" + strategySlug(name),
                 name, predict: fallbackPredictor
             }
@@ -4593,9 +4595,11 @@ function renderStrategyHistory(records, baseBet) {
         return "heuristic";
     };
     const registryRows = [];
+    const registryIds = new Set();
     const addRegistryRows = (market, rows) => rows.forEach(([name, predict]) => {
         const id = market.toLowerCase() + ":" + strategySlug(name);
-        if (registryRows.some(row => row.id === id)) return;
+        if (registryIds.has(id)) return;
+        registryIds.add(id);
         registryRows.push({
             id, name, market, family: familyForStrategy(name),
             parameters: { numericParameters: (String(name).match(/\\d+(?:\\.\\d+)?/g) || []).map(Number) },
@@ -4608,7 +4612,8 @@ function renderStrategyHistory(records, baseBet) {
     addRegistryRows("NUMBER", numberConfigs);
     (Array.isArray(window.STRATEGY_REGISTRY) ? window.STRATEGY_REGISTRY : []).forEach(model => {
         const id = "BIG_SMALL:binary-" + String(model.id || strategySlug(model.name));
-        if (registryRows.some(row => row.id === id)) return;
+        if (registryIds.has(id)) return;
+        registryIds.add(id);
         registryRows.push({
             id, name: model.name, market: "BIG_SMALL",
             family: /logistic|naive|perceptron|stump|stacking/i.test(model.name) ? "machine-learning" : "binary-model",

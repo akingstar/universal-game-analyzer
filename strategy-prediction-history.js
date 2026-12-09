@@ -353,10 +353,10 @@
   }
 
   async function process(timeframe, liveRecords, targetPeriod, cards, liveFeedReady) {
-    if (!["30s", "1m"].includes(timeframe)) return;
+    if (!["30s", "1m"].includes(timeframe) || liveFeedReady !== true) return;
     try {
       await settle(timeframe, liveRecords);
-      if (liveFeedReady === true) await record(timeframe, targetPeriod, cards);
+      await record(timeframe, targetPeriod, cards);
       await trim();
       await refresh();
     } catch (error) {

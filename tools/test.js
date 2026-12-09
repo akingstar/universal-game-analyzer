@@ -1397,7 +1397,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.strictEqual(priorShare.bs.source, "PRIOR EST.");
   assert.strictEqual(priorShare.bs.pct.BIG, 50);
   assert.ok(priorShare.digits.every(item => item.pct === 10));
-  assert.ok(source.includes("signal.textContent = predictedSize + \" · \" + formatWingoPct(sizePct)"));
+  assert.ok(source.includes("signal.textContent = predictedSize + \" · \" +"));\n  assert.ok(source.includes("INDEPENDENT B/S MODEL"), "Signal label must identify the independent BIG/SMALL model");
   assert.ok(source.includes("const predictedColour = getWingoColourForNumber(predictedNumber)"));
   assert.ok(source.includes("RED/VIOLET vs GREEN/VIOLET · HISTORICAL EVENT ESTIMATE"));
   assert.ok(source.includes("colourSignalMatchesNumber(signal, actualNum)"));

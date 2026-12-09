@@ -466,6 +466,7 @@
             throw new Error(snapshot.error || "Cloud strategy snapshot HTTP " + snapshotResponse.status);
           await restoreCloudRows(snapshot.rows);
         }
+        await trim();
         cloudSyncStatus = { ok: true, error: "", count: (await readAll()).length, uploaded };
         lastCloudSyncAt = Date.now();
         await refresh();

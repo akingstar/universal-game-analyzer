@@ -130,7 +130,7 @@ function init(){
  const historyAgent=$("agentHistoryFilterAgent"),historyStatus=$("agentHistoryFilterStatus"),historyExport=$("agentHistoryExportCsv");
  if(historyAgent){registry.AGENTS.forEach(agent=>{const option=root.document.createElement("option");option.value=agent.id;option.textContent=agent.name;historyAgent.appendChild(option);});historyAgent.addEventListener("change",renderHistory);}
  if(historyStatus)historyStatus.addEventListener("change",renderHistory);
- if(historyExport)historyExport.addEventListener("click",()=>downloadCsv(cachedRows.filter(r=>r.agentId!=="__seal__"),"wingo-agent-history.csv"));
+ if(historyExport)historyExport.addEventListener("click",async()=>{const all=await orchestrator.readAll();downloadCsv(all.filter(r=>r.agentId!=="__seal__"&&r.evaluationSet!=="HOLDOUT_SEAL"),"wingo-agent-history.csv");});
  root.addEventListener("wingo-agent-result",event=>{
   const data=event.detail||{};
   if(data.agentId==="master")appendLog("MASTER "+(data.action||"SKIP")+" · "+(data.prediction||"NO EDGE")+" · "+data.timeframe+" "+data.market+" #"+data.period);

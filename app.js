@@ -87,7 +87,9 @@ function switchTimeframe(tf) {
         } else if (cs && cs.ok) {
             setIntegrationStatus("firebaseStatus", "Cloud synced (" + tf.toUpperCase() + ")", true);
         } else if (cs && !cs.ok) {
-            setIntegrationStatus("firebaseStatus", "Cloud unavailable (" + tf.toUpperCase() + ")", false);
+            setIntegrationStatus("firebaseStatus",
+                "Cloud sync issue (" + tf.toUpperCase() + ") · " +
+                String(cs.error || "unknown error").slice(0, 90), false);
         } else {
             setIntegrationStatus("firebaseStatus", "Syncing (" + tf.toUpperCase() + ")...", false);
         }
@@ -1370,7 +1372,6 @@ function renderWingoPerformanceDashboard() {
         lines.push(
             tf.toUpperCase() +
             " · locked=" + locked.length +
-            " · PENDING=" + count("PENDING") +
             " · MATCH=" + count("MATCH") +
             " · MISS=" + count("MISS") +
             " · EXPIRED=" + count("EXPIRED")
@@ -1712,13 +1713,17 @@ async function syncWingoPredictionCloud(tf) {
             ...cloudLegacyPerformance.map(item => ({ ...item, timeframe: tf })),
             ...cloudIndexedPerformance.map(item => ({ ...item, timeframe: tf }))
         ], [], true);
-        localLockedStore[tf] = cloudLocked;
+        // Keep local-only rows until the cloud has accepted them. A remote
+        // snapshot must never erase a locally saved pending prediction.
+        const retainedLocked = mergeRows(cloudLocked, locked, false);
+        const retainedPerformance = mergeRows(cloudPerformance, performance, true);
+        localLockedStore[tf] = retainedLocked;
         localStorage.setItem(lockedKey, JSON.stringify(localLockedStore));
         const otherTimeframes = Array.isArray(allLocalPerformance)
             ? allLocalPerformance.filter(x => x && x.timeframe !== tf) : [];
         localStorage.setItem(
             performanceKey,
-            JSON.stringify([...otherTimeframes, ...cloudPerformance])
+            JSON.stringify([...otherTimeframes, ...retainedPerformance])
         );
         // Cloud rows are now merged into localStorage; import only verifiable
         // legacy model records into IndexedDB without relabelling them as strategies.
@@ -1751,7 +1756,8 @@ async function syncWingoPredictionCloud(tf) {
 
     } catch (error) {
         if (typeof setIntegrationStatus === "function" && globalState.activeTimeframe === tf) {
-            setIntegrationStatus("firebaseStatus", "Cloud unavailable", false);
+            setIntegrationStatus("firebaseStatus",
+                "Cloud sync issue · " + String(error && error.message || error).slice(0, 110), false);
         }
         const result = {
             ok: false,
@@ -6461,11 +6467,13 @@ function renderWingoHistory(records) {
 
     const bsStats = document.createElement("div");
     bsStats.className = "col-span-2 sm:col-span-4 grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-700";
+    const bsLossPercent = bsTotal
+        ? (bsLosses / bsTotal * 100).toFixed(1) : "0.0";
     [
-        ["B/S SETTLED SINCE RESET", bsTotal, "text-cyan-300"],
-        ["B/S LOSS SINCE RESET", bsLosses, "text-rose-400"],
-        ["B/S WIN SINCE RESET", bsWins, "text-emerald-400"],
-        ["B/S WIN RATE SINCE RESET", bsPercent + "%", "text-amber-300"]
+        ["B/S WIN", bsWins, "text-emerald-400"],
+        ["B/S LOSS", bsLosses, "text-rose-400"],
+        ["B/S WIN RATE", bsPercent + "%", "text-cyan-300"],
+        ["B/S LOSS RATE", bsLossPercent + "%", "text-amber-300"]
     ].forEach(([label, value, color]) => {
         const cell = document.createElement("div");
         cell.className = "rounded-lg bg-slate-900 px-2 py-2 text-center";
@@ -6495,7 +6503,7 @@ function renderWingoHistory(records) {
         const bsLabel = !bsPrediction || bsPrediction.status === "EXPIRED"
             ? "NO CALL"
             : bsPrediction.status === "PENDING"
-                ? "PENDING"
+                ? "ACTIVE"
                 : !["BIG", "SMALL"].includes(bsPredictedSize) ||
                   !["BIG", "SMALL"].includes(bsActualSize)
                     ? "NO CALL"
@@ -6533,8 +6541,10 @@ function renderWingoHistory(records) {
             (bsLabel === "PASS" ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" :
              bsLabel === "FAIL" ? "bg-rose-500/15 text-rose-300 border border-rose-500/30" :
              bsLabel === "NO CALL" ? "bg-slate-500/15 text-slate-300 border border-slate-500/30" :
+             bsLabel === "ACTIVE" ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/30" :
              "bg-amber-500/15 text-amber-300 border border-amber-500/30");
-        bsBadge.textContent = "B/S " + (bsPredictedSize || "—") + " · " + bsLabel;
+        bsBadge.textContent = "B/S " + (bsPredictedSize || "—") +
+            (bsLabel === "ACTIVE" ? "" : " · " + bsLabel);
         bsBadge.title = bsPredictedSize
             ? "Predicted: " + bsPredictedSize + (bsActualSize ? " · Actual: " + bsActualSize : "")
             : "No BIG/SMALL prediction was recorded for this period";
@@ -6542,7 +6552,7 @@ function renderWingoHistory(records) {
         row.setAttribute("aria-label",
             "Issue " + issue.textContent + ", number " + record.number +
             ", " + record.size + ", " + colorValue + ", Number " + label +
-            ", Big Small " + bsLabel);
+            ", Big Small " + (bsLabel === "ACTIVE" ? "prediction active" : bsLabel));
         row.append(issue, result, color, badge, bsBadge);
         box.appendChild(row);
     });

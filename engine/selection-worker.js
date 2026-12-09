@@ -15,7 +15,7 @@ function runDaily(data){
   split.validation.forEach(target=>{
    const result=self.WingoAgentModels.predict({agentId:agent.id,timeframe,market,period:target.period,history:seen,performance:{}});
    if(result.prediction!==null&&result.prediction!==undefined)
-    predictions.push({period:target.period,predicted:String(result.prediction),hit:self.WingoAgentModels.hit(result.prediction,target.number,market),baseline:self.WingoAgentModels.baseline(result.prediction,market)});
+    predictions.push({period:target.period,predicted:String(result.prediction),confidence:result.confidence,hit:self.WingoAgentModels.hit(result.prediction,target.number,market),baseline:self.WingoAgentModels.baseline(result.prediction,market)});
    seen.push(target);
   });
   return {id:agent.id,predictions};

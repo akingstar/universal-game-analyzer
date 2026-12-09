@@ -1951,6 +1951,8 @@ function testCloudAndBigSmallDisplayRules() {
     "Cloud refresh must retain local-only and pending ledger records");
   assert.ok(source.includes("const retainedPerformance = mergeRows(cloudPerformance, performance, true)"),
     "Cloud refresh must retain locally saved performance rows");
+  assert.match(source, /const cloudCandidates = locked[\\s\\S]*?experimental: item\\.experimental === true/,
+    "Number prediction sync must forward the experimental flag required by the Worker");
   assert.ok(source.includes('"Cloud sync issue · " + String(error && error.message || error)'),
     "Cloud status must expose the actionable failure reason");
 }

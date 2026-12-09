@@ -2051,6 +2051,8 @@ async function testIndexedDbStrategyHistory() {
     "Reset must await asynchronous strategy-history cleanup");
   assert.match(app, /await window\.WingoStrategyHistory\.clear\(\)/,
     "Reset must clear IndexedDB strategy history before reload");
+  assert.ok(app.includes("localStorage.setItem(WINGO_STATS_RESET_KEY, String(Date.now()))"),
+    "Full reset must restart the displayed statistics window");
   assert.match(app, /migrateLegacyFromLocalStorage\(\)/);
   assert.match(app, /__wingoStrategyPredictionCandidates = allCards\.filter/);
   assert.doesNotMatch(app, /__wingoStrategyPredictionCandidates = allCards\.filter\([\s\S]{0,300}card\.tested\s*\|\|\s*0\)\s*>=\s*50/);

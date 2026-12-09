@@ -5030,75 +5030,46 @@ function renderDashboardNow() {
     const savedFallback = Array.isArray(latestWingoRecordsByTimeframe[tf])
         ? latestWingoRecordsByTimeframe[tf].slice(0, 10)
         : [];
-    // Cached/Firebase history is for display and backtesting only.
-    // Never derive a "next round" call when the Worker live feed is stale/offline.
-    const liveFeedReady = Boolean(
-        window.__wingoLiveFeedOkByTimeframe &&
-        window.__wingoLiveFeedOkByTimeframe[tf] === true &&
-        rawLive.length
-    );
-    // Keep cached history visible for descriptive analytics while offline.
-    // All prediction paths below remain gated by liveFeedReady.
-    const liveSource = liveFeedReady
-        ? rawLive
-        : (Array.isArray(latestWingoRecordsByTimeframe[tf])
-            ? latestWingoRecordsByTimeframe[tf] : []);
+    // Historical archive drives descriptive analytics and backtests.
+    // The trusted live page remains separate and alone controls live actions.
+    const historySource = Array.isArray(latestWingoRecordsByTimeframe[tf]) &&
+        latestWingoRecordsByTimeframe[tf].length
+        ? latestWingoRecordsByTimeframe[tf] : rawLive;
 
-    const liveByPeriod = new Map();
-
-    for (const record of liveSource) {
-        if (!record || typeof record !== "object") continue;
-
-        const period = String(
-            record.period !== undefined && record.period !== null
-                ? record.period
-                : record.issueNumber !== undefined && record.issueNumber !== null
-                    ? record.issueNumber
-                    : ""
-        ).trim();
-
-        const rawNumber = String(
-            record.number !== undefined && record.number !== null
-                ? record.number
-                : ""
-        ).trim();
-
-        if (!/^\d+$/.test(period) || !/^[0-9]$/.test(rawNumber)) {
-            continue;
+    const normalizeRecords = source => {
+        const byPeriod = new Map();
+        for (const record of Array.isArray(source) ? source : []) {
+            if (!record || typeof record !== "object") continue;
+            const period = String(
+                record.period ?? record.issueNumber ?? record.issue ?? ""
+            ).trim();
+            const rawNumber = String(record.number ?? "").trim();
+            if (!/^\\d+$/.test(period) || !/^[0-9]$/.test(rawNumber)) continue;
+            const number = Number(rawNumber);
+            const normalized = {
+                ...record,
+                period: BigInt(period).toString(),
+                number,
+                color: record.color || record.colour ||
+                    (number === 0 ? "RED/VIOLET" : number === 5 ? "GREEN/VIOLET" :
+                        number % 2 === 0 ? "RED" : "GREEN"),
+                size: number >= 5 ? "BIG" : "SMALL"
+            };
+            byPeriod.set(normalized.period, normalized);
         }
-
-        const number = Number(rawNumber);
-
-        const rawColor = String(record.color || record.colour || "")
-            .trim()
-            .toUpperCase()
-            .replace(/\s*,\s*/g, "/");
-
-        const normalized = {
-            ...record,
-            period,
-            number,
-            color: rawColor || record.color,
-            size: number >= 5 ? "BIG" : "SMALL"
-        };
-
-        const key = BigInt(period).toString();
-        if (!liveByPeriod.has(key)) liveByPeriod.set(key, normalized);
-    }
-
-    const validLive = Array.from(liveByPeriod.values())
-        .sort((a, b) => {
-            const x = BigInt(a.period);
-            const y = BigInt(b.period);
+        return [...byPeriod.values()].sort((a, b) => {
+            const x = BigInt(a.period), y = BigInt(b.period);
             return x > y ? -1 : x < y ? 1 : 0;
         });
+    };
 
-    // Downstream settlement and prediction use the same normalized records.
+    const validHistory = normalizeRecords(historySource);
+    const validLive = normalizeRecords(rawLive);
     latestLiveWingoRecordsByTimeframe[tf] = validLive;
 
-    const trend = classifyTrend(validLive);
-    const estimatedPicks = estimateWingoHistoricalPicks(validLive);
-    const displayStats = summarizeWingoHistoryDisplay(validLive);
+    const trend = classifyTrend(validHistory);
+    const estimatedPicks = estimateWingoHistoricalPicks(validHistory);
+    const displayStats = summarizeWingoHistoryDisplay(validHistory);
     const {
         big, small, numberCounts, recentTen, streakSize, streakCount,
         allNumberCounts, highestFrequency, mostFrequentNumbers
@@ -5136,7 +5107,7 @@ function renderDashboardNow() {
     }
 
     // One immutable experimental prediction for the next period.
-    const predictionHistory = latestWingoRecordsByTimeframe[tf] || [];
+    const predictionHistory = Array.isArray(latestWingoRecordsByTimeframe[tf])\n        ? latestWingoRecordsByTimeframe[tf] : validHistory;
     const predictionState = liveFeedReady
         ? getLockedWingoPrediction(tf, predictionHistory, validLive)
         : { prediction: null, storageSaved: false, history: [], lastEvaluated: null };
@@ -5163,7 +5134,7 @@ function renderDashboardNow() {
     window.__wingoPerModelNext = window.__wingoPerModelNext || {};
     window.__wingoPerModelPeriod = window.__wingoPerModelPeriod || {};
     if (curLatestPeriod && window.__wingoPerModelPeriod[tf] !== curLatestPeriod) {
-        const mergedSample = [...validLive, ...predictionHistory];
+        const mergedSample = predictionHistory;
         if (mergedSample.length >= 30) {
             selectWingoPredictionModel(mergedSample);
             if (window.__wingoLastPerModelNext) {
@@ -5199,7 +5170,7 @@ function renderDashboardNow() {
     const feedStatusEl = document.getElementById("feedEstimateStatus");
     if (feedStatusEl) {
         feedStatusEl.textContent = liveFeedReady ? "LIVE · VERIFIED FEED" :
-            validLive.length ? "CACHED EST. · LIVE FEED STALE/OFFLINE" : "PRIOR EST. · NO HISTORY LOADED";
+            validHistory.length ? "CACHED EST. · LIVE FEED STALE/OFFLINE" : "PRIOR EST. · NO HISTORY LOADED";
         feedStatusEl.className = "text-[10px] font-extrabold " +
             (liveFeedReady ? "text-emerald-300" : "text-amber-300");
     }
@@ -5362,7 +5333,7 @@ function renderDashboardNow() {
     if (stakeInput) stakeInput.value = String(baseBet);
     if (strategyInput) strategyInput.value = strategy;
 
-    setText("statTotal", String(validLive.slice(0, 10).length));
+    setText("statTotal", String(validHistory.length));
     setText("statBig", String(big) + " · " + formatWingoPct(recentTen.length ? big / recentTen.length * 100 : estimatedPicks.bigPct));
     setText("statSmall", String(small) + " · " + formatWingoPct(recentTen.length ? small / recentTen.length * 100 : estimatedPicks.smallPct));
 

@@ -1110,6 +1110,10 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(worker, /api\.wingobot\.com\/v2\/1-min-game-history/);
   assert.match(worker, /env\.WINGOBOT_API_KEY/);
   assert.match(worker, /predictions\/sync/);
+  assert.match(worker, /predictions\/snapshot/);
+  assert.match(worker, /readPredictionSnapshot/);
+  assert.match(worker, /fetchFirebaseReadWithRetry/);
+  assert.match(app, /async function fetchWithRetry/);
   assert.match(worker, /Origin not allowed/);
   assert.match(worker, /If-Match/);
   assert.match(worker, /history\/wingo_/,

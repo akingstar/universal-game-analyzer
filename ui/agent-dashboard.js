@@ -9,7 +9,7 @@ function fallbackBaseline(market){return market==="NUMBER"?.1:.5;}
 function holdoutStats(rows){
  const stats=registry.AGENTS.map(agent=>{
   const own=rows.filter(r=>r.agentId===agent.id&&r.timeframe===scope.timeframe&&r.market===scope.market&&r.evaluationSet==="FINAL_HOLDOUT"&&(r.status==="HIT"||r.status==="MISS")).slice(-1200);
-  const score=evaluation?evaluation.score(own.map(r=>({hit:r.hit===true,baseline:r.baseline})),own.map(r=>r.baseline??fallbackBaseline(scope.market))):null;
+  const score=evaluation?evaluation.score(own.map(r=>({hit:r.hit===true,baseline:r.baseline})),own.length?own.map(r=>r.baseline??fallbackBaseline(scope.market)):fallbackBaseline(scope.market)):null;
   return{id:agent.id,name:agent.name,rows:own,score};
  });
  const adjusted=evaluation?evaluation.holmAdjust(stats.map(s=>({p:s.score?.pValue??1})),200):stats.map(()=>1);
@@ -121,7 +121,7 @@ function init(){
  if(historyAgent){registry.AGENTS.forEach(agent=>{const option=root.document.createElement("option");option.value=agent.id;option.textContent=agent.name;historyAgent.appendChild(option);});historyAgent.addEventListener("change",renderHistory);}
  if(historyStatus)historyStatus.addEventListener("change",renderHistory);
  if(historyExport)historyExport.addEventListener("click",()=>downloadCsv(cachedRows.filter(r=>r.agentId!=="__seal__"),"wingo-agent-history.csv"));
- root.addEventListener("wingo-agent-result",()=>refresh());
+ root.addEventListener("wingo-agent-result",event=>{const data=event.detail||{};if(data.agentId==="master"||data.type==="SETTLED"||data.type==="DAILY_SELECTION_COMPLETE")refresh();});
  orchestrator.create("./agent-worker.js",2);refresh();
 }
 if(root.document.readyState==="loading")root.document.addEventListener("DOMContentLoaded",init,{once:true});else init();

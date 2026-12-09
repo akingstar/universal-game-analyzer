@@ -21,7 +21,7 @@ function runDaily(data){
   return {id:agent.id,predictions};
  });
  const validationScores=self.WingoEvaluation.scoreValidationCandidates(candidates,actualValidation,baseline,{minSignals:100,priorStrength:20,alpha:.05,familySize:200});
- const ranked=validationScores.filter(item=>item.eligible).slice(0,25),holdoutActual=data.includeHoldout===false?new Map():new Map(split.holdout.map(r=>[r.period,String(r.number)]));
+ const ranked=self.WingoEvaluation.selectQualified(validationScores,25),holdoutActual=data.includeHoldout===false?new Map():new Map(split.holdout.map(r=>[r.period,String(r.number)]));
  const fixedHistory=split.train.concat(split.validation);
  const holdoutScores=(data.includeHoldout===false?[]:ranked).map(selected=>{
   const predictions=[];

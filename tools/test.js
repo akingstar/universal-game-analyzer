@@ -1274,7 +1274,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   vm.runInNewContext([source.slice(ns,ne),source.slice(hs,he),"this.build=buildCachedHistoryPayload;this.mergeable=isUpstreamSnapshotMergeable"].join(String.fromCharCode(10)),sandbox);
   const cached=sandbox.build("30s",{
     "20261209100000002":{number:"2"},"20261209100000001":{number:"8"}
-  },{confirmed:true,lastAdvancedAt:1765248000000},"origin timeout",1765248060000);
+  },{confirmed:true,lastAdvancedAt:1765248000000},"origin timeout",1765248120000);
   assert.strictEqual(cached.meta.source,"firebase-cache");
   assert.strictEqual(cached.meta.stale,true);
   assert.strictEqual(cached.meta.ageMs,120000);

@@ -480,13 +480,7 @@ function calculateHistoricalBacktest(records) {
     return { ...strategies[7], strategies };
 }
 function updateSettings() {
-    const stakeInput = document.getElementById("baseBetSetting");
-    const stake = Number(stakeInput && stakeInput.value);
-
-    if ([10, 50, 100, 500].includes(stake)) globalState.baseBet = stake;
-    globalState.strategy = "flat";
-
-    saveState();
+    // Betting configuration is disabled; legacy saved state remains untouched.
     renderDashboard();
 }
 
@@ -2300,7 +2294,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
     const filterMode = window.__predHistoryFilter || "all";
     const rows = allRows;
 
-    // Best recurring 30-minute play window from the last 10 days, India time.
+    // Historical 30-minute time-window comparison from the last 10 days, India time.
     // Only unique settled BIG/SMALL outcomes are included.
     const bestTimeCard = (() => {
         const now = Date.now();
@@ -2365,7 +2359,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
 
         if (!best || best.rate <= 0.52) {
             return `<div class="mb-3 rounded-xl border border-amber-500/20 bg-amber-500/5 p-3">
-                <div class="text-xs font-extrabold text-amber-300">BEST TIME TO PLAY TODAY · IST</div>
+                <div class="text-xs font-extrabold text-amber-300">HISTORICAL TIME WINDOW · IST</div>
                 <div class="mt-1 text-sm font-bold text-slate-200">12:00 PM – 12:30 PM · 50.0% PRIOR ESTIMATE</div>
                 <p class="mt-1 text-[9px] text-slate-400">Last 10 days: ${settledTotal} unique settled BIG/SMALL records. No validated time-slot edge; neutral baseline only, not a measured win rate.</p>
             </div>`;
@@ -2376,7 +2370,7 @@ function renderPredictionHistory(history, baseBet, strategy) {
         const accuracy = (best.rate * 100).toFixed(1);
 
         return `<div class="mb-3 rounded-xl border border-cyan-500/30 bg-cyan-500/5 p-3">
-            <div class="text-xs font-extrabold tracking-wide text-cyan-300">BEST TIME TO PLAY TODAY · INDIA (IST)</div>
+            <div class="text-xs font-extrabold tracking-wide text-cyan-300">HISTORICAL TIME WINDOW · INDIA (IST)</div>
             <div class="mt-1 text-lg font-extrabold text-white">${from} – ${to}</div>
             <div class="mt-1 flex flex-wrap gap-2 text-[10px]">
                 <span class="rounded-lg bg-emerald-500/15 px-2 py-1 font-bold text-emerald-300">PASS ${best.wins}</span>
@@ -5300,52 +5294,27 @@ function renderDashboardNow() {
         }
     }
 
-    const session = globalState.timeframes[tf] || {};
-    const totalBets = Number(session.total) || 0;
-    const wins = Number(session.wins) || 0;
-    const actualRate = totalBets > 0
-        ? (wins / totalBets * 100).toFixed(1) + "%"
-        : "No tracked bets";
-
-    const baseBet = [10, 50, 100, 500].includes(Number(globalState.baseBet))
-        ? Number(globalState.baseBet) : 10;
-
-    // Enforce flat-only risk policy, including legacy or imported state.
-    globalState.strategy = "flat";
-    const strategy = "flat";
-    const configuredStake = baseBet;
-
     const gameNames = {
         "30s": "WinGo 30 Seconds",
         "1m": "WinGo 1 Minute",
         "3m": "WinGo 3 Minutes",
         "5m": "WinGo 5 Minutes"
     };
-
     const setText = (id, value) => {
         const el = document.getElementById(id);
         if (el) el.textContent =
             value === undefined || value === null ? "—" : String(value);
     };
-
-    setText("currentGame", gameNames[tf] || "WinGo " + tf);
-    setText("currentStrategy", strategy === "flat" ? "Flat" : "Martingale");
-    setText("configuredStake", String(configuredStake));
-    setText("actualWinRate", actualRate);
-    setText("moneyFlowStatus", "No live bet/order-book feed is connected. Crowd figures below are strategy votes or historical sample shares, not real wager amounts.");
-
-    const stakeInput = document.getElementById("baseBetSetting");
-    const strategyInput = document.getElementById("strategySetting");
-    if (stakeInput) stakeInput.value = String(baseBet);
-    if (strategyInput) strategyInput.value = strategy;
+    setText("currentGame", (gameNames[tf] || "WinGo " + tf) + " · Read-only");
+    setText("moneyFlowStatus", "No wagering or order execution is available. Crowd figures are model votes or historical sample shares, not real wager amounts.");
 
     setText("statTotal", String(validHistory.length));
     setText("statBig", String(big) + " · " + formatWingoPct(recentTen.length ? big / recentTen.length * 100 : estimatedPicks.bigPct));
     setText("statSmall", String(small) + " · " + formatWingoPct(recentTen.length ? small / recentTen.length * 100 : estimatedPicks.smallPct));
 
-    renderPredictionHistory(predictionState.history, baseBet, strategy);
+    renderPredictionHistory(predictionState.history);
     try {
-        renderStrategyHistory(latestWingoRecordsByTimeframe[tf] || validLive, baseBet);
+        renderStrategyHistory(latestWingoRecordsByTimeframe[tf] || validLive);
     } catch (error) {
         console.error("Strategy dashboard render failed:", error);
         const strategyHost = document.getElementById("strategyHistory");
@@ -6268,8 +6237,6 @@ function updateWingoTimers() {
         const sigText = (document.getElementById("signalBox")?.textContent || "WAIT").replace(" · NEXT ROUND", "");
         const numText = document.getElementById("numberSignal")?.textContent || "—";
         const colText = document.getElementById("colorSignal")?.textContent || "—";
-        const stake = globalState?.baseBet ?? 10;
-        const strat = globalState?.strategy || "Flat";
         const liveReady = Boolean(
             window.__wingoLiveFeedOkByTimeframe &&
             window.__wingoLiveFeedOkByTimeframe[tf] === true &&
@@ -6287,7 +6254,7 @@ function updateWingoTimers() {
             ? '<div style="font-size:11px;font-weight:800;color:#fbbf24">FEED STALE · CACHED ESTIMATES · LIVE CALL DISABLED</div>'
             : isLast5
                 ? '<div style="font-size:11px;font-weight:800;color:#fbbf24">LAST ' + remaining + 's · FINAL CALL: ' + escapeHtml(sigText) + ' · #' + escapeHtml(numText) + ' (' + escapeHtml(colText) + ')</div>'
-                : '<div style="font-size:10px;color:#94a3b8">Active call: <b style="color:#e2e8f0">' + escapeHtml(sigText) + ' · #' + escapeHtml(numText) + '</b> · Stake: ₹' + escapeHtml(String(stake)) + ' (' + escapeHtml(String(strat)) + ')</div>';
+                : '<div style="font-size:10px;color:#94a3b8">Analysis estimate: <b style="color:#e2e8f0">' + escapeHtml(sigText) + ' · #' + escapeHtml(numText) + '</b> · No betting action</div>';
 
         const recentDots = (typeof latestWingoRecordsByTimeframe !== "undefined" && Array.isArray(latestWingoRecordsByTimeframe[tf])
             ? latestWingoRecordsByTimeframe[tf].slice(0, 10) : [])

@@ -1854,7 +1854,8 @@ async function testIndexedDbStrategyHistory() {
   const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
   assert.match(app, /window\.WingoStrategyHistory\.process\([\s\S]*?liveFeedReady\s*\)/);
   assert.match(app, /window\.__wingoStrategyPredictionCandidates\s*=\s*allCards\.filter/);
-  assert.match(app, /sourceType:\s*"VERIFIED_LIVE_NEXT_PERIOD"/);
+  const moduleSource = fs.readFileSync(path.join(root, "strategy-prediction-history.js"), "utf8");
+  assert.match(moduleSource, /sourceType:\s*"VERIFIED_LIVE_NEXT_PERIOD"/);
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   assert.match(html, /strategy-prediction-history\.js/);
   assert.match(html, /strategyHistoryExportCsv/);

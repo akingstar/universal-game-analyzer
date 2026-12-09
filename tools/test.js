@@ -1116,7 +1116,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(html, /app\.js\?v=20261209-historypipe5/);
   assert.match(html, /pwa\.js\?v=20261209-historypipe5/);
   assert.match(pwa, /sw\.js\?v=20261209-historypipe5/);
-  assert.match(sw, /quantterminal-v26-historypipe-20261209/);
+  assert.match(sw, /quantterminal-v27-analyticsboot-20261209/);
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
 

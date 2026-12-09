@@ -2066,6 +2066,7 @@ execFileSync(process.execPath, [path.join(root, "tests/agent-engine.test.js")]);
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
   const shell = fs.readFileSync(path.join(root, "ui/app-shell.js"), "utf8");
   assert.doesNotMatch(app, /baseBet|riskMode|moneyFlowAvailable|recoveryLevel|martingaleSimulationCache|renderMartingaleStrategyCard/i);
+  assert.match(app, /masterPrediction\.textContent = "NO VERIFIED EDGE"/);
   assert.doesNotMatch(html, /moneyFlowStatus|crowdConsensusPanel|MARTINGALE|BANKROLL SIMULATOR|stake configuration|backtestStats|backtestDetail|strategyLab|Historical backtest/i);
   for (const screen of ["homeScreen", "agentsScreen", "historyScreen"]) assert.match(html, new RegExp('id="' + screen + '"'));
   assert.match(html, /Result random hota hai, ye sirf statistical analysis hai/);

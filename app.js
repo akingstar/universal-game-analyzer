@@ -4743,21 +4743,22 @@ function renderStrategyHistory(records, baseBet) {
             Number(card.rate) >= (MIN_RATE[label] ?? 50));
         return validated.slice(0, limit);
     };
+    // Show every strategy/market analysis. Eligibility filters remain separate
+    // and are used only for live consensus, never to hide historical strategy cards.
     const activeDisplayCards = [
         ...takeLabel("BIG / SMALL", 40),
         ...takeLabel("COLOUR", 10),
         ...takeLabel("NUMBER (0–9)", 10)
     ];
-    const waitingDisplayCards = [];
-    const cards = activeDisplayCards;
+    const cards = normalizedDisplayPool;
     window.__wingoLastCards = cards.map(__sanitizeCardMetrics);
-    renderWingoConsensusPanel(cards, valid, Boolean(window.__wingoLiveFeedOkByTimeframe &&
+    renderWingoConsensusPanel(activeDisplayCards, valid, Boolean(window.__wingoLiveFeedOkByTimeframe &&
         window.__wingoLiveFeedOkByTimeframe[tfKey] === true));
-    const hiddenWeakCount = allCards.length - cards.length;
+    const hiddenWeakCount = 0;
 
     if (!cards.length) {
         host.innerHTML =
-            '<p class="text-xs text-slate-400">No strategy currently meets the 50% minimum hit rate with at least 50 tested predictions. Weak or unvalidated strategies are hidden.</p>';
+            '<p class="text-xs text-slate-400">No strategy analyses are available yet. Waiting for valid history.</p>';
         return;
     }
 
@@ -4819,7 +4820,7 @@ function renderStrategyHistory(records, baseBet) {
     });
 
     const strategyAgreement = calculateWingoConsensusWeightage(activeDisplayCards, valid);
-    const activeSignals = cards.filter(c => !c.estimateOnly && c.next && c.next !== "WAIT");
+    const activeSignals = activeDisplayCards.filter(c => !c.estimateOnly && c.next && c.next !== "WAIT");
     const bestBS = activeSignals.find(c => c.label === "BIG / SMALL");
     const bestCol = activeSignals.find(c => c.label === "COLOUR");
     // Keep markets independent: digit predictions must never be converted
@@ -4831,7 +4832,7 @@ function renderStrategyHistory(records, baseBet) {
             c.label !== "NUMBER (0–9)" && !pickedMarkets.includes(c)
         )
     ].slice(0, 2);
-    const bsActive = activeSignals.filter(c => c.label === "BIG / SMALL");
+    const bsActive = activeDisplayCards.filter(c => c.label === "BIG / SMALL" && !c.estimateOnly && c.next && c.next !== "WAIT");
     const bigVotes = bsActive.filter(c => c.next === "BIG").length;
     const smallVotes = bsActive.filter(c => c.next === "SMALL").length;
     const bsConsensus = bsActive.length
@@ -5135,7 +5136,7 @@ function renderStrategyHistory(records, baseBet) {
             <strong class="text-sm text-cyan-300">${cards.length} STRATEGY ANALYSES</strong>
             <p class="text-[10px] text-slate-400 mt-1">
                 Period ${period} · Historical records ${valid.length} ·
-                ${cards.length} shown (50+ tests; B/S & Colour ≥52%, Number ≥12%) · ${hiddenWeakCount} hidden
+                ${cards.length} shown · all strategy/market analyses visible · ${hiddenWeakCount} hidden; live consensus still uses eligible strategies only
             </p>
             <p class="text-[9px] text-slate-500 mt-2">
                 Har strategy ka walk-forward historical test alag hai.
@@ -5144,12 +5145,7 @@ function renderStrategyHistory(records, baseBet) {
             </p>
         </div>
         <details open class="mt-2"><summary class="cursor-pointer text-xs font-bold text-cyan-300 mb-2">▼ Minimize / Expand Strategy Cards (${cards.length})</summary><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5">${html}</div></details>
-        ${waitingDisplayCards.length ? `<details class="mt-3 rounded-lg border border-slate-800 bg-slate-950 p-3"><summary class="cursor-pointer text-xs font-bold text-slate-400">Show ${waitingDisplayCards.length} additional strategies · cached estimates</summary><div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-2.5 mt-3">${waitingDisplayCards.map((c) => {
-    const bsP = bsByName[c.name]?.next || "WAIT";
-    const colP = colByName[c.name]?.next || "WAIT";
-    const numP = numByName[c.name]?.next || "—";
-    return `<div class="rounded-lg border border-slate-800 bg-slate-900/60 p-2.5 text-[10px]"><div class="flex justify-between gap-2"><strong class="text-slate-300">${escapeHtml(c.name)}</strong><span class="text-emerald-300 font-bold">${(parseFloat(c.rate) || 0).toFixed(1)}% · ${escapeHtml(c.label)}</span></div><div class="flex flex-wrap gap-1 mt-1.5 text-[9px]"><span class="px-1.5 py-0.5 rounded bg-slate-800 text-emerald-300">B/S: ${bsP}</span><span class="px-1.5 py-0.5 rounded bg-slate-800 text-cyan-300">Col: ${colP}</span><span class="px-1.5 py-0.5 rounded bg-slate-800 text-violet-300">#: ${numP}</span></div><p class="text-slate-500 mt-1">Status: estimated pick · Tested: ${c.tested} (${c.wins}P / ${c.losses}F)</p></div>`;
-}).join("")}</div></details>` : ""}
+
         <div class="grid grid-cols-1 gap-2.5 mt-2.5">${(() => {
         const agreement = strategyAgreement;
         const bsLeader = ["BIG", "SMALL"].sort((a, b) => agreement.bs.pct[b] - agreement.bs.pct[a])[0];

@@ -841,6 +841,7 @@ async function saveWingoHistory(tf, records) {
   assert.strictEqual(summary.percent, "66.7", "Win rate must be wins / (wins + losses)");
   assert.ok(!summary.byPeriod.has("109"), "Conflicting duplicate periods must be excluded");
   assert.ok(summary.byPeriod.has("103"), "Older valid settlement remains visible in history, not reset stats");
+  assert.ok(!summary.byPeriod.has("104"), "Unverified createdAt-only outcomes must not be shown as live-settled wins");
 }
 // B/S ledger must count only independent BIG_SMALL calls, never NUMBER-derived size.
 {

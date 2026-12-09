@@ -1,5 +1,5 @@
 "use strict";
-importScripts("./strategy-algorithms.js","./agents/agent-engine.js");
+importScripts("./agent-registry.js","./data/wingo-data-contract.js","./strategy-algorithms.js","./agents/agent-engine.js");
 self.addEventListener("message",event=>{
  const job=event.data||{};
  if(job.type!=="PREDICT"){self.postMessage({id:job.id,status:"PAUSED",action:"SKIP",reason:"INVALID_JOB"});return;}

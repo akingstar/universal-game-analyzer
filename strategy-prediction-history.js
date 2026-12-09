@@ -7,6 +7,8 @@
   const MAX_SETTLED_PER_TIMEFRAME = 5000;
   let dbPromise = null;
   let refreshQueued = Promise.resolve();
+  const lastSettledPeriod = new Map();
+  const lastRecordedSignature = new Map();
 
   function canonicalPeriod(value) {
     const text = String(value == null ? "" : value).trim();
@@ -355,10 +357,34 @@
   async function process(timeframe, liveRecords, targetPeriod, cards, liveFeedReady) {
     if (!["30s", "1m"].includes(timeframe) || liveFeedReady !== true) return;
     try {
-      await settle(timeframe, liveRecords);
-      await record(timeframe, targetPeriod, cards);
-      await trim();
-      await refresh();
+      const newest = Array.isArray(liveRecords) && liveRecords[0] ? canonicalPeriod(liveRecords[0].period) : "";
+      if (!newest) return;
+      let changed = false;
+      if (lastSettledPeriod.get(timeframe) !== newest) {
+        const result = await settle(timeframe, liveRecords);
+        lastSettledPeriod.set(timeframe, newest);
+        changed = result.settled > 0;
+      }
+      const candidates = Array.isArray(cards) ? cards.filter(card =>
+        card && card.hasModelPick === true && card.estimateOnly !== true &&
+        normalizeMarket(card.label) && normalizeSignal(normalizeMarket(card.label), card.next) &&
+        Number(card.tested) >= 50 && Number(card.rate) >= 50
+      ) : [];
+      if (canonicalPeriod(targetPeriod) && candidates.length) {
+        const signature = candidates.map(card =>
+          normalizeMarket(card.label) + "|" + String(card.name || "") + "|" + String(card.next || "")
+        ).sort().join(";");
+        const key = canonicalPeriod(targetPeriod) + "|" + signature;
+        if (lastRecordedSignature.get(timeframe) !== key) {
+          const result = await record(timeframe, targetPeriod, candidates);
+          if (result.saved > 0) changed = true;
+          lastRecordedSignature.set(timeframe, key);
+        }
+      }
+      if (changed) {
+        await trim();
+        await refresh();
+      }
     } catch (error) {
       const status = root.document && root.document.getElementById("strategyPredictionStatus");
       if (status) status.textContent = "Strategy history sync error: " + error.message;

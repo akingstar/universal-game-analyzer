@@ -1682,11 +1682,11 @@ console.log("ALL REGRESSION TESTS PASSED");
   assert.ok(start >= 0 && end > start, "B/S four-stat display missing");
   const block = source.slice(start, end);
   assert.match(block, /grid-cols-2 sm:grid-cols-4/);
-  assert.match(block, /B\/S SETTLED SINCE RESET/);
-  assert.match(block, /B\/S LOSS SINCE RESET/);
-  assert.match(block, /B\/S WIN SINCE RESET/);
-  assert.match(block, /B\/S WIN RATE SINCE RESET/);
-  assert.doesNotMatch(block, /PENDING|ACCURACY/);
+  assert.match(block, /\["B\/S WIN", bsWins/);
+  assert.match(block, /\["B\/S LOSS", bsLosses/);
+  assert.match(block, /\["B\/S WIN RATE", bsPercent/);
+  assert.match(block, /\["B\/S LOSS RATE", bsLossPercent/);
+  assert.doesNotMatch(block, /PENDING|ACCURACY|SETTLED SINCE RESET/);
 }
 
 // All market strategy cards require at least 50% and 50 tested samples; no weak fallback.

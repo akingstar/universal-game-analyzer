@@ -181,10 +181,10 @@ function ml(rows,market){
 function periodMath(rows,market,targetPeriod){
  if(rows.length<20||!alg.periodCycle)return null;
  const seq=rows.map(r=>label(r.number,market)),periods=rows.map(r=>r.period),classes=classesFor(market),votes={};
- ["digitSum","lastDigit","parity"].forEach(mode=>{const p=alg.periodCycle(seq,periods,targetPeriod,mode);if(p!=null)votes[p]=(votes[p]||0)+1;});
+ ["digitSum","lastDigit","parity","mod2","mod3","mod5"].forEach(mode=>{const p=alg.periodCycle(seq,periods,targetPeriod,mode);if(p!=null)votes[p]=(votes[p]||0)+1;});
  if(!Object.keys(votes).length)return null;
  const scores=Object.fromEntries(classes.map(c=>[c,votes[c]||0]));
- return {...choose(scores),periodFeatures:{digitSum:String(targetPeriod).split("").reduce((s,d)=>s+Number(d),0),lastDigit:String(targetPeriod).slice(-1),parity:Number(String(targetPeriod).slice(-1))%2?"ODD":"EVEN"},support:Object.values(votes).reduce((s,v)=>s+v,0)};
+ return {...choose(scores),periodFeatures:{digitSum:String(targetPeriod).split("").reduce((s,d)=>s+Number(d),0),lastDigit:String(targetPeriod).slice(-1),parity:Number(targetPeriod)%2?"ODD":"EVEN",mod3:Number(targetPeriod)%3,mod5:Number(targetPeriod)%5},support:Object.values(votes).reduce((s,v)=>s+v,0)};
 }
 function baselineMetrics(agentId,market,performance){
  const p=performance&&performance[agentId];if(!p)return false;

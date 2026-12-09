@@ -816,7 +816,7 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /item\.evaluatedAt \|\| item\.settlementVerifiedAt \|\| item\.createdAt/);
 }
 
-// B/S ledger must count only unambiguous settled BIG/SMALL predictions.
+// B/S ledger must count only independent BIG_SMALL calls, never NUMBER-derived size.
 {
   const vm = require("vm");
   const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
@@ -840,9 +840,9 @@ async function saveWingoHistory(tf, records) {
   ];
   const summary = sandbox.summarizeWingoBsLedger(rows, [], 0);
   assert.strictEqual(summary.wins, 2, "B/S wins must count only valid settled B/S predictions");
-  assert.strictEqual(summary.losses, 2, "B/S losses must include exact-number calls with a valid saved size");
-  assert.strictEqual(summary.total, 4, "Conflicting duplicate period must be excluded from B/S total");
-  assert.ok(summary.byPeriod.has("105"), "Validated NUMBER calls must also contribute their saved BIG/SMALL outcome");
+  assert.strictEqual(summary.losses, 1, "NUMBER outcomes must not be counted as B/S losses");
+  assert.strictEqual(summary.total, 3, "Conflicting duplicate period and NUMBER market must be excluded from B/S total");
+  assert.ok(!summary.byPeriod.has("105"), "NUMBER calls must remain outside the independent B/S ledger");
 }
 
 // Historical estimates are always recorded; signal approval remains a separate flag.

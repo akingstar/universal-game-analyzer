@@ -1030,6 +1030,8 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /latestWingoRecordsByTimeframe\[tf\] = analyticsRecords/);
   assert.match(source, /latestLiveWingoRecordsByTimeframe\[tf\] = \[\]/);
   assert.match(source, /const retainedHistory = Array\.isArray\(latestWingoRecordsByTimeframe\[tf\]\)/);
+  assert.match(source, /st\.n - st\.hits/);
+  assert.match(source, /<th class="px-2 py-1">Losses<\/th>/);
   assert.match(source, /window\.__wingoLiveFeedOkByTimeframe\[tf\] = false/);
   assert.match(source, /renderWingoHistory\(retainedHistory\)/);
   assert.doesNotMatch(source, /saveWingoHistory\(tf, trustedLiveRecords\)/);

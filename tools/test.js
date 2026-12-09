@@ -1125,13 +1125,15 @@ fs.rmSync(tmp, { recursive: true, force: true });
 }
 
 
-/* Worker history route has no Firebase/local/edge-cache fallback. */
+/* Worker history route uses Firebase cache only as explicitly stale research fallback. */
 {
   const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
   const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
-  assert.doesNotMatch(worker, /readLastKnownHistory|buildUnavailableHistoryPayload|STALE-FALLBACK|__wingo_edge_cache|readLatestStoredPeriod|isUpstreamAtLeastAsNewAsStored/);
-  assert.match(worker, /Original upstream unavailable\. No cached history fallback is used\./);
-  assert.match(worker, /status: 502/);
+  assert.doesNotMatch(worker, /readLastKnownHistory|buildUnavailableHistoryPayload|__wingo_edge_cache/);
+  assert.match(worker, /function buildCachedHistoryPayload/);
+  assert.ok(worker.includes("readCachedHistoryPayload(game,detail)"));
+  assert.ok(worker.includes('"X-Wingo-Feed":"CACHED-STALE"'));
+  assert.match(worker, /status:502/);
   assert.match(app, /sourceMeta\.stale === true/);
   assert.match(app, /original feed only · live calls paused/);
   assert.match(app, /latestWingoRecordsByTimeframe\[tf\] = analyticsRecords/);

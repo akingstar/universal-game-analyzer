@@ -711,18 +711,22 @@ function buildWorkerHistoryMap(historyObject) {
 
 async function autoPredictAndSettle(game) {
   const lockUrl = FIREBASE + "/universal-game-analyzer/predictions/locked/" + game + "/byPeriod.json";
+  const bsLockUrl = FIREBASE + "/universal-game-analyzer/predictions/locked_bs/" + game + "/byPeriod.json";
   const perfUrl = FIREBASE + "/universal-game-analyzer/predictions/performance/" + game + "/byPeriod.json";
-  const [histRes, lockRes, perfRes] = await Promise.all([
+  const [histRes, lockRes, bsLockRes, perfRes] = await Promise.all([
     fetch(FIREBASE + "/universal-game-analyzer/history/wingo_" + game + ".json"),
     fetch(lockUrl, { headers: { "X-Firebase-ETag": "true" } }),
+    fetch(bsLockUrl, { headers: { "X-Firebase-ETag": "true" } }),
     fetch(perfUrl, { headers: { "X-Firebase-ETag": "true" } })
   ]);
   if (!histRes.ok) throw new Error("Firebase history GET HTTP " + histRes.status);
   if (!lockRes.ok) throw new Error("Firebase locked GET HTTP " + lockRes.status);
+  if (!bsLockRes.ok) throw new Error("Firebase BIG_SMALL locked GET HTTP " + bsLockRes.status);
   if (!perfRes.ok) throw new Error("Firebase performance GET HTTP " + perfRes.status);
 
   const histObj = (await histRes.json()) || {};
   const lockObj = (await lockRes.json()) || {};
+  const bsLockObj = (await bsLockRes.json()) || {};
   const perfObj = (await perfRes.json()) || {};
   if (typeof histObj !== "object" || Array.isArray(histObj) ||
       typeof lockObj !== "object" || Array.isArray(lockObj) ||
@@ -731,8 +735,9 @@ async function autoPredictAndSettle(game) {
   }
 
   const lockEtag = lockRes.headers.get("ETag");
+  const bsLockEtag = bsLockRes.headers.get("ETag");
   const perfEtag = perfRes.headers.get("ETag");
-  if (!lockEtag || !perfEtag)
+  if (!lockEtag || !bsLockEtag || !perfEtag)
     throw new Error("Firebase ETag missing; refusing non-conditional settlement writes");
 
   const { history: histMap } = buildWorkerHistoryMap(histObj);
@@ -748,10 +753,45 @@ async function autoPredictAndSettle(game) {
   const nextPeriod = (latestBig + 1n).toString().padStart(latestPeriod.length, "0");
 
   const lockPatch = {};
+  const bsLockPatch = {};
   const perfPatch = {};
   const nowIso = new Date().toISOString();
   const colOf = n => n === 0 ? "RED/VIOLET" : n === 5 ? "GREEN/VIOLET" : (n % 2 === 0 ? "RED" : "GREEN");
   const sizeOf = n => n >= 5 ? "BIG" : "SMALL";
+
+  // Independently settle BIG/SMALL predictions against the same exact-period history.
+  for (const [k, item] of Object.entries(bsLockObj)) {
+    if (!item || typeof item !== "object") continue;
+    const pRaw = String(item.period || k);
+    if (!/^\d+$/.test(pRaw)) continue;
+    const pKey = BigInt(pRaw).toString();
+    const status = String(item.status || "").toUpperCase();
+    if (!["PENDING", "MATCH", "MISS", "EXPIRED"].includes(status)) continue;
+    if (status === "PENDING" && histMap.has(pKey)) {
+      const actual = histMap.get(pKey);
+      const predictedSize = String(item.size || "").trim().toUpperCase();
+      if (!["BIG", "SMALL"].includes(predictedSize)) continue;
+      const actualSize = sizeOf(actual);
+      bsLockPatch[pKey] = {
+        ...item, period: pKey, market: "BIG_SMALL",
+        actualNumber: actual, actualSize,
+        actualColour: colOf(actual),
+        status: predictedSize === actualSize ? "MATCH" : "MISS",
+        settlementSource: item.settlementSource || "CLOUDFLARE_CRON",
+        evaluatedAt: item.evaluatedAt || nowIso
+      };
+    } else if (status === "PENDING" && latestBig - BigInt(pKey) > 50n) {
+      bsLockPatch[pKey] = { ...item, status: "EXPIRED", evaluatedAt: item.evaluatedAt || nowIso };
+    } else if (status === "MATCH" || status === "MISS") {
+      const actual = histMap.get(pKey);
+      const predictedSize = String(item.size || "").trim().toUpperCase();
+      const actualSize = sizeOf(actual === undefined ? -1 : actual);
+      if (actual !== undefined && ["BIG", "SMALL"].includes(predictedSize) &&
+          String(item.status).toUpperCase() !== (predictedSize === actualSize ? "MATCH" : "MISS")) {
+        console.warn(game + " BIG_SMALL settlement conflict preserved:", pKey);
+      }
+    }
+  }
 
   // Retry-safe: settle pending rows, then repair metadata/performance for
   // already-settled rows so a failed second write is recovered next run.
@@ -894,6 +934,14 @@ async function autoPredictAndSettle(game) {
   // Research-only Worker models have no validated signal gate. Do not create
   // user-facing PENDING predictions from them. Existing locked records remain
   // immutable and continue through the settlement/recovery logic above.
+  if (Object.keys(bsLockPatch).length) {
+    const write = await fetch(bsLockUrl, {
+      method: "PUT", headers: { "Content-Type": "application/json", "If-Match": bsLockEtag },
+      body: JSON.stringify({ ...bsLockObj, ...bsLockPatch })
+    });
+    if (write.status === 412) throw new Error("Firebase BIG_SMALL ledger changed concurrently; retry next cron");
+    if (!write.ok) throw new Error("Firebase BIG_SMALL conditional PUT HTTP " + write.status);
+  }
   if (Object.keys(lockPatch).length) {
     const write = await fetch(lockUrl, {
       method: "PUT",
@@ -918,6 +966,7 @@ async function autoPredictAndSettle(game) {
     ok: true,
     lockedPatched: Object.keys(lockPatch).length,
     perfPatched: Object.keys(perfPatch).length,
+    bsPatched: Object.keys(bsLockPatch).length,
     nextPeriod
   };
 }

@@ -1631,3 +1631,36 @@ console.log("ALL REGRESSION TESTS PASSED");
   assert.match(source, /takeLabel\("NUMBER \(0–9\)", 10\)/);
   assert.match(source, /row\.timestamp \?\? row\.drawTime/);
 }
+
+
+// Real draw timestamps must be explicit, plausible dates or epoch values;
+// countdown-like strings and short numeric period fragments are rejected.
+{
+  const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const start = source.indexOf("function normalizeWingoTimestamp(rawTime)");
+  const end = source.indexOf("\nfunction normalizeWingoRecord", start);
+  assert.ok(start >= 0 && end > start, "client timestamp normalizer missing");
+  const sandbox = { Date, Number, String };
+  vm.runInNewContext(source.slice(start, end) +
+    "\nthis.normalizeWingoTimestamp = normalizeWingoTimestamp;", sandbox);
+  assert.strictEqual(sandbox.normalizeWingoTimestamp("30"), null);
+  assert.strictEqual(sandbox.normalizeWingoTimestamp("2026"), null);
+  assert.strictEqual(sandbox.normalizeWingoTimestamp("00:30"), null);
+  assert.strictEqual(sandbox.normalizeWingoTimestamp("2026-12-09T10:30:00Z"),
+    Date.parse("2026-12-09T10:30:00Z"));
+  assert.strictEqual(sandbox.normalizeWingoTimestamp(1796812200), 1796812200000);
+  assert.strictEqual(sandbox.normalizeWingoTimestamp("2001-01-01T00:00:00Z"), null);
+  assert.match(source, /const side = bigRate >= 0\.5 \? "BIG" : "SMALL"/);
+  assert.match(source, /best\.side/);
+  assert.match(source, /either BIG or SMALL/);
+  const worker = fs.readFileSync(path.join(root, "..", "wingo-worker.js"), "utf8");
+  const workerStart = worker.indexOf("function normalizeWingoTimestamp(rawTime)");
+  const workerEnd = worker.indexOf("\nfunction normalize(row)", workerStart);
+  assert.ok(workerStart >= 0 && workerEnd > workerStart, "Worker timestamp normalizer missing");
+  const workerSandbox = { Date, Number, String };
+  vm.runInNewContext(worker.slice(workerStart, workerEnd) +
+    "\nthis.normalizeWingoTimestamp = normalizeWingoTimestamp;", workerSandbox);
+  assert.strictEqual(workerSandbox.normalizeWingoTimestamp("30"), null);
+  assert.strictEqual(workerSandbox.normalizeWingoTimestamp("2026-12-09 10:30:00"),
+    Date.parse("2026-12-09 10:30:00"));
+}

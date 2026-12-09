@@ -3237,7 +3237,7 @@ function renderWingoTimeAnalysis(records, timeframe) {
         const bigRate = bucket.big / bucket.n;
         const side = bigRate >= 0.5 ? "BIG" : "SMALL";
         const wins = side === "BIG" ? bucket.big : bucket.small;
-        const p = wins / bucket.n, z = 3.08, den = 1 + z*z/bucket.n;
+        const p = wins / bucket.n, z = 3.29, den = 1 + z*z/bucket.n;
         const centre = p + z*z/(2*bucket.n);
         const margin = z*Math.sqrt((p*(1-p)+z*z/(4*bucket.n))/bucket.n);
         return { hour, ...bucket, side, wins, rate: p*100, lower: (centre-margin)/den*100 };
@@ -3250,11 +3250,11 @@ function renderWingoTimeAnalysis(records, timeframe) {
         return;
     }
     if (!eligible.length) {
-        panel.innerHTML = '<strong class="text-xs text-cyan-300">HISTORICAL TIME-OF-DAY CHECK</strong><p class="text-[10px] text-amber-300 mt-2">Tomorrow (' + tomorrowLabel + '): no hour passed the Bonferroni-adjusted 99.79% Wilson lower-bound check above 50% for either BIG or SMALL. No statistically supported best-play time.</p><p class="text-[9px] text-slate-500 mt-1">' + rows.length + ' timestamped results · ' + days.size + ' dates · ' + timezone + ' · descriptive history only.</p>';
+        panel.innerHTML = '<strong class="text-xs text-cyan-300">HISTORICAL TIME-OF-DAY CHECK</strong><p class="text-[10px] text-amber-300 mt-2">Tomorrow (' + tomorrowLabel + '): no hour passed the Bonferroni-adjusted 99.90% Wilson lower-bound check above 50% for either BIG or SMALL. No statistically supported best-play time.</p><p class="text-[9px] text-slate-500 mt-1">' + rows.length + ' timestamped results · ' + days.size + ' dates · ' + timezone + ' · descriptive history only.</p>';
         return;
     }
     const best = eligible[0];
-    panel.innerHTML = '<strong class="text-xs text-cyan-300">HISTORICAL TIME-OF-DAY CHECK</strong><p class="text-[11px] text-slate-200 mt-2">Tomorrow (' + tomorrowLabel + ') strongest historical comparison: <b>' + fmtHour(best.hour) + '</b> · ' + best.side + ' ' + best.rate.toFixed(1) + '% (' + best.wins + '/' + best.n + ').</p><p class="text-[9px] text-slate-500 mt-1">Bonferroni-adjusted 99.79% Wilson lower bound ' + best.lower.toFixed(1) + '% · ' + rows.length + ' timestamped results · ' + days.size + ' dates · ' + timezone + '. Past variation can be noise; this is not a future guarantee or bet signal.</p>';
+    panel.innerHTML = '<strong class="text-xs text-cyan-300">HISTORICAL TIME-OF-DAY CHECK</strong><p class="text-[11px] text-slate-200 mt-2">Tomorrow (' + tomorrowLabel + ') strongest historical comparison: <b>' + fmtHour(best.hour) + '</b> · ' + best.side + ' ' + best.rate.toFixed(1) + '% (' + best.wins + '/' + best.n + ').</p><p class="text-[9px] text-slate-500 mt-1">Bonferroni-adjusted 99.90% Wilson lower bound ' + best.lower.toFixed(1) + '% · ' + rows.length + ' timestamped results · ' + days.size + ' dates · ' + timezone + '. Past variation can be noise; this is not a future guarantee or bet signal.</p>';
 }
 
 function renderStrategyHistory(records, baseBet) {

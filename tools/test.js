@@ -1182,6 +1182,32 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(worker, /async function syncPredictionLedger\(game, incoming\)[\s\S]*?attempt <= 3[\s\S]*?syncPredictionLedgerOnce\(game, incoming\)/,
     "Concurrent ETag conflicts must retry the complete cloud transaction");
 
+
+  assert.match(worker, /async function autoPredictAndSettleOnce\\(game\\)/);
+  assert.match(worker, /async function autoPredictAndSettle\\(game\\)[\\s\\S]*?retry next cron[\\s\\S]*?attempt <= 3[\\s\\S]*?autoPredictAndSettleOnce\\(game\\)/,
+    "Scheduled settlement must retry concurrent Firebase writes too");
+  {
+    const start = worker.indexOf("async function autoPredictAndSettle(game) {");
+    const end = worker.indexOf("\\n\\nasync function syncPredictionLedgerOnce", start);
+    assert.notStrictEqual(start, -1, "Scheduled settlement retry wrapper missing");
+    assert.notStrictEqual(end, -1, "Scheduled settlement retry wrapper boundary missing");
+    let attempts = 0;
+    const sandbox = {
+      setTimeout(callback) { callback(); return 1; },
+      Promise, Error, String
+    };
+    sandbox.autoPredictAndSettleOnce = async () => {
+      attempts++;
+      if (attempts < 3) throw new Error("Firebase locked ledger changed concurrently; retry next cron");
+      return { ok: true, attempts };
+    };
+    vm.runInNewContext(worker.slice(start, end) +
+      "\\nthis.autoPredictAndSettle = autoPredictAndSettle;", sandbox);
+    const result = await sandbox.autoPredictAndSettle("30s");
+    assert.strictEqual(attempts, 3);
+    assert.strictEqual(result.ok, true);
+  }
+
   assert.match(worker, /actualSize/);
   assert.match(worker, /accepted\.status/);
   assert.match(app, /cloudKnownPeriods/);

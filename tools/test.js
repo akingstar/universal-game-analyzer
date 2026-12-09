@@ -2011,6 +2011,15 @@ function testCloudAndBigSmallDisplayRules() {
     "Concurrent cloud sync requests must be deduplicated per timeframe");
 }
 
+
+function testWorkerFetchHandler() {
+  const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
+  assert.match(worker, /export default\\s*\\{\\s*async fetch\\(/,
+    "Cloudflare Module Worker must expose the required fetch handler");
+  assert.doesNotMatch(worker, /export default\\s*\\{\\s*async fetchNoStore\\(/,
+    "A helper name must not replace the Cloudflare fetch entry point");
+}
+
 function testPatternMatch() {
   const source = fs.readFileSync(path.join(root, "pattern-match.js"), "utf8");
   const sandbox = { console, Math, Number, String, Array, Map, Set, Object, BigInt };
@@ -2101,6 +2110,7 @@ testIndexedDbStrategyHistory().then(() => {
   testStrategyAlgorithms();
   testPatternMatch();
   testCloudAndBigSmallDisplayRules();
+  testWorkerFetchHandler();
   console.log("IndexedDB strategy history regression tests passed.");
   console.log("Strategy algorithm, pattern match, cloud retention and B/S UI tests passed.");
 }).catch(error => {

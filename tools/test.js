@@ -408,7 +408,7 @@ async function saveWingoHistory(tf, records) {
 
   const block = source.slice(start, end);
   assert.match(block, /item\.call !== "BIG" && item\.call !== "SMALL"/);
-  assert.match(block, /if \(!item \|\| !\/\^\\d\+\$\/\.test/);
+  assert.match(block, /if \(!item \|\| !\/\^\d\+\$\/\.test/);
   assert.match(block, /actual: null/);
   assert.doesNotMatch(block, /\? item\.actual : null/);
   assert.match(block, /_cleanLog\.set\(key/);
@@ -624,7 +624,7 @@ async function saveWingoHistory(tf, records) {
     "Dashboard must show the per-timeframe evaluation limit"
   );
   assert.ok(
-    recovery.includes("/^\\d+$/.test"),
+    recovery.includes("/^\d+$/.test"),
     "Locked recovery must validate numeric periods correctly"
   );
   assert.ok(
@@ -1084,8 +1084,8 @@ async function saveWingoHistory(tf, records) {
   assert.ok(source.includes("${liveFeedReady ? \"HISTORICAL EST.\" : \"CACHED EST.\"}"));
   assert.ok(source.includes("Legacy digit-pattern twin removed: it incorrectly inferred BIG/SMALL"));
   assert.doesNotMatch(source, /const digTwin = scanTwin\(nums/);
-  assert.doesNotMatch(source, /AI REAL SIGNAL: \\$\{aiRes\.bsLabel\}[^\n]*#\\\$\{aiRes\.digit\}/);
-  assert.doesNotMatch(source, /masterRes\.colVotes\)\} · #\\\$\{masterRes\.num\}/);
+  assert.doesNotMatch(source, /AI REAL SIGNAL: \$\{aiRes\.bsLabel\}[^\n]*#\\$\{aiRes\.digit\}/);
+  assert.doesNotMatch(source, /masterRes\.colVotes\)\} · #\\$\{masterRes\.num\}/);
 }
 
 fs.rmSync(tmp, { recursive: true, force: true });
@@ -1699,7 +1699,7 @@ console.log("ALL REGRESSION TESTS PASSED");
 
 // IndexedDB strategy ledger: signal validation, idempotent save, exact settlement,
 // scoreboard windows, CSV escaping, and resolved-only retention.
-{
+async function testIndexedDbStrategyHistory() {
   const moduleSource = fs.readFileSync(path.join(root, "strategy-prediction-history.js"), "utf8");
   assert.doesNotMatch(moduleSource, /localStorage/,
     "Per-strategy history must not consume localStorage quota or import old aggregate predictions");
@@ -1849,23 +1849,25 @@ console.log("ALL REGRESSION TESTS PASSED");
   assert.strictEqual([...fake.state.data.values()].filter(row => row.timeframe === "1m" && row.status !== "PENDING").length, 5000);
 }
 
+}
+
 // App wiring must only create strategy calls from verified live data and must not fabricate old records.
 {
   const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
-  assert.match(app, /window\\.WingoStrategyHistory\\.process\\([\\s\\S]*?liveFeedReady\\s*\\)/);
-  assert.match(app, /window\\.__wingoStrategyPredictionCandidates\\s*=\\s*allCards\\.filter/);
-  assert.match(app, /sourceType:\\s*"VERIFIED_LIVE_NEXT_PERIOD"/);
+  assert.match(app, /window\.WingoStrategyHistory\.process\([\s\S]*?liveFeedReady\s*\)/);
+  assert.match(app, /window\.__wingoStrategyPredictionCandidates\s*=\s*allCards\.filter/);
+  assert.match(app, /sourceType:\s*"VERIFIED_LIVE_NEXT_PERIOD"/);
   const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
-  assert.match(html, /strategy-prediction-history\\.js/);
+  assert.match(html, /strategy-prediction-history\.js/);
   assert.match(html, /strategyHistoryExportCsv/);
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
   assert.match(sw, /v35-indexeddb-strategy-history/);
-  assert.match(sw, /strategy-prediction-history\\.js/);
+  assert.match(sw, /strategy-prediction-history\.js/);
 }
 
-(async () => {
+testIndexedDbStrategyHistory().then(() => {
   console.log("IndexedDB strategy history regression tests passed.");
-})().catch(error => {
+}).catch(error => {
   console.error("IndexedDB strategy history regression failed:", error);
   process.exitCode = 1;
 });

@@ -2,7 +2,7 @@ name: WinGo regression checks
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, "feature/indexeddb-prediction-history"]
   push:
     branches: [main, "fix/wingo-ledger-settlement-*", "fix-time-analysis-*", "feature/indexeddb-prediction-history", "feature/ten-agent-foundation-v2"]
 

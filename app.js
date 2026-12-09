@@ -2726,7 +2726,7 @@ function getWingoColourEventPct(colour, digitPct) {
     return [...union].reduce((sum, digit) => sum + (Number(digitPct[digit]) || 0), 0);
 }
 
-function calculateStrategyAgreement(cards, records) {
+function calculateWingoConsensusWeightage(cards, records) {
     const validRows = (Array.isArray(records) ? records : [])
         .filter(row => row && /^\d+$/.test(String(row.period ?? row.issueNumber ?? "")) &&
             Number.isInteger(Number(row.number)) && Number(row.number) >= 0 && Number(row.number) <= 9)
@@ -2762,6 +2762,8 @@ function calculateStrategyAgreement(cards, records) {
         .sort((a, b) => b.count - a.count || a.number - b.number);
     return { bs, colour, digits, digitSource: numberVotes.length ? "STRATEGY SHARE" : validRows.length ? "HISTORICAL SAMPLE SHARE" : "PRIOR EST.", digitTotal };
 }
+
+function renderWingoConsensusPanel() { return; }
 
 function __sanitizeCardMetrics(card) {
     const source = card && typeof card === "object" ? card : {};
@@ -4667,7 +4669,7 @@ function renderStrategyHistory(records) {
         return { threshold, signal };
     });
 
-    const strategyAgreement = calculateStrategyAgreement(activeDisplayCards, valid);
+    const strategyAgreement = calculateWingoConsensusWeightage(activeDisplayCards, valid);
     const activeSignals = cards.filter(c => !c.estimateOnly && c.next && c.next !== "WAIT");
     const bestBS = activeSignals.find(c => c.label === "BIG / SMALL");
     const bestCol = activeSignals.find(c => c.label === "COLOUR");

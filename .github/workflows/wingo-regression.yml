@@ -22,6 +22,9 @@ jobs:
       - name: Check JavaScript syntax
         run: |
           node --check app.js
+          node --check strategy-prediction-history.js
+          node --check pwa.js
+          node --check sw.js
           node --check wingo-worker.js
           node --check tools/test.js
       - name: Run regression suite

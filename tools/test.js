@@ -1666,3 +1666,32 @@ console.log("ALL REGRESSION TESTS PASSED");
   assert.strictEqual(workerSandbox.normalizeWingoTimestamp("2026-12-09 10:30:00"),
     Date.parse("2026-12-09 10:30:00"));
 }
+
+
+// B/S summary cards mirror the four Number stats; pending is never presented as a win/loss.
+{
+  const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const start = source.indexOf('const bsStats = document.createElement("div")');
+  const end = source.indexOf("stats.appendChild(bsStats);", start);
+  assert.ok(start >= 0 && end > start, "B/S four-stat display missing");
+  const block = source.slice(start, end);
+  assert.match(block, /grid-cols-2 sm:grid-cols-4/);
+  assert.match(block, /B\/S SETTLED SINCE RESET/);
+  assert.match(block, /B\/S LOSS SINCE RESET/);
+  assert.match(block, /B\/S WIN SINCE RESET/);
+  assert.match(block, /B\/S WIN RATE SINCE RESET/);
+  assert.doesNotMatch(block, /PENDING|ACCURACY/);
+}
+
+// All market strategy cards require at least 50% and 50 tested samples; no weak fallback.
+{
+  const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  assert.match(source, /const MIN_RATE = \{ "BIG \/ SMALL": 50, "COLOUR": 50, "NUMBER \(0–9\)": 50 \}/);
+  const start = source.indexOf("const takeLabel = (label, limit) =>");
+  const end = source.indexOf("const activeDisplayCards", start);
+  assert.ok(start >= 0 && end > start, "Strategy display gate missing");
+  const block = source.slice(start, end);
+  assert.match(block, /\(card\.tested \|\| 0\) >= 50/);
+  assert.match(block, /return validated\.slice\(0, limit\)/);
+  assert.doesNotMatch(block, /validated\.length \? validated : group/);
+}

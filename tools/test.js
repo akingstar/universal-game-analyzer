@@ -801,22 +801,47 @@ async function saveWingoHistory(tf, records) {
 }
 
 
-// Number settlement totals accept legacy numeric-string fields and old timestamps.
+// Number stats must use exact, live-settled prediction outcomes after reset.
 {
+  const vm = require("vm");
   const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
   const start = source.indexOf("function normalizeWingoSettlementDigit");
   const end = source.indexOf("\nfunction renderWingoHistory", start);
-  assert.ok(start >= 0 && end > start, "number settlement normalizer missing");
-  const sandbox = { Number, String };
+  assert.ok(start >= 0 && end > start, "Number settlement helpers missing");
+  const sandbox = { Number, String, Date, BigInt, Map, Set, Array };
   vm.runInNewContext(source.slice(start, end) +
-    "\nthis.normalizeWingoSettlementDigit = normalizeWingoSettlementDigit;", sandbox);
-  assert.strictEqual(sandbox.normalizeWingoSettlementDigit("7"), 7);
-  assert.strictEqual(sandbox.normalizeWingoSettlementDigit(0), 0);
-  assert.strictEqual(sandbox.normalizeWingoSettlementDigit("10"), null);
-  assert.strictEqual(sandbox.normalizeWingoSettlementDigit(""), null);
-  assert.match(source, /item\.evaluatedAt \|\| item\.settlementVerifiedAt \|\| item\.createdAt/);
+    "\nthis.summarizeWingoNumberLedger = summarizeWingoNumberLedger;", sandbox);
+  const resetAt = Date.parse("2026-12-09T10:00:00Z");
+  const rows = [
+    { period:"101", market:"NUMBER", number:7, actualNumber:7, status:"MATCH",
+      evaluatedAt:"2026-12-09T10:01:00Z", settlementRecord:{period:"101",number:7}, settlementSource:"LIVE_WORKER" },
+    { period:"102", market:"NUMBER", number:8, actualNumber:1, status:"MISS",
+      evaluatedAt:"2026-12-09T10:02:00Z", settlementRecord:{period:"102",number:1}, settlementSource:"CLOUDFLARE_CRON" },
+    { period:"103", market:"NUMBER", number:4, actualNumber:4, status:"MATCH",
+      evaluatedAt:"2026-12-09T09:59:00Z", createdAt:"2026-12-09T10:03:00Z" },
+    { period:"104", market:"NUMBER", number:4, actualNumber:4, status:"MATCH",
+      createdAt:"2026-12-09T10:04:00Z" },
+    { period:"105", market:"NUMBER", number:4, actualNumber:4, status:"MISS",
+      evaluatedAt:"2026-12-09T10:05:00Z" },
+    { period:"106", market:"NUMBER", number:4, actualNumber:4, status:"MATCH",
+      evaluatedAt:"2026-12-09T10:06:00Z", settlementRecord:{period:"999",number:4} },
+    { period:"107", market:"BIG_SMALL", size:"BIG", number:7, actualNumber:7, status:"MATCH",
+      evaluatedAt:"2026-12-09T10:07:00Z" },
+    { period:"108", market:"NUMBER", number:"7", actualNumber:"7", status:"MATCH",
+      evaluatedAt:"2026-12-09T10:08:00Z" },
+    { period:"109", market:"NUMBER", number:2, actualNumber:2, status:"MATCH",
+      evaluatedAt:"2026-12-09T10:09:00Z" },
+    { period:"109", market:"NUMBER", number:2, actualNumber:3, status:"MISS",
+      evaluatedAt:"2026-12-09T10:09:00Z" }
+  ];
+  const summary = sandbox.summarizeWingoNumberLedger(rows, resetAt);
+  assert.strictEqual(summary.wins, 2, "Only verified post-reset exact Number wins count");
+  assert.strictEqual(summary.losses, 1, "Only verified post-reset exact Number losses count");
+  assert.strictEqual(summary.total, 3, "Old, unverified, mismatched and conflicted rows are excluded");
+  assert.strictEqual(summary.percent, "66.7", "Win rate must be wins / (wins + losses)");
+  assert.ok(!summary.byPeriod.has("109"), "Conflicting duplicate periods must be excluded");
+  assert.ok(summary.byPeriod.has("103"), "Older valid settlement remains visible in history, not reset stats");
 }
-
 // B/S ledger must count only independent BIG_SMALL calls, never NUMBER-derived size.
 {
   const vm = require("vm");
@@ -837,12 +862,18 @@ async function saveWingoHistory(tf, records) {
     { period: "103", market: "BIG_SMALL", size: "SMALL", actualNumber: 1, status: "MATCH", evaluatedAt: "2026-12-08T00:00:00Z" },
     { period: "104", market: "BIG_SMALL", size: "BIG", actualNumber: 7, status: "MATCH", evaluatedAt: "2026-12-08T00:00:00Z" },
     { period: "104", market: "BIG_SMALL", size: "SMALL", actualNumber: 7, status: "MISS", evaluatedAt: "2026-12-08T00:00:00Z" },
-    { period: "105", market: "NUMBER", size: "BIG", number: 8, actualNumber: 1, status: "MISS", evaluatedAt: "2026-12-08T00:00:00Z" }
+    { period: "105", market: "NUMBER", size: "BIG", number: 8, actualNumber: 1, status: "MISS", evaluatedAt: "2026-12-08T00:00:00Z" },
+    { period: "106", market: "BIG_SMALL", size: "BIG", actualNumber: 2, actualSize: "SMALL", status: "MATCH", evaluatedAt: "2026-12-08T00:00:00Z" },
+    { period: "107", market: "BIG_SMALL", size: "BIG", actualNumber: 8, status: "MATCH", createdAt: "2026-12-08T00:00:00Z" },
+    { period: "108", market: "BIG_SMALL", size: "BIG", actualNumber: 8, status: "MISS", evaluatedAt: "2026-12-08T00:00:00Z", settlementRecord: { period: "999", number: 8 } }
   ];
   const summary = sandbox.summarizeWingoBsLedger(rows, [], 0);
   assert.strictEqual(summary.wins, 2, "B/S wins must count only valid settled B/S predictions");
   assert.strictEqual(summary.losses, 1, "NUMBER outcomes must not be counted as B/S losses");
   assert.strictEqual(summary.total, 3, "Conflicting duplicate period and NUMBER market must be excluded from B/S total");
+  assert.ok(!summary.byPeriod.has("106"), "B/S status must agree with the live actual size");
+  assert.ok(!summary.byPeriod.has("107"), "createdAt alone is not proof of settlement time");
+  assert.ok(!summary.byPeriod.has("108"), "B/S settlement period must match the prediction period");
   assert.ok(!summary.byPeriod.has("105"), "NUMBER calls must remain outside the independent B/S ledger");
 }
 

@@ -2139,6 +2139,52 @@ function testLiveFeedFreshness() {
     "A future receive timestamp must fail closed");
 }
 
+// Strategy cloud backup validates outcomes against the cloud's canonical result history.
+{
+  const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
+  const start = worker.indexOf("function strategyOutcome(");
+  const end = worker.indexOf("\nasync function readStrategyHistoryCloud", start);
+  assert.ok(start >= 0 && end > start, "Strategy cloud validation helpers must exist");
+  const sandbox = { BigInt, Date, Map, Number, String };
+  vm.runInNewContext(worker.slice(start, end) +
+    "\nthis.normalizeStrategyCloudRow = normalizeStrategyCloudRow;", sandbox);
+  const history = new Map([["101", 7], ["102", 2], ["103", 5]]);
+  const base = {
+    id: "30s|101|strategy%7Csize",
+    timeframe: "30s", period: "101", market: "BIG_SMALL",
+    strategyId: "size|trend", strategyName: "Size Trend",
+    predicted: "BIG", status: "PENDING", createdAt: "2026-12-10T00:00:00.000Z"
+  };
+  const settled = sandbox.normalizeStrategyCloudRow(base, "30s", history, "103");
+  assert.strictEqual(settled.status, "HIT", "Cloud must derive strategy result from canonical history");
+  assert.strictEqual(settled.actualNumber, 7);
+  const miss = sandbox.normalizeStrategyCloudRow({
+    ...base, id: "30s|102|strategy%7Csize", period: "102", predicted: "BIG"
+  }, "30s", history, "103");
+  assert.strictEqual(miss.status, "MISS", "Cloud must derive misses from canonical history");
+  const pending = sandbox.normalizeStrategyCloudRow({
+    ...base, id: "30s|104|strategy%7Csize", period: "104", status: "PENDING"
+  }, "30s", history, "103");
+  assert.strictEqual(pending.status, "PENDING", "Only the next two periods may be backed up as pending");
+  assert.strictEqual(sandbox.normalizeStrategyCloudRow({
+    ...base, id: "30s|105|strategy%7Csize", period: "105", status: "PENDING"
+  }, "30s", history, "103"), null, "Distant pending predictions must be rejected");
+  assert.strictEqual(sandbox.normalizeStrategyCloudRow({
+    ...base, id: "30s|101|strategy%7Csize", status: "HIT", actualNumber: 9
+  }, "30s", history, "103").actualNumber, 7, "Submitted actual values must never override cloud history");
+  assert.match(worker, /strategy-history\/snapshot/);
+  assert.match(worker, /strategy-history\/sync/);
+  assert.match(worker, /If-Match/);
+  const moduleSource = fs.readFileSync(path.join(root, "strategy-prediction-history.js"), "utf8");
+  assert.match(moduleSource, /async function syncCloud\(force = false\)/);
+  assert.match(moduleSource, /restoreCloudRows\(snapshot\.rows\)/);
+  assert.match(moduleSource, /local safe · cloud backup pending/);
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  assert.match(html, /strategy-prediction-history\.js\?v=20261210-cloudbackup1/);
+  const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
+  assert.match(sw, /quantterminal-v44-cloudbackup-20261210/);
+}
+
 function testWorkerFetchHandler() {
   const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
   assert.match(worker, /export default\s*\{\s*async fetch\(/,

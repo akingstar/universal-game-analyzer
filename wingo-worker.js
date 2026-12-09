@@ -1314,7 +1314,7 @@ async function collectBoth(env = {}) {
 }
 
 export default {
-  async fetchNoStore(request, env, ctx) {
+  async fetch(request, env, ctx) {
     const headers = responseHeaders();
 
     if (request.method === "OPTIONS")

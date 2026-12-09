@@ -5,6 +5,8 @@ const models=context.globalThis.WingoAgentModels,registry=context.globalThis.Win
 assert.equal(registry.AGENTS.length,10);
 assert.equal(context.globalThis.WingoDataContract.baselineFor("VIOLET","COLOUR"),0.2);
 assert.equal(context.globalThis.WingoDataContract.baselineFor("RED/VIOLET","COLOUR"),0.1);
+assert.equal(context.globalThis.WingoDataContract.actualLabel(0,"COLOUR"),"RED/VIOLET");
+assert.equal(context.globalThis.WingoDataContract.actualLabel(5,"COLOUR"),"GREEN/VIOLET");
 const history=Array.from({length:240},(_,i)=>({period:String(i+1),number:(i*7+3)%10}));
 const echoHistory=Array.from({length:180},(_,i)=>({period:String(i+1),number:[1,2,3,4,5,6,7,8,9,0][i%10]}));
 const echoEvidence=context.globalThis.WingoPatternMatch.analyze(echoHistory,"NUMBER",5);

@@ -1113,10 +1113,10 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(app, /CLOUD AUTHORITATIVE/);
   assert.doesNotMatch(app, /const CLOUD_WRITES_ENABLED = true/);
   // Asset versions must change with dashboard code so clients cannot retain stale JS.
-  assert.match(html, /app\.js\?v=20261209-historypipe5/);
-  assert.match(html, /pwa\.js\?v=20261209-historypipe5/);
-  assert.match(pwa, /sw\.js\?v=20261209-historypipe5/);
-  assert.match(sw, /quantterminal-v27-analyticsboot-20261209/);
+  assert.match(html, /app\.js\?v=20261209-readonly-advanced1/);
+  assert.match(html, /pwa\.js\?v=20261209-readonly-advanced1/);
+  assert.match(pwa, /sw\.js\?v=20261209-readonly-advanced1/);
+  assert.match(sw, /quantterminal-v28-readonly-advanced-20261209/);
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
 
@@ -1423,3 +1423,14 @@ fs.rmSync(tmp, { recursive: true, force: true });
 }
 
 console.log("ALL REGRESSION TESTS PASSED");
+
+
+// Read-only product surface: no wager controls or stake/strategy prompts remain.
+{
+  const app = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  const html = fs.readFileSync(path.join(__dirname, "..", "index.html"), "utf8");
+  assert.doesNotMatch(html, /Base stake|Configured next stake|Current strategy|Session settings/);
+  assert.doesNotMatch(app, /Stake: ₹|Active call:/);
+  assert.match(app, /Analysis estimate:/);
+  assert.match(html, /Research-only analysis mode/);
+}

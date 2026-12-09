@@ -2167,7 +2167,7 @@ function testLiveFeedFreshness() {
   }, "30s", history, "103");
   assert.strictEqual(pending.status, "PENDING", "Only the next two periods may be backed up as pending");
   assert.strictEqual(sandbox.normalizeStrategyCloudRow({
-    ...base, id: "30s|105|strategy%7Csize", period: "105", status: "PENDING"
+    ...base, id: "30s|106|strategy%7Csize", period: "106", status: "PENDING"
   }, "30s", history, "103"), null, "Distant pending predictions must be rejected");
   assert.strictEqual(sandbox.normalizeStrategyCloudRow({
     ...base, id: "30s|101|strategy%7Csize", status: "HIT", actualNumber: 9

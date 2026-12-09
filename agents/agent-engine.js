@@ -120,20 +120,47 @@ function indicator(rows,market){
  return {...choose(scores),rsi,momentum,dema,bollingerZ,fib618,macd,autocorrelation,support:rows.length,reused:["RSI","EMA","SMA","DEMA","MACD","Bollinger","Fibonacci","momentum"]};
 }
 function regime(rows,market){
- if(rows.length<30)return null;
+ if(rows.length<40)return null;
+ const values=rows.map(r=>r.number),recent=values.slice(-100),mean=recent.reduce((s,v)=>s+v,0)/recent.length;
+ const variance=recent.reduce((s,v)=>s+(v-mean)**2,0)/recent.length,volatility=Math.sqrt(variance);
  const seq=rows.map(r=>market==="NUMBER"?r.number:(market==="BIG_SMALL"?(r.number>=5?1:0):(r.number%2===0?1:0)));
- const last=seq.at(-1),recent=seq.slice(-50),mean=recent.reduce((s,v)=>s+v,0)/recent.length;
- const variance=recent.reduce((s,v)=>s+(v-mean)**2,0)/recent.length;
- let cov=0;for(let i=1;i<recent.length;i++)cov+=(recent[i]-mean)*(recent[i-1]-mean);
- const autocorr=variance?cov/((recent.length-1)*variance):0;
- const entropy=market==="NUMBER"?(()=>{const c=Array(10).fill(0);recent.forEach(v=>c[v]++);return -c.reduce((s,n)=>n?s+(n/recent.length)*Math.log2(n/recent.length):s,0)/Math.log2(10);})():(()=>{const p=mean;return p===0||p===1?0:-(p*Math.log2(p)+(1-p)*Math.log2(1-p));})();
- const libraryVote=alg.autocorrelationLag&&alg.autocorrelationLag(rows.map(r=>label(r.number,market)),1);
- if(entropy>.96&&Math.abs(autocorr)<.08&&libraryVote==null)return null;
- const scores=Object.fromEntries(classesFor(market).map(c=>[c,0]));
- if(market==="NUMBER"){scores[String(Math.round(mean))]=.6;scores[String(Math.max(0,Math.min(9,Math.round(mean+(autocorr>0?last-mean:0)))))]+=.4;}
- if(libraryVote!==null&&libraryVote!==undefined&&libraryVote in scores)scores[libraryVote]+=.25;
- else {const trend=autocorr>.08?last:autocorr<-.08?1-last:(mean>=.5?1:0);const pred=market==="BIG_SMALL"?(trend?"BIG":"SMALL"):(trend?"RED":"GREEN");scores[pred]=.8;scores[pred==="RED"?"GREEN":pred==="GREEN"?"RED":"SMALL"]+=.1;scores.VIOLET=.1;}
- return {...choose(scores),entropy,autocorrelation:autocorr,libraryVote,regime:Math.abs(autocorr)>.2?"TREND":"CHOPPY",support:recent.length,reused:["autocorrelationLag"]};
+ const last=seq.at(-1),sample=seq.slice(-60),sampleMean=sample.reduce((s,v)=>s+v,0)/sample.length;
+ const sampleVariance=sample.reduce((s,v)=>s+(v-sampleMean)**2,0)/sample.length;
+ let covariance=0;for(let i=1;i<sample.length;i++)covariance+=(sample[i]-sampleMean)*(sample[i-1]-sampleMean);
+ const autocorr=sampleVariance?covariance/((sample.length-1)*sampleVariance):0;
+ const entropy=market==="NUMBER"?(()=>{const counts=Array(10).fill(0);sample.forEach(v=>counts[v]++);return -counts.reduce((s,n)=>n?s+(n/sample.length)*Math.log2(n/sample.length):s,0)/Math.log2(10);})():(()=>{const p=sampleMean;return p===0||p===1?0:-(p*Math.log2(p)+(1-p)*Math.log2(1-p));})();
+ const zScore=volatility?(values.at(-1)-mean)/volatility:0;
+ const centered=recent.map(v=>v-mean);let cumulative=0,cusum=0;centered.forEach(v=>{cumulative+=v;cusum=Math.max(cusum,Math.abs(cumulative));});
+ let kalman=recent[0],kalmanVariance=1;recent.slice(1).forEach(obs=>{kalmanVariance+=.01;const gain=kalmanVariance/(kalmanVariance+1);kalman+=gain*(obs-kalman);kalmanVariance*=1-gain;});
+ const bins=Array(10).fill(0);recent.forEach(v=>bins[v]++);const expected=recent.length/10;
+ const chiSquare=bins.reduce((s,n)=>s+(n-expected)**2/Math.max(.001,expected),0);
+ let mk=0;for(let i=0;i<sample.length;i++)for(let j=i+1;j<sample.length;j++)mk+=Math.sign(sample[j]-sample[i]);
+ const mannKendall=mk/Math.max(1,sample.length*(sample.length-1)/2);
+ const binary=sample.map(v=>v>=sampleMean?1:0);let runs=0;for(let i=0;i<binary.length;i++)if(i===0||binary[i]!==binary[i-1])runs++;
+ const n1=binary.filter(v=>v===1).length,n0=binary.length-n1;
+ const expectedRuns=n1&&n0?1+2*n1*n0/(n1+n0):0;
+ const runVariance=n1&&n0?2*n1*n0*(2*n1*n0-n1-n0)/(((n1+n0)**2)*(n1+n0-1)):0;
+ const runsZ=runVariance>0?(runs-expectedRuns)/Math.sqrt(runVariance):0;
+ const lags=[1,2,3,4,5].map(lag=>alg.autocorrelationLag?alg.autocorrelationLag(seq,lag):null).filter(v=>v!==null&&v!==undefined);
+ const libraryVote=lags.length?lags[0]:null;
+ const returns=recent.slice(1).map((v,i)=>v-recent[i]);
+ const rs=[];
+ [5,10,20].forEach(window=>{if(returns.length<window)return;const part=returns.slice(-window),m=part.reduce((s,v)=>s+v,0)/part.length;let sum=0,min=0,max=0;part.forEach(v=>{sum+=v-m;min=Math.min(min,sum);max=Math.max(max,sum);});const sd=Math.sqrt(part.reduce((s,v)=>s+(v-m)**2,0)/part.length);if(sd>0)rs.push({x:Math.log(window),y:Math.log(Math.max(1e-6,(max-min)/sd))});});
+ let hurst=.5;if(rs.length>=2){const mx=rs.reduce((s,p)=>s+p.x,0)/rs.length,my=rs.reduce((s,p)=>s+p.y,0)/rs.length;const den=rs.reduce((s,p)=>s+(p.x-mx)**2,0);if(den)hurst=rs.reduce((s,p)=>s+(p.x-mx)*(p.y-my),0)/den;hurst=Math.max(0,Math.min(1,hurst));}
+ const regimeName=entropy>.97&&Math.abs(autocorr)<.08?"RANDOM_HIGH_ENTROPY":hurst>.6&&mannKendall>.08?"TREND":hurst<.4&&autocorr<-.08?"MEAN_REVERTING":cusum>volatility*8?"SHIFT_DETECTED":"CHOPPY";
+ if(regimeName==="RANDOM_HIGH_ENTROPY"&&Math.abs(mannKendall)<.05)return null;
+ const scores=Object.fromEntries(classesFor(market).map(k=>[k,0]));
+ if(market==="NUMBER"){
+  const target=Math.max(0,Math.min(9,Math.round(kalman+(hurst>.6?mannKendall*2:autocorr<0?-zScore*.2:0))));
+  scores[String(target)]=.7;scores[String(Math.max(0,Math.min(9,target+(mannKendall>=0?1:-1))))]+=.2;
+ }else{
+  const trend=mannKendall>.08||autocorr>.12?last:mannKendall<-.08||autocorr<-.12?1-last:(sampleMean>=.5?1:0);
+  const predicted=market==="BIG_SMALL"?(trend?"BIG":"SMALL"):(trend?"RED":"GREEN");
+  scores[predicted]=.7;scores[predicted==="RED"?"GREEN":predicted==="GREEN"?"RED":"SMALL"]+=.15;
+  if(market==="COLOUR")scores.VIOLET=.1;
+ }
+ if(libraryVote!==null&&libraryVote!==undefined&&libraryVote in scores)scores[libraryVote]+=.15;
+ return {...choose(scores),entropy,autocorrelation:autocorr,hurst,kalman,volatility,cusum,chiSquare,zScore,mannKendall,runs,runsZ,regime:regimeName,support:sample.length,reused:["Hurst","entropy","Kalman","volatility","CUSUM","Chi-Square","Z-score","Mann-Kendall","runs-test","autocorrelationLag"]};
 }
 function gap(rows,market){
  if(!rows.length)return null;const classes=classesFor(market),scores={};

@@ -2134,7 +2134,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         // Match periods numerically to avoid formatting or leading-zero mismatches.
         const activeForPeriod = list.filter(item => {
             if (!item || String(item.market || "NUMBER").toUpperCase() !== "NUMBER" ||
-                item.status !== "PENDING" || item.signalAllowed !== true ||
+                item.status !== "PENDING" || typeof item.signalAllowed !== "boolean" ||
                 !/^\d+$/.test(String(item.period))) {
                 return false;
             }

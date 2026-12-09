@@ -2505,10 +2505,10 @@ function estimateWingoHistoricalPicks(records) {
         .filter(r => r && /^\d+$/.test(String(r.period ?? "")) &&
             Number.isInteger(Number(r.number)) && Number(r.number) >= 0 && Number(r.number) <= 9)
         .slice()
-        .sort((a, b) => {
+.sort((a, b) => {
             const x = BigInt(a.period), y = BigInt(b.period);
             return x > y ? -1 : x < y ? 1 : 0;
-        }).slice(0, 2000);
+        });
     const digitScores = Array(10).fill(1);
     const chronological = rows.slice().reverse();
     chronological.forEach((row, index) => {

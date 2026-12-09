@@ -11,12 +11,6 @@ const echoEvidence=context.globalThis.WingoPatternMatch.analyze(echoHistory,"NUM
 assert.ok(echoEvidence.sampleSize>0,"Repeated sequence should yield Pattern Echo evidence");
 const echoPrediction=models.predict({agentId:"pattern-echo",timeframe:"30s",market:"NUMBER",period:"181",history:echoHistory,performance:{}});
 assert.ok(echoPrediction.prediction===null||/^[0-9]$/.test(echoPrediction.prediction));
-const echoHistory=Array.from({length:180},(_,i)=>({period:String(i+1),number:[1,2,3,4,5,6,7,8,9,0][i%10]}));
-const echoEvidence=context.globalThis.WingoPatternMatch.analyze(echoHistory,"NUMBER",5);
-assert.ok(echoEvidence.sampleSize>0,"Repeated sequence should produce exact Pattern Echo evidence");
-const echoPrediction=models.predict({agentId:"pattern-echo",timeframe:"30s",market:"NUMBER",period:"181",history:echoHistory,performance:{}});
-assert.ok(echoPrediction.prediction===null||/^[0-9]$/.test(echoPrediction.prediction));
-
 for(const agentId of ["frequency","markov","pattern-echo","streak","indicator","regime","gap","ml","period-math"]){
  const result=models.predict({agentId,timeframe:"30s",market:"NUMBER",period:"241",history,performance:{}});
  assert.equal(result.agentId,agentId);

@@ -4569,7 +4569,7 @@ function renderStrategyHistory(records, baseBet) {
         seenSig.add(sig);
         return true;
     });
-    const MIN_RATE = { "BIG / SMALL": 52, "COLOUR": 52, "NUMBER (0–9)": 12 };
+    const MIN_RATE = { "BIG / SMALL": 50, "COLOUR": 50, "NUMBER (0–9)": 50 };
     const filteredCards = uniqueCards.filter(c =>
         (c.tested || 0) >= 50 &&
         Number.isFinite(Number(c.rate)) &&
@@ -4578,7 +4578,6 @@ function renderStrategyHistory(records, baseBet) {
         b.edge - a.edge ||
         (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0)
     );
-    const fallbackPool = filteredCards.length ? filteredCards : allCards;
     const normalizedDisplayPool = allCards.map(__sanitizeCardMetrics).map(card => {
         const baseline = /NUMBER/i.test(card.label) ? estimatedPicks.numberPct :
             /COLOUR/i.test(card.label) ? estimatedPicks.colourPct : estimatedPicks.sizePct;
@@ -4592,12 +4591,12 @@ function renderStrategyHistory(records, baseBet) {
             estimateOnly: card.estimateOnly === true || card.hasModelPick !== true };
     });
     const takeLabel = (label, limit) => {
-        const group = normalizedDisplayPool.filter(card => card.label === label);
-        const validated = group.filter(card =>
+        const validated = normalizedDisplayPool.filter(card =>
+            card.label === label &&
             (card.tested || 0) >= 50 &&
             Number.isFinite(Number(card.rate)) &&
-            Number(card.rate) >= (MIN_RATE[label] ?? 52));
-        return (validated.length ? validated : group).slice(0, limit);
+            Number(card.rate) >= (MIN_RATE[label] ?? 50));
+        return validated.slice(0, limit);
     };
     const activeDisplayCards = [
         ...takeLabel("BIG / SMALL", 40),
@@ -4613,7 +4612,7 @@ function renderStrategyHistory(records, baseBet) {
 
     if (!cards.length) {
         host.innerHTML =
-            '<p class="text-xs text-slate-400">Strategies ke liye kam se kam 21 valid historical results chahiye.</p>';
+            '<p class="text-xs text-slate-400">No strategy currently meets the 50% minimum hit rate with at least 50 tested predictions. Weak or unvalidated strategies are hidden.</p>';
         return;
     }
 
@@ -6331,13 +6330,12 @@ function renderWingoHistory(records) {
     });
 
     const bsStats = document.createElement("div");
-    bsStats.className = "col-span-2 sm:col-span-4 grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-700";
+    bsStats.className = "col-span-2 sm:col-span-4 grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-700";
     [
-        ["B/S SETTLED", bsTotal, "text-cyan-300"],
-        ["B/S PASS", bsWins, "text-emerald-400"],
-        ["B/S FAIL", bsLosses, "text-rose-400"],
-        ["B/S ACCURACY", bsPercent + "%", "text-amber-300"],
-        ["B/S PENDING", bsWaiting, "text-amber-300"]
+        ["B/S SETTLED SINCE RESET", bsTotal, "text-cyan-300"],
+        ["B/S LOSS SINCE RESET", bsLosses, "text-rose-400"],
+        ["B/S WIN SINCE RESET", bsWins, "text-emerald-400"],
+        ["B/S WIN RATE SINCE RESET", bsPercent + "%", "text-amber-300"]
     ].forEach(([label, value, color]) => {
         const cell = document.createElement("div");
         cell.className = "rounded-lg bg-slate-900 px-2 py-2 text-center";

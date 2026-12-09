@@ -439,8 +439,9 @@
     const incoming = (Array.isArray(cloudRows) ? cloudRows : []).filter(row => {
       if (!row || row.timeframe !== timeframe || !canonicalPeriod(row.period)) return false;
       const market = normalizeMarket(row.market);
+      const expectedId = timeframe + "|" + canonicalPeriod(row.period) + "|" + encodeURIComponent(String(row.strategyId || ""));
       return market && normalizeSignal(market, row.predicted) &&
-        row.id === timeframe + "|" + canonicalPeriod(row.period) + "|" + encodeURIComponent(String(row.strategyId || ""));
+        (row.id === expectedId || row.id === "legacy|" + expectedId);
     });
     if (!incoming.length) return 0;
     const database = await openDb();

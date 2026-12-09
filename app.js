@@ -5330,9 +5330,17 @@ function renderDashboardNow() {
         const masterEl = document.getElementById("masterCompressedBanner");
         const aiEl = document.getElementById("aiSignalBanner");
         const actionEl = document.getElementById("simpleActionLine");
+        const masterAction = document.getElementById("masterAgentAction");
+        const masterPrediction = document.getElementById("masterAgentPrediction");
+        const masterConfidence = document.getElementById("masterAgentConfidence");
+        const patternBadge = document.getElementById("agentPatternBadge");
         if (masterEl) masterEl.textContent = "LIVE ANALYSIS PAUSED · FEED STALE";
         if (aiEl) aiEl.textContent = "LIVE FEED NOT VERIFIED · PREDICTIONS PAUSED.";
         if (actionEl) actionEl.textContent = "Action: SKIP · Live feed stale/offline";
+        if (masterAction) masterAction.textContent = "SKIP";
+        if (masterPrediction) masterPrediction.textContent = "NO VERIFIED EDGE";
+        if (masterConfidence) masterConfidence.textContent = "Feed stale · live prediction paused";
+        if (patternBadge) patternBadge.textContent = "PATTERN: —";
     }
     const upcomingPrediction = predictionState.prediction;
     if (predictionState.storageSaved) {

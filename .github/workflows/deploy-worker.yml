@@ -104,3 +104,38 @@ jobs:
             }));
           }
           NODE
+
+      - name: Verify cloud prediction sync write transaction
+        env:
+          WORKER_URL: https://quant-wingo-proxy.akingstar205.workers.dev
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.WORKER_URL;
+          for (const game of ["30s", "1m"]) {
+            const response = await fetch(base + "/predictions/sync?game=" + game, {
+              method: "POST",
+              headers: {
+                "Origin": "https://akingstar.github.io",
+                "Content-Type": "application/json",
+                "Accept": "application/json"
+              },
+              body: JSON.stringify({ locked: [], lockedBS: [] }),
+              signal: AbortSignal.timeout(20000),
+              cache: "no-store"
+            });
+            const body = await response.json();
+            if (!response.ok || body?.ok !== true || body?.game !== game ||
+                !/^\\d+$/.test(String(body.latestPeriod || "")) ||
+                !/^\\d+$/.test(String(body.nextPeriod || ""))) {
+              throw new Error(game + " cloud sync write transaction failed: HTTP " +
+                response.status + " · " + String(body?.error || "invalid response"));
+            }
+            console.log(JSON.stringify({
+              game, http: response.status, ok: body.ok,
+              latestPeriod: body.latestPeriod,
+              lockedAccepted: body.lockedAccepted,
+              bigSmallAccepted: body.bigSmallAccepted,
+              performanceVerified: body.performanceVerified
+            }));
+          }
+          NODE

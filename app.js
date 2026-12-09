@@ -1823,10 +1823,9 @@ function selectWingoSizePredictionModel(records) {
     const conflicts = new Set();
     for (const record of Array.isArray(records) ? records : []) {
         if (!record || !/^\d+$/.test(String(record.period ?? ""))) continue;
-        const number = wingoActualNumber(record.number);
-        if (number === null) continue;
+        const size = String(record.size || "").trim().toUpperCase();
+        if (!["BIG", "SMALL"].includes(size)) continue;
         const period = BigInt(String(record.period)).toString();
-        const size = number >= 5 ? "BIG" : "SMALL";
         if (conflicts.has(period)) continue;
         const old = byPeriod.get(period);
         if (old && old !== size) {
@@ -2254,7 +2253,12 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
                 continue;
             }
 
-            if (!existing) byPeriod.set(period, record);
+            if (!existing) {
+                const explicitSize = String(record.size || "").trim().toUpperCase();
+                const size = explicitSize === "BIG" || explicitSize === "SMALL"
+                    ? explicitSize : record.number >= 5 ? "BIG" : "SMALL";
+                byPeriod.set(period, { ...record, size });
+            }
         }
 
         return [...byPeriod.entries()]
@@ -2699,6 +2703,8 @@ function estimateWingoHistoricalPicks(records) {
     const rows = (Array.isArray(records) ? records : [])
         .filter(r => r && /^\d+$/.test(String(r.period ?? "")) &&
             Number.isInteger(Number(r.number)) && Number(r.number) >= 0 && Number(r.number) <= 9)
+        .map(r => ({ ...r, size: ["BIG", "SMALL"].includes(String(r.size || "").toUpperCase())
+            ? String(r.size).toUpperCase() : Number(r.number) >= 5 ? "BIG" : "SMALL" }))
         .slice()
 .sort((a, b) => {
             const x = BigInt(a.period), y = BigInt(b.period);
@@ -2714,7 +2720,18 @@ function estimateWingoHistoricalPicks(records) {
     const digitPct = digitScores.map(score => score / total * 100);
     const digits = digitPct.map((pct, number) => ({ number, pct }))
         .sort((a, b) => b.pct - a.pct || a.number - b.number);
-    const bigPct = digitPct.slice(5).reduce((a, b) => a + b, 0);
+    // BIG/SMALL is scored from its own binary outcome series, not the NUMBER
+    // model's digit probabilities. The digit is used only at ingestion to label
+    // legacy rows when an explicit size field is unavailable.
+    const sizeScores = { BIG: 0, SMALL: 0 };
+    chronological.forEach((row, index) => {
+        const side = String(row.size || (Number(row.number) >= 5 ? "BIG" : "SMALL")).toUpperCase();
+        if (side !== "BIG" && side !== "SMALL") return;
+        const age = chronological.length - 1 - index;
+        sizeScores[side] += 0.25 + 0.75 * Math.pow(0.996, age);
+    });
+    const sizeTotal = sizeScores.BIG + sizeScores.SMALL;
+    const bigPct = sizeTotal ? sizeScores.BIG / sizeTotal * 100 : 50;
     const smallPct = 100 - bigPct;
     const size = bigPct >= smallPct ? "BIG" : "SMALL";
     const sizePct = Math.max(bigPct, smallPct);
@@ -2728,10 +2745,10 @@ function estimateWingoHistoricalPicks(records) {
         count: rows.filter(row => colourSignalMatchesNumber(colour, Number(row.number))).length,
         pct: getWingoColourEventPct(colour, digitPct)
     })).sort((a,b) => b.pct-a.pct || a.colour.localeCompare(b.colour));
-    const streakSize = rows.length ? (Number(rows[0].number)>=5 ? "BIG":"SMALL") : size;
+    const streakSize = rows.length ? rows[0].size : size;
     let streak=0;
-    for(const row of rows){if((Number(row.number)>=5?"BIG":"SMALL")!==streakSize)break;streak++;}
-    const recentSizes=rows.slice(0,30).map(row=>Number(row.number)>=5?"BIG":"SMALL");
+    for(const row of rows){if(row.size!==streakSize)break;streak++;}
+    const recentSizes=rows.slice(0,30).map(row=>row.size);
     const recentBig=recentSizes.filter(x=>x==="BIG").length;
     const recentSmall=recentSizes.length-recentBig;
     return {
@@ -5302,11 +5319,14 @@ function summarizeWingoHistoryDisplay(records) {
     const rows = (Array.isArray(records) ? records : []).filter(record =>
         record && Number.isInteger(Number(record.number)) &&
         Number(record.number) >= 0 && Number(record.number) <= 9 &&
-        /^\d+$/.test(String(record.period ?? record.issueNumber ?? ""))
-    );
+        /^\d+$/.test(String(record.period ?? record.issueNumber ?? "")) &&
+        (["BIG", "SMALL"].includes(String(record.size || "").toUpperCase()) ||
+         Number(record.number) >= 0)
+    ).map(record => ({ ...record, size: ["BIG", "SMALL"].includes(String(record.size || "").toUpperCase())
+        ? String(record.size).toUpperCase() : Number(record.number) >= 5 ? "BIG" : "SMALL" }));
     const recentTen = rows.slice(0, 10);
-    const big = recentTen.filter(record => Number(record.number) >= 5).length;
-    const small = recentTen.length - big;
+    const big = recentTen.filter(record => record.size === "BIG").length;
+    const small = recentTen.filter(record => record.size === "SMALL").length;
     const numberCounts = {};
     recentTen.forEach(record => {
         const number = Number(record.number);
@@ -5321,13 +5341,11 @@ function summarizeWingoHistoryDisplay(records) {
         ? allNumberCounts.filter(item => item.count === highestFrequency)
             .map(item => item.number).join(", ")
         : "None";
-    const streakSize = rows.length
-        ? (Number(rows[0].number) >= 5 ? "BIG" : "SMALL") : null;
+    const streakSize = rows.length ? rows[0].size : null;
     let streakCount = 0;
     if (streakSize) {
         for (const record of rows) {
-            const size = Number(record.number) >= 5 ? "BIG" : "SMALL";
-            if (size !== streakSize) break;
+            if (record.size !== streakSize) break;
             streakCount++;
         }
     }
@@ -5954,7 +5972,8 @@ function normalizeWingoRecord(row) {
     return {
         period: normalizedPeriod, number,
         ...(timestamp !== null ? { timestamp } : {}),
-        size: number >= 5 ? "BIG" : "SMALL",
+        size: ["BIG", "SMALL"].includes(String(row.size || "").trim().toUpperCase())
+            ? String(row.size).trim().toUpperCase() : number >= 5 ? "BIG" : "SMALL",
         color: number === 0 ? "RED/VIOLET" : number === 5
             ? "GREEN/VIOLET"
             : number % 2 === 0 ? "RED" : "GREEN"

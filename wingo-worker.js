@@ -136,6 +136,7 @@ function normalize(row) {
     row.time ?? row.date ?? row.open_time ?? row.create_time;
   const timestamp = normalizeWingoTimestamp(rawTime);
   return { issueNumber: normalizedPeriod, number: String(number),
+    size: number >= 5 ? "BIG" : "SMALL",
     ...(timestamp !== null ? { timestamp } : {}) };
 }
 

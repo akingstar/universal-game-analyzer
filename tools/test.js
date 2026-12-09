@@ -1297,6 +1297,26 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.strictEqual(stats.mostFrequentNumbers, "8");
   assert.strictEqual(stats.allNumberCounts.reduce((sum, item) => sum + item.count, 0), 10);
   assert.strictEqual(sandbox.summarize([]).streakCount, 0);
+  // Explicit BIG/SMALL labels are authoritative for the binary trend, even
+  // when the exact digit would classify to the opposite side.
+  const binaryOnly = sandbox.summarize([
+    { period: "3", number: 1, size: "BIG" },
+    { period: "2", number: 9, size: "SMALL" },
+    { period: "1", number: 0, size: "BIG" }
+  ]);
+  assert.strictEqual(binaryOnly.big, 2);
+  assert.strictEqual(binaryOnly.small, 1);
+  assert.strictEqual(binaryOnly.streakSize, "BIG");
+  assert.strictEqual(binaryOnly.streakCount, 1);
+  const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
+  assert.match(worker, /size: number >= 5 \? "BIG" : "SMALL"/,
+    "Live feed must expose a normalized BIG/SMALL outcome field");
+  const sizeStart = source.indexOf("function selectWingoSizePredictionModel(");
+  const sizeEnd = source.indexOf("\nfunction getLockedWingoPrediction(", sizeStart);
+  assert.ok(sizeStart >= 0 && sizeEnd > sizeStart, "Independent BIG/SMALL model missing");
+  const sizeModelSource = source.slice(sizeStart, sizeEnd);
+  assert.doesNotMatch(sizeModelSource, /record\.number/,
+    "BIG/SMALL model must consume the binary size field, not NUMBER digits");
 }
 
 
@@ -1789,6 +1809,15 @@ console.log("ALL REGRESSION TESTS PASSED");
   assert.strictEqual(workerSandbox.normalizeWingoTimestamp("30"), null);
   assert.strictEqual(workerSandbox.normalizeWingoTimestamp("2026-12-09 10:30:00"),
     Date.parse("2026-12-09 10:30:00"));
+  const normalizeStart = source.indexOf("function normalizeWingoRecord(");
+  const normalizeEnd = source.indexOf("\nfunction assertFreshWingoClientRecords(", normalizeStart);
+  assert.ok(normalizeStart >= 0 && normalizeEnd > normalizeStart, "client result normalizer missing");
+  const clientSandbox = { Date, Number, String, BigInt };
+  vm.runInNewContext(source.slice(start, normalizeEnd) +
+    "\nthis.normalizeWingoRecord = normalizeWingoRecord;", clientSandbox);
+  assert.strictEqual(clientSandbox.normalizeWingoRecord({
+    issueNumber: "123", number: "1", size: "BIG"
+  }).size, "BIG", "explicit BIG/SMALL live label must be preserved");
 }
 
 

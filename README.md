@@ -7,7 +7,7 @@ A browser-based WinGo history and statistical analysis dashboard for the 30-seco
 - Reads WinGo result history through the Cloudflare Worker and its configured upstream sources.
 - Shows live result history, number, BIG/SMALL and colour analysis as separate markets.
 - Maintains local prediction/performance records, including the per-strategy IndexedDB history.
-- Provides strategy cards, model consensus, historical analysis, backtests, backup/restore and CSV export.
+- Provides three research screens: Home, Agents and History, with agent-specific prediction ledgers and CSV export.
 - Uses a read-only design: it does not place bets, submit wagers, or execute trades.
 
 ## Data freshness and limitations
@@ -16,7 +16,7 @@ A live signal is allowed only after the feed is verified fresh and the current p
 
 WinGo outcomes may be random. Historical patterns and backtests do not guarantee future results. Accuracy must be interpreted from chronological out-of-sample tests, with sample size and uncertainty shown. Never treat an in-sample hit rate as evidence of a real edge.
 
-The public dashboard does not expose real crowd wagers or pool totals unless a verified public data source is added. It must show DATA UNAVAILABLE rather than infer those values.
+The interface contains no stake, bankroll, pool, ROI, profit/loss or daily-stop tracker. It is a prediction and research tool only.
 
 ## Architecture
 
@@ -51,3 +51,15 @@ Do not put API credentials in source files, README, frontend JavaScript, or comm
 ## Security and history cleanup
 
 `fetch_data.py` was a stale diagnostic script and has been removed. If an old credential was ever committed, rotating it is essential but does not erase Git history. After backing up the repository, remove the historical file with `git filter-repo` and force-push all rewritten branches/tags as documented in the project handover. Coordinate with collaborators because commit hashes will change.
+
+## Ten-agent research architecture
+
+- `data/`: canonical WinGo result validation and existing strategy-prediction history.
+- `engine/`: existing strategy algorithms, chronological 60/20/20 evaluation, multiple-testing correction and daily selection worker.
+- `agents/`: existing Pattern Match module plus the 9 algorithmic agents; Master Judge is the 10th registry agent.
+- `ui/`: the agent dashboards and three-screen navigation.
+- `tests/`: regression tests for the agent engine and evaluation rules.
+
+The final 20% chronological holdout is sealed per market/timeframe and is never used for model fitting or validation selection. Accuracy shown in agent dashboards is holdout-only. Live out-of-sample records are used internally for adaptive agent weights and the Master gate, not displayed as accuracy. The 200-comparison Holm family correction and baseline shrinkage are conservative safeguards; they do not prove an edge. Agents remain SKIP until enough fresh evidence passes the Wilson and adjusted-significance gates.
+
+The legacy `app.js` remains the integration layer while the remaining dashboard logic is split incrementally; do not duplicate its existing strategy primitives.

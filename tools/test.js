@@ -1238,11 +1238,16 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(app, /CLOUD AUTHORITATIVE/);
   assert.doesNotMatch(app, /const CLOUD_WRITES_ENABLED = true/);
   // Asset versions must change with dashboard code so clients cannot retain stale JS.
-  assert.match(html, /strategy-prediction-history\\.js\\?v=20261209-reset1/);
-  assert.match(html, /app\\.js\\?v=20261209-reset1/);
-  assert.match(html, /pwa\\.js\\?v=20261209-reset1/);
-  assert.ok(pwa.includes('sw.js?v=20261209-reset1'), "PWA must register the versioned service worker");
-  assert.match(sw, /quantterminal-v42-reset-idb-20261209/);
+  assert.ok(html.includes("strategy-prediction-history.js?v=20261209-reset1"),
+    "Strategy history module must receive a fresh asset version");
+  assert.ok(html.includes("app.js?v=20261209-reset1"),
+    "Dashboard code must receive a fresh asset version");
+  assert.ok(html.includes("pwa.js?v=20261209-reset1"),
+    "PWA registration code must receive a fresh asset version");
+  assert.ok(pwa.includes("sw.js?v=20261209-reset1"),
+    "PWA must register the versioned service worker");
+  assert.ok(sw.includes("quantterminal-v42-reset-idb-20261209"),
+    "Service worker cache must advance for the reset release");
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
 

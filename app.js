@@ -3270,6 +3270,10 @@ function renderStrategyHistory(records, baseBet) {
     window.__wingoLastCards = [];
     const tfKey = globalState?.activeTimeframe || "30s";
     renderWingoTimeAnalysis(records, tfKey);
+    const patternHistory = (Array.isArray(records) ? records : [])
+        .filter(row => row && /^\\d+$/.test(String(row.period)) &&
+            Number.isInteger(Number(row.number)) && Number(row.number) >= 0 && Number(row.number) <= 9);
+    if (window.WingoPatternMatch) window.WingoPatternMatch.render(patternHistory, tfKey);
     const cacheKey = makeStrategyHistoryCacheKey(records, tfKey);
     if (window.__strategyHtmlCache[cacheKey]) {
         if (host.innerHTML !== window.__strategyHtmlCache[cacheKey]) {

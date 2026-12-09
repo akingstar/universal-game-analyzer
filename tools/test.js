@@ -1625,7 +1625,7 @@ console.log("ALL REGRESSION TESTS PASSED");
   assert.match(source, /c\.signalSeq\.map/);
   assert.match(source, /renderWingoTimeAnalysis\(records, tfKey\)/);
   assert.match(source, /days\.size < 3 \|\| rows\.length < 300/);
-  assert.match(source, /95% Wilson lower-bound check/);
+  assert.match(source, /Bonferroni-adjusted 99.79% Wilson lower-bound check/);
   assert.match(source, /takeLabel\("BIG \/ SMALL", 40\)/);
   assert.match(source, /takeLabel\("COLOUR", 10\)/);
   assert.match(source, /takeLabel\("NUMBER \(0–9\)", 10\)/);

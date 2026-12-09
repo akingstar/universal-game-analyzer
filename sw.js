@@ -1,5 +1,5 @@
-const CACHE = "quantterminal-v34-time-analysis-20261209";
-const CORE = ["/universal-game-analyzer/", "/universal-game-analyzer/index.html"];
+const CACHE = "quantterminal-v35-indexeddb-strategy-history-20261209";
+const CORE = ["/universal-game-analyzer/", "/universal-game-analyzer/index.html", "/universal-game-analyzer/strategy-prediction-history.js"];
 
 self.addEventListener("install", event => {
   event.waitUntil(

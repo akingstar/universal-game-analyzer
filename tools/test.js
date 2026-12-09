@@ -2277,7 +2277,7 @@ function testStrategyAlgorithms() {
   assert.match(html, /id="bigSmallExplain"/);
   assert.match(html, /<script defer src="https:\/\/cdn\.jsdelivr\.net\/npm\/@tailwindcss\/browser@4"><\/script>/,
     "Tailwind runtime must not block initial HTML parsing");
-  assert.match(app, /const __wingoEstimateCache = new WeakMap\(\)/,
+  assert.match(app, /estimateWingoHistoricalPicks\._cache = new WeakMap\(\)/,
     "Historical estimates should be memoized by immutable history-array identity");
 }
 

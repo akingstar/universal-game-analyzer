@@ -2708,7 +2708,13 @@ function escapeHtml(value) {
     })[char]);
 }
 
-function estimateWingoHistoricalPicksUncached(records) {
+function estimateWingoHistoricalPicks(records) {
+    const cache = estimateWingoHistoricalPicks._cache ||
+        (estimateWingoHistoricalPicks._cache = new WeakMap());
+    if (Array.isArray(records)) {
+        const cached = cache.get(records);
+        if (cached) return cached;
+    }
     // Full retained archive; all rows contribute, recent rows weigh more.
     const rows = (Array.isArray(records) ? records : [])
         .filter(r => r && /^\d+$/.test(String(r.period ?? "")) &&
@@ -2761,7 +2767,7 @@ function estimateWingoHistoricalPicksUncached(records) {
     const recentSizes=rows.slice(0,30).map(row=>row.size);
     const recentBig=recentSizes.filter(x=>x==="BIG").length;
     const recentSmall=recentSizes.length-recentBig;
-    return {
+    const result = {
         sampleSize:rows.length, number:digits[0].number, numberPct:digits[0].pct,
         digitPct, topDigits:digits.slice(0,3), size, sizePct, bigPct, smallPct,
         recentSide:recentBig===recentSmall?size:recentBig>recentSmall?"BIG":"SMALL",
@@ -2772,17 +2778,6 @@ function estimateWingoHistoricalPicksUncached(records) {
         colourPairEstimates,colours,streakSize,streak,
         source:rows.length?"FULL HISTORY · RECENCY WEIGHTED":"NEUTRAL PRIOR · NO HISTORY"
     };
-}
-
-function estimateWingoHistoricalPicks(records) {
-    // Function-owned cache keeps this helper self-contained for browser and test harnesses.
-    const cache = estimateWingoHistoricalPicks._cache ||
-        (estimateWingoHistoricalPicks._cache = new WeakMap());
-    if (Array.isArray(records)) {
-        const cached = cache.get(records);
-        if (cached) return cached;
-    }
-    const result = estimateWingoHistoricalPicksUncached(records);
     if (Array.isArray(records)) cache.set(records, result);
     return result;
 }

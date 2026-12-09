@@ -1127,7 +1127,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(html, /app\.js\?v=20261209-time-analysis3/);
   assert.match(html, /pwa\.js\?v=20261209-time-analysis3/);
   assert.match(pwa, /sw\.js\?v=20261209-time-analysis3/);
-  assert.match(sw, /quantterminal-v34-time-analysis-20261209/);
+  assert.match(sw, /quantterminal-v35-indexeddb-strategy-history-20261209/);
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
 

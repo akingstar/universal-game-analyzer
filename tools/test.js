@@ -1335,7 +1335,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.ok(source.includes("const agreement = strategyAgreement;"));
   assert.ok(source.includes("number.textContent = predictedNumber + \" · \" + formatWingoPct(numberPct)"));
   assert.ok(source.includes("color.textContent = predictedColour + \" · \" + formatWingoPct(colourPct)"));
-  assert.ok(source.includes("renderWingoConsensusPanel(cards, valid"));
+  assert.ok(source.includes("renderWingoConsensusPanel(activeDisplayCards, valid"));
   assert.ok(source.includes("feedEstimateStatus"));
   assert.ok(source.includes("estimateOnly: true"));
   assert.ok(!source.includes("No number frequency data available"));

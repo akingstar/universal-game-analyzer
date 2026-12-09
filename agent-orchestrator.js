@@ -3,7 +3,7 @@
   const DB_NAME="ak-wingo-agent-ledger",DB_VERSION=1,STORE="predictions",MAX_WORKERS=2,MAX_QUEUE=24;
   const AGENT_IDS=["frequency","markov","pattern-echo","streak","indicator","regime","gap","ml","period-math"];
   let dbPromise=null,workers=[],queue=[],paused=true,requestId=0;
-  const batches=new Map();
+  const batches=new Map(),scheduledScopes=new Set();
 
   function openDb(){
     if(dbPromise)return dbPromise;
@@ -111,14 +111,16 @@
     if(!registry||!registry.validScope(market,timeframe)||!target||trustedAdvance!==true)return{queued:0,skipped:true,reason:"UNVERIFIED_SCOPE_OR_PERIOD"};
     if(root.document&&root.document.hidden)return{queued:0,skipped:true,reason:"TAB_HIDDEN"};
     const key=scopeKey(timeframe,market,target);
-    if(batches.has(key))return{queued:0,skipped:true,reason:"DUPLICATE_PERIOD"};
+    if(batches.has(key)||scheduledScopes.has(key))return{queued:0,skipped:true,reason:"DUPLICATE_PERIOD"};
+    const existing=await readAll();
+    if(existing.some(row=>row.timeframe===timeframe&&row.market===market&&row.period===target))return{queued:0,skipped:true,reason:"PERIOD_ALREADY_RECORDED"};
     const performance=await buildPerformance(timeframe,market);
     const rows=root.WingoAgentModels?root.WingoAgentModels.normalize(history):[];
     const batch={timeframe,market,period:target,results:new Map(),jobs:new Map()};
     const jobs=AGENT_IDS.map(agentId=>({id:++requestId,type:"PREDICT",agentId,timeframe,market,period:target,history:rows,performance}));
     jobs.forEach(job=>batch.jobs.set(job.agentId,job));
-    if(queue.length+jobs.length>MAX_QUEUE)return{queued:0,skipped:true,reason:"QUEUE_LIMIT"};
-    batches.set(key,batch);queue.push(...jobs);pump();return{queued:jobs.length,skipped:false};
+    if(queue.length+jobs.length>32)return{queued:0,skipped:true,reason:"QUEUE_LIMIT"};
+    batches.set(key,batch);scheduledScopes.add(key);queue.push(...jobs);pump();return{queued:jobs.length,skipped:false};
   }
   async function settle({timeframe,market,period,actualNumber,verified}){
     if(verified!==true||!["30s","1m"].includes(timeframe)||!["BIG_SMALL","NUMBER","COLOUR"].includes(market)||!Number.isInteger(actualNumber)||actualNumber<0||actualNumber>9)return{settled:0,skipped:true,reason:"UNVERIFIED_RESULT"};
@@ -130,7 +132,7 @@
       const actual=market==="NUMBER"?String(actualNumber):market==="BIG_SMALL"?(actualNumber>=5?"BIG":"SMALL"):actualNumber%2===0?"RED":"GREEN";
       await persist({...row,actual,actualNumber,hit,status:hit?"HIT":"MISS",settledAt:new Date().toISOString()});
     }
-    return{settled:matches.length,skipped:false};
+    emit({type:"SETTLED",timeframe,market,period:target,settled:matches.length});return{settled:matches.length,skipped:false};
   }
   async function dailySelect(payload,workerUrl){
     const day=new Date().toISOString().slice(0,10),key="wingo_strategy_selection_day_v1";

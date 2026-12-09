@@ -259,7 +259,7 @@
   }
 
   function baseStackFeatures(sequence, index) {
-    const prefix = sequence.slice(0, index);
+    const prefix = sequence.slice(Math.max(0, index - 120), index);
     const average = windowSize => {
       const values = prefix.slice(-windowSize);
       return values.length ? values.reduce((sum, value) => sum + value, 0) / values.length : 0.5;
@@ -271,11 +271,11 @@
       return (ones + 1) / (total + 2);
     };
     const last = prefix[prefix.length - 1] ? 1 : 0;
-    return [average(300), average(10), average(30), markov(1), markov(2), last, average(5)];
+    return [average(120), average(10), average(30), markov(1), markov(2), last, average(5)];
   }
 
   function stackingProbability(sequence, index) {
-    const start = Math.max(35, index - 120);
+    const start = Math.max(35, index - 50);
     if (index - start < 20) return 0.5;
     const weights = new Array(7).fill(0);
     let bias = 0;

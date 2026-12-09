@@ -2058,3 +2058,15 @@ execFileSync(process.execPath, [path.join(__dirname, "agent-foundation.test.js")
 
 execFileSync(process.execPath, [path.join(root, "tests/evaluation.test.js")]);
 execFileSync(process.execPath, [path.join(root, "tests/agent-engine.test.js")]);
+
+ 
+// Research-only three-screen UI and no-money regression.
+{
+  const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  assert.doesNotMatch(app, /baseBet|riskMode|moneyFlowAvailable|recoveryLevel|martingaleSimulationCache|renderMartingaleStrategyCard/i);
+  assert.doesNotMatch(html, /moneyFlowStatus|crowdConsensusPanel|MARTINGALE|BANKROLL SIMULATOR|stake configuration/i);
+  for (const screen of ["homeScreen", "agentsScreen", "historyScreen"]) assert.match(html, new RegExp('id="' + screen + '"'));
+  assert.match(html, /Result random hota hai, ye sirf statistical analysis hai/);
+  assert.match(html, /agentHistoryRows/);
+}

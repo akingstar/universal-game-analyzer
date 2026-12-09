@@ -167,8 +167,12 @@ async function saveWingoHistory(tf, records) {
   assert.doesNotMatch(workerSource, /readLastKnownHistory/);
   assert.doesNotMatch(workerSource, /__wingo_edge_cache|cache\.match\(cacheKey\)|cache\.put\(cacheKey/);
   assert.match(workerSource, /fetchUpstreamWithRetry\(game, env\)/);
-  assert.match(workerSource, /Original upstream unavailable\. No cached history fallback is used\./);
+  assert.match(workerSource, /function buildCachedHistoryPayload/);
+  assert.match(workerSource, /readCachedHistoryPayload\\(game, detail\\)/);
+  assert.match(workerSource, /source: "firebase-cache"/);
   assert.match(workerSource, /status: 502/);
+  assert.doesNotMatch(workerSource, /No cached history fallback is used/);
+  assert.match(workerSource, /isUpstreamSnapshotMergeable\\(upstreamValidation\\.latestPeriod, existing\\)/);
 }
 
 // Prediction model regression: 300 records must produce 60 held-out tests.
@@ -1174,8 +1178,11 @@ fs.rmSync(tmp, { recursive: true, force: true });
   const start = source.indexOf("function estimateWingoHistoricalPicks(");
   const end = source.indexOf("\nfunction __sanitizeCardMetrics(", start);
   assert.ok(start >= 0 && end > start, "Historical estimate and consensus helpers missing");
+  const matcherStart = source.indexOf("function colourSignalMatchesNumber(");
+  const matcherEnd = source.indexOf("\\nfunction getWingoColourEventPct", matcherStart);
+  assert.ok(matcherStart >= 0 && matcherEnd > matcherStart, "Colour membership helper missing");
   const sandbox = { Array, Number, String, Math, BigInt, Map, Set, Object };
-  vm.runInNewContext(source.slice(start, end) +
+  vm.runInNewContext(source.slice(matcherStart, matcherEnd) + "\\n" + source.slice(start, end) +
     "\nthis.estimate = estimateWingoHistoricalPicks; this.consensus = calculateWingoConsensusWeightage; this.colourPct = getWingoColourEventPct; this.colourForNumber = getWingoColourForNumber; this.colourMatches = colourSignalMatchesNumber; this.formatPct = formatWingoPct;", sandbox);
   const records = Array.from({length:120}, (_, i) => ({
     period: String(20261209000000 + i),
@@ -1255,6 +1262,31 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.doesNotMatch(worker, /readLastKnownHistory|buildUnavailableHistoryPayload/);
 }
 
+
+
+// Firebase cache fallback and monotonic snapshot merge behavior.
+{
+  const vm=require("vm"), source=fs.readFileSync(path.join(root,"wingo-worker.js"),"utf8");
+  const ns=source.indexOf("function normalize("), ne=source.indexOf("\\n// Freshness uses",ns);
+  const hs=source.indexOf("function isUpstreamSnapshotMergeable("), he=source.indexOf("\\nasync function readCachedHistoryPayload",hs);
+  assert.ok(ns>=0&&ne>ns&&hs>=0&&he>hs);
+  const sandbox={Array,BigInt,Date,Map,Math,Number,Object,String};
+  vm.runInNewContext(source.slice(ns,ne)+"\\n"+source.slice(hs,he)+
+    "\\nthis.build=buildCachedHistoryPayload;this.mergeable=isUpstreamSnapshotMergeable;",sandbox);
+  const cached=sandbox.build("30s",{
+    "20261209100000002":{number:"2"},"20261209100000001":{number:"8"}
+  },{confirmed:true,lastAdvancedAt:1765248000000},"origin timeout",1765248060000);
+  assert.strictEqual(cached.meta.source,"firebase-cache");
+  assert.strictEqual(cached.meta.stale,true);
+  assert.strictEqual(cached.meta.ageMs,60000);
+  assert.strictEqual(cached.meta.signalAllowed,false);
+  assert.strictEqual(cached.data.list[0].issueNumber,"20261209100000002");
+  assert.strictEqual(cached.meta.returnedRecords,2);
+  assert.strictEqual(sandbox.build("1m",null,null,"offline"),null);
+  assert.strictEqual(sandbox.mergeable("12",{"11":{number:"1"}}),true);
+  assert.strictEqual(sandbox.mergeable("11",{"11":{number:"1"}}),true);
+  assert.strictEqual(sandbox.mergeable("10",{"11":{number:"1"}}),false);
+}
 
 // Upstream cache busting and freshness validation tests.
 {

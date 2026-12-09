@@ -2101,6 +2101,40 @@ function testCloudAndBigSmallDisplayRules() {
 }
 
 
+function testLiveFeedFreshness() {
+  const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const start = source.indexOf("function isWingoLiveFeedReady(");
+  const end = source.indexOf("\\nfunction renderDashboardNow", start);
+  assert.notStrictEqual(start, -1, "Live-feed freshness helper missing");
+  assert.notStrictEqual(end, -1, "Live-feed freshness helper boundary missing");
+  const now = Date.UTC(2026, 11, 10, 0, 0, 0);
+  class FixedDate extends Date {
+    static now() { return now; }
+  }
+  const sandbox = { Date: FixedDate, Array, Number, String };
+  vm.runInNewContext(source.slice(start, end) +
+    "\\nthis.isWingoLiveFeedReady = isWingoLiveFeedReady;", sandbox);
+  const meta = {
+    ageMinutes: 0.1,
+    receivedAt: new Date(now - 30000).toISOString(),
+    stale: false, live: true, signalAllowed: true,
+    freshnessSource: "firebase-period-advance-monitor",
+    freshnessStatus: "rounds-advancing"
+  };
+  const ready = (tf, value = meta) =>
+    sandbox.isWingoLiveFeedReady(tf, [{ period: "1", number: 1 }], value, { [tf]: true });
+  assert.strictEqual(ready("30s"), true, "A recently received verified 30s feed should be live");
+  assert.strictEqual(ready("1m"), true, "A recently received verified 1m feed should be live");
+  assert.strictEqual(ready("30s", { ...meta, receivedAt: new Date(now - 91000).toISOString() }), false,
+    "A 30s feed must expire after its local freshness window");
+  assert.strictEqual(ready("1m", { ...meta, receivedAt: new Date(now - 181000).toISOString() }), false,
+    "A 1m feed must expire after its local freshness window");
+  assert.strictEqual(ready("30s", { ...meta, receivedAt: "" }), false,
+    "A feed without a local receive timestamp must not be live");
+  assert.strictEqual(ready("30s", { ...meta, receivedAt: new Date(now + 1000).toISOString() }), false,
+    "A future receive timestamp must fail closed");
+}
+
 function testWorkerFetchHandler() {
   const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
   assert.match(worker, /export default\s*\{\s*async fetch\(/,
@@ -2196,6 +2230,7 @@ function testStrategyAlgorithms() {
 }
 
 testIndexedDbStrategyHistory().then(() => {
+  testLiveFeedFreshness();
   testStrategyAlgorithms();
   testPatternMatch();
   testCloudAndBigSmallDisplayRules();

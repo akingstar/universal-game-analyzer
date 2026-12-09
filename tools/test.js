@@ -1225,6 +1225,11 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(app, /JSON\.stringify\(\{ locked: cloudCandidates, lockedBS: cloudBsCandidates \}\)/);
   assert.match(app, /snapshot\.bigSmallLocked/);
   assert.match(app, /predictions\/sync\?game=/);
+  assert.match(app, /const cloudSyncPromise = syncWingoPredictionCloud\\(tf\\)/,
+    "Live feed must start cloud sync without awaiting it");
+  assert.doesNotMatch(app, /const cloudSyncResult = await syncWingoPredictionCloud\\(tf\\)/,
+    "Slow cloud sync must not block live dashboard rendering");
+
   assert.match(app, /payload && payload\.history/);
   assert.match(app, /cloud sync pending/);
   assert.doesNotMatch(app, /disabled · local only/);
@@ -1233,10 +1238,10 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(app, /CLOUD AUTHORITATIVE/);
   assert.doesNotMatch(app, /const CLOUD_WRITES_ENABLED = true/);
   // Asset versions must change with dashboard code so clients cannot retain stale JS.
-  assert.match(html, /app\.js\?v=20261209-cloudsync1/);
-  assert.match(html, /pwa\.js\?v=20261209-cloudsync1/);
-  assert.ok(pwa.includes('sw.js?v=20261209-cloudsync1'), "PWA must register the versioned service worker");
-  assert.match(sw, /quantterminal-v40-cloud-sync-20261209/);
+  assert.match(html, /app\.js\?v=20261209-cloudsync2/);
+  assert.match(html, /pwa\.js\?v=20261209-cloudsync2/);
+  assert.ok(pwa.includes('sw.js?v=20261209-cloudsync2'), "PWA must register the versioned service worker");
+  assert.match(sw, /quantterminal-v41-nonblocking-sync-20261209/);
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
 

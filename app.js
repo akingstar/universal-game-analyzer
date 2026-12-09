@@ -1399,7 +1399,7 @@ function renderWingoPerformanceDashboard() {
 
 // WINGO_PREDICTION_FIREBASE_SYNC_V1
 // Preserve local prediction history and merge it with Firebase per timeframe.
-async function syncWingoPredictionCloud(tf) {
+async function syncWingoPredictionCloudInternal(tf) {
     if (!["30s", "1m"].includes(tf)) {
         return { ok: false, error: "Invalid timeframe" };
     }
@@ -1426,19 +1426,25 @@ async function syncWingoPredictionCloud(tf) {
         return [];
     };
 
-    const readRemote = async (path, limit) => {
-        // The cloud ledgers contain thousands of immutable rows. Fetch only
-        // the newest rows needed by the local display to avoid mobile timeouts.
-        const query = Number.isInteger(limit) && limit > 0
-            ? "?orderBy=%22%24key%22&limitToLast=" + limit
-            : "";
-        const response = await fetchWithTimeout(root + path + ".json" + query, {
-            cache: "no-store"
-        }, 12000);
+    const readCloudSnapshot = async () => {
+        // All browser cloud traffic goes through the same-origin-locked Worker.
+        // Firebase credentials/URLs stay server-side and the Worker retries reads.
+        const response = await fetchWithRetry(
+            WINGO_HISTORY_URL + "/predictions/snapshot?game=" + encodeURIComponent(tf),
+            { cache: "no-store" }, 15000, 3
+        );
         if (!response.ok)
-            throw new Error("Firebase read " + path +
-                " HTTP " + response.status);
-        return normalizeRows(await response.json());
+            throw new Error("Cloud snapshot HTTP " + response.status);
+        const snapshot = await response.json();
+        if (!snapshot || snapshot.ok !== true)
+            throw new Error(snapshot && snapshot.error || "Cloud snapshot unavailable");
+        return [
+            normalizeRows(snapshot.legacyLocked),
+            normalizeRows(snapshot.indexedLocked),
+            normalizeRows(snapshot.bigSmallLocked),
+            normalizeRows(snapshot.legacyPerformance),
+            normalizeRows(snapshot.indexedPerformance)
+        ];
     };
 
     const mergeRows = (remote, local, performance = false) => {
@@ -1525,20 +1531,10 @@ async function syncWingoPredictionCloud(tf) {
             )
             : [];
 
-        const lockedPath = "locked/" + tf;
-        const bsLockedPath = "locked_bs/" + tf + "/byPeriod";
-        const performancePath = "performance/" + tf;
-
         const [
             legacyLocked, indexedLocked, remoteBsLocked,
             legacyPerformance, indexedPerformance
-        ] = await Promise.all([
-            readRemote(lockedPath, 500),
-            readRemote(lockedPath + "/byPeriod", 500),
-            readRemote(bsLockedPath, 1000),
-            readRemote(performancePath, 2000),
-            readRemote(performancePath + "/byPeriod", 2000)
-        ]);
+        ] = await readCloudSnapshot();
 
         const locked = mergeRows(
             [...legacyLocked, ...indexedLocked, ...remoteBsLocked],
@@ -1637,6 +1633,7 @@ async function syncWingoPredictionCloud(tf) {
                 status: item.status,
                 market: item.market || "NUMBER",
                 signalAllowed: item.signalAllowed === true,
+                experimental: item.experimental === true,
                 model: String(item.model || ""),
                 validationScore: item.validationScore,
                 sampleSize: item.sampleSize,
@@ -1661,14 +1658,14 @@ async function syncWingoPredictionCloud(tf) {
             latestPeriod: null, nextPeriod: null
         };
         if (cloudCandidates.length || cloudBsCandidates.length) {
-            const pushResponse = await fetchWithTimeout(
+            const pushResponse = await fetchWithRetry(
                 WINGO_HISTORY_URL + "/predictions/sync?game=" + encodeURIComponent(tf),
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ locked: cloudCandidates, lockedBS: cloudBsCandidates })
                 },
-                10000
+                15000, 3
             );
             pushResult = await pushResponse.json().catch(() => ({}));
             if (!pushResponse.ok || pushResult.ok !== true)
@@ -1678,13 +1675,7 @@ async function syncWingoPredictionCloud(tf) {
         // Re-read after writes only. With no new candidates, reuse the fresh
         // no-store cloud snapshot already fetched above.
         const cloudSnapshot = (cloudCandidates.length || cloudBsCandidates.length)
-            ? await Promise.all([
-                readRemote(lockedPath, 500),
-                readRemote(lockedPath + "/byPeriod", 500),
-                readRemote(bsLockedPath, 1000),
-                readRemote(performancePath, 2000),
-                readRemote(performancePath + "/byPeriod", 2000)
-            ])
+            ? await readCloudSnapshot()
             : [legacyLocked, indexedLocked, remoteBsLocked, legacyPerformance, indexedPerformance];
         const [cloudLegacyLocked, cloudIndexedLocked, cloudBsLocked, cloudLegacyPerformance, cloudIndexedPerformance] =
             cloudSnapshot;
@@ -1745,6 +1736,13 @@ async function syncWingoPredictionCloud(tf) {
         window.__wingoPredictionCloudStatus =
             window.__wingoPredictionCloudStatus || {};
         window.__wingoPredictionCloudStatus[tf] = result;
+        window.__wingoPredictionRetryCount = window.__wingoPredictionRetryCount || {};
+        window.__wingoPredictionRetryCount[tf] = 0;
+        window.__wingoPredictionRetryTimers = window.__wingoPredictionRetryTimers || {};
+        if (window.__wingoPredictionRetryTimers[tf]) {
+            clearTimeout(window.__wingoPredictionRetryTimers[tf]);
+            delete window.__wingoPredictionRetryTimers[tf];
+        }
 
         if (typeof setIntegrationStatus === "function" && globalState.activeTimeframe === tf) {
             setIntegrationStatus("firebaseStatus",
@@ -1768,10 +1766,38 @@ async function syncWingoPredictionCloud(tf) {
         window.__wingoPredictionCloudStatus =
             window.__wingoPredictionCloudStatus || {};
         window.__wingoPredictionCloudStatus[tf] = result;
+        // Keep failed cloud writes queued in the local ledger and retry with
+        // capped backoff; never discard a prediction on transient network errors.
+        window.__wingoPredictionRetryCount = window.__wingoPredictionRetryCount || {};
+        window.__wingoPredictionRetryTimers = window.__wingoPredictionRetryTimers || {};
+        const retryCount = Math.min(6, (window.__wingoPredictionRetryCount[tf] || 0) + 1);
+        window.__wingoPredictionRetryCount[tf] = retryCount;
+        if (!window.__wingoPredictionRetryTimers[tf]) {
+            const delay = Math.min(60000, 3000 * Math.pow(2, retryCount - 1));
+            window.__wingoPredictionRetryTimers[tf] = setTimeout(() => {
+                delete window.__wingoPredictionRetryTimers[tf];
+                syncWingoPredictionCloud(tf);
+            }, delay);
+        }
 
         console.error("Prediction cloud sync failed:", result);
         return result;
     }
+}
+
+
+function syncWingoPredictionCloud(tf) {
+    // Startup restore and live refresh can overlap; share one in-flight sync
+    // per timeframe so ETag writes cannot race each other.
+    window.__wingoPredictionSyncPromises = window.__wingoPredictionSyncPromises || {};
+    if (window.__wingoPredictionSyncPromises[tf])
+        return window.__wingoPredictionSyncPromises[tf];
+    const pending = syncWingoPredictionCloudInternal(tf).finally(() => {
+        if (window.__wingoPredictionSyncPromises[tf] === pending)
+            delete window.__wingoPredictionSyncPromises[tf];
+    });
+    window.__wingoPredictionSyncPromises[tf] = pending;
+    return pending;
 }
 
 function selectWingoSizePredictionModel(records) {
@@ -5989,6 +6015,25 @@ async function fetchWithTimeout(url, options = {}, ms = 15000) {
         clearTimeout(timer);
     }
 }
+
+async function fetchWithRetry(url, options = {}, timeoutMs = 12000, maxAttempts = 3) {
+    const retryable = new Set([408, 425, 429, 500, 502, 503, 504]);
+    let lastError = null;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+            const response = await fetchWithTimeout(url, options, timeoutMs);
+            if (!retryable.has(response.status) || attempt === maxAttempts)
+                return response;
+            lastError = new Error("HTTP " + response.status);
+        } catch (error) {
+            lastError = error;
+            if (attempt === maxAttempts) break;
+        }
+        await new Promise(resolve => setTimeout(resolve, 250 * attempt));
+    }
+    throw lastError || new Error("Cloud request failed after retries");
+}
+
 
 
 

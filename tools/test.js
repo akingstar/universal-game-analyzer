@@ -1045,8 +1045,10 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /const retainedHistory = Array\.isArray\(latestWingoRecordsByTimeframe\[tf\]\)/);
   assert.match(source, /st\.n - st\.hits/);
   assert.match(source, /<th class="px-2 py-1">Losses<\/th>/);
-  assert.match(source, /orderBy=%22%24key%22&limitToLast=/);
-  assert.match(source, /readRemote\(performancePath \+ "\/byPeriod", 2000\)/);
+  const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
+  assert.match(worker, /orderBy=%22%24key%22&limitToLast=/);
+  assert.match(source, /readCloudSnapshot/);
+  assert.match(source, /predictions\/snapshot\?game=/);
   assert.match(source, /window\.__wingoLiveFeedOkByTimeframe\[tf\] = false/);
   assert.match(source, /renderWingoHistory\(retainedHistory\)/);
   assert.doesNotMatch(source, /saveWingoHistory\(tf, trustedLiveRecords\)/);
@@ -1108,6 +1110,10 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(worker, /api\.wingobot\.com\/v2\/1-min-game-history/);
   assert.match(worker, /env\.WINGOBOT_API_KEY/);
   assert.match(worker, /predictions\/sync/);
+  assert.match(worker, /predictions\/snapshot/);
+  assert.match(worker, /readPredictionSnapshot/);
+  assert.match(worker, /fetchFirebaseReadWithRetry/);
+  assert.match(app, /async function fetchWithRetry/);
   assert.match(worker, /Origin not allowed/);
   assert.match(worker, /If-Match/);
   assert.match(worker, /history\/wingo_/,
@@ -1120,7 +1126,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(worker, /accepted\.status/);
   assert.match(app, /cloudKnownPeriods/);
   assert.match(app, /JSON\.stringify\(\{ locked: cloudCandidates, lockedBS: cloudBsCandidates \}\)/);
-  assert.match(app, /locked_bs\//);
+  assert.match(app, /snapshot\.bigSmallLocked/);
   assert.match(app, /predictions\/sync\?game=/);
   assert.match(app, /payload && payload\.history/);
   assert.match(app, /cloud sync pending/);
@@ -1130,10 +1136,10 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(app, /CLOUD AUTHORITATIVE/);
   assert.doesNotMatch(app, /const CLOUD_WRITES_ENABLED = true/);
   // Asset versions must change with dashboard code so clients cannot retain stale JS.
-  assert.match(html, /app\.js\?v=20261209-pattern1/);
-  assert.match(html, /pwa\.js\?v=20261209-pattern1/);
-  assert.ok(pwa.includes('sw.js?v=20261209-pattern1'), "PWA must register the versioned service worker");
-  assert.match(sw, /quantterminal-v37-pattern-match-20261209/);
+  assert.match(html, /app\.js\?v=20261209-cloudsync2/);
+  assert.match(html, /pwa\.js\?v=20261209-cloudsync2/);
+  assert.ok(pwa.includes('sw.js?v=20261209-cloudsync2'), "PWA must register the versioned service worker");
+  assert.match(sw, /quantterminal-v38-cloud-sync-20261209/);
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
 
@@ -1932,7 +1938,7 @@ async function testIndexedDbStrategyHistory() {
   assert.match(html, /strategy-prediction-history\.js/);
   assert.match(html, /strategyHistoryExportCsv/);
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
-  assert.match(sw, /quantterminal-v37-pattern-match-20261209/);
+  assert.match(sw, /quantterminal-v38-cloud-sync-20261209/);
   assert.match(sw, /strategy-prediction-history\.js/);
 }
 
@@ -1951,8 +1957,16 @@ function testCloudAndBigSmallDisplayRules() {
     "Cloud refresh must retain local-only and pending ledger records");
   assert.ok(source.includes("const retainedPerformance = mergeRows(cloudPerformance, performance, true)"),
     "Cloud refresh must retain locally saved performance rows");
+  assert.match(source, /const cloudCandidates = locked[\s\S]*?experimental: item\.experimental === true/,
+    "Number prediction sync must forward the experimental flag required by the Worker");
   assert.ok(source.includes('"Cloud sync issue · " + String(error && error.message || error)'),
     "Cloud status must expose the actionable failure reason");
+  assert.ok(source.includes("/predictions/snapshot?game="),
+    "Browser cloud reads must use the Worker snapshot endpoint, not direct Firebase requests");
+  assert.ok(source.includes("async function fetchWithRetry("),
+    "Browser cloud requests must retry transient network and server failures");
+  assert.ok(source.includes("function syncWingoPredictionCloud(tf)"),
+    "Concurrent cloud sync requests must be deduplicated per timeframe");
 }
 
 function testPatternMatch() {

@@ -77,7 +77,7 @@ async function firebaseAuthHeaders(env) {
         iat: now,
         exp: now + 3600
       }));
-    const pem = String(account.private_key).replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, "");
+    const pem = String(account.private_key).replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s/g, "");
     const binary = atob(pem);
     const keyBytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
     const key = await crypto.subtle.importKey("pkcs8", keyBytes,
@@ -1299,8 +1299,8 @@ async function syncPredictionLedgerOnce(game, incoming, env) {
   const [historyResponse, lockResponse, bsLockResponse, perfResponse] = await Promise.all([
     fetchFirebaseReadWithRetry(historyUrl, { headers: { ...auth, "Accept": "application/json" } }),
     fetchFirebaseReadWithRetry(lockUrl, { headers: { ...auth, "X-Firebase-ETag": "true" } }),
-    fetchFirebaseReadWithRetry(bsLockUrl, { headers: { "X-Firebase-ETag": "true" } }),
-    fetchFirebaseReadWithRetry(perfUrl, { headers: { "X-Firebase-ETag": "true" } })
+    fetchFirebaseReadWithRetry(bsLockUrl, { headers: { ...auth, "X-Firebase-ETag": "true" } }),
+    fetchFirebaseReadWithRetry(perfUrl, { headers: { ...auth, "X-Firebase-ETag": "true" } })
   ]);
   if (!historyResponse.ok || !lockResponse.ok || !bsLockResponse.ok || !perfResponse.ok)
     throw new Error("Firebase cloud ledger read failed: " +

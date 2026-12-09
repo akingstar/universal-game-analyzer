@@ -4670,6 +4670,7 @@ function renderStrategyHistory(records) {
     });
 
     const strategyAgreement = calculateWingoConsensusWeightage(activeDisplayCards, valid);
+    renderWingoConsensusPanel(cards, valid);
     const activeSignals = cards.filter(c => !c.estimateOnly && c.next && c.next !== "WAIT");
     const bestBS = activeSignals.find(c => c.label === "BIG / SMALL");
     const bestCol = activeSignals.find(c => c.label === "COLOUR");

@@ -1,4 +1,4 @@
-const CACHE = "quantterminal-v45-agent-research-20261209";
+const CACHE = "quantterminal-v46-agent-research-20261209";
 const CORE = [
   "/universal-game-analyzer/",
   "/universal-game-analyzer/index.html",

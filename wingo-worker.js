@@ -980,7 +980,7 @@ async function syncPredictionLedger(game, incoming) {
     } else {
       if (status !== "PENDING" ||
           (BigInt(period) <= BigInt(latestPeriod) || BigInt(period) > BigInt(latestPeriod) + 2n) ||
-          raw.signalAllowed !== true ||
+          raw.experimental !== true ||
           !String(raw.model || "").startsWith("history-v8-") ||
           Number(raw.sampleSize) < 250 ||
           !Number.isFinite(Number(raw.validationScore)) ||

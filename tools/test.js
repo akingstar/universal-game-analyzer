@@ -1540,7 +1540,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   const dashboard = source.slice(source.indexOf("function renderDashboardNow()"));
   assert.match(dashboard, /const liveFeedReady = isWingoLiveFeedReady/);
   assert.match(source, /LIVE FEED VERIFIED · HISTORICAL ESTIMATE ONLY/);
-  assert.match(source, /SETTLED SINCE RESET/);
+  assert.match(source, /NUMBER SETTLED SINCE RESET/);
   assert.match(source, /NO CALL/);
 }
 

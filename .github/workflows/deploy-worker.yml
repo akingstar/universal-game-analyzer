@@ -125,8 +125,8 @@ jobs:
             });
             const body = await response.json();
             if (!response.ok || body?.ok !== true || body?.game !== game ||
-                !/^\\d+$/.test(String(body.latestPeriod || "")) ||
-                !/^\\d+$/.test(String(body.nextPeriod || ""))) {
+                !/^\d+$/.test(String(body.latestPeriod || "")) ||
+                !/^\d+$/.test(String(body.nextPeriod || ""))) {
               throw new Error(game + " cloud sync write transaction failed: HTTP " +
                 response.status + " · " + String(body?.error || "invalid response"));
             }

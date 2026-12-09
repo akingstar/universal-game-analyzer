@@ -1870,7 +1870,8 @@ async function testIndexedDbStrategyHistory() {
             return value.id;
           }),
           put: value => request(() => { state.data.set(value.id, clone(value)); return value.id; }),
-          delete: key => request(() => state.data.delete(key))
+          delete: key => request(() => state.data.delete(key)),
+          clear: () => request(() => { state.data.clear(); return undefined; })
         };
         tx.objectStore = () => store;
         return tx;
@@ -2024,12 +2025,26 @@ async function testIndexedDbStrategyHistory() {
   assert.strictEqual(fake.state.data.has("seed|pending"), true, "Pending predictions must never be deleted");
   assert.strictEqual(fake.state.data.has("seed|expired"), true, "Expired rows are not HIT/MISS settlements and must not be trimmed");
   assert.strictEqual([...fake.state.data.values()].filter(row => row.timeframe === "1m" && (row.status === "HIT" || row.status === "MISS")).length, 5000);
+
+  // Full session reset must clear the separate IndexedDB strategy ledger.
+  assert.strictEqual(typeof api.clear, "function",
+    "Strategy history API must expose a reset operation");
+  const cleared = await api.clear();
+  assert.strictEqual(cleared, true);
+  assert.strictEqual((await api.refresh()).length, 0,
+    "Reset must remove pending, settled, and expired strategy rows");
+  assert.strictEqual(fake.state.data.size, 0,
+    "IndexedDB object store must be empty after reset");
 }
 
 // App wiring must only create strategy calls from verified live data and must not fabricate old records.
 {
   const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
   assert.match(app, /window\.WingoStrategyHistory\.process\([\s\S]*?liveFeedReady\s*\)/);
+  assert.match(app, /async function resetSession\(\)/,
+    "Reset must await asynchronous strategy-history cleanup");
+  assert.match(app, /await window\.WingoStrategyHistory\.clear\(\)/,
+    "Reset must clear IndexedDB strategy history before reload");
   assert.match(app, /migrateLegacyFromLocalStorage\(\)/);
   assert.match(app, /__wingoStrategyPredictionCandidates = allCards\.filter/);
   assert.doesNotMatch(app, /__wingoStrategyPredictionCandidates = allCards\.filter\([\s\S]{0,300}card\.tested\s*\|\|\s*0\)\s*>=\s*50/);

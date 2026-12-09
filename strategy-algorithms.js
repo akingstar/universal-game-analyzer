@@ -194,7 +194,8 @@
       let score = Math.log((classCounts[c] + 1) / (samples.length + 2));
       currentBins.forEach((value, i) => {
         const count = featureCounts[c][i].get(value) || 0;
-        score += Math.log((count + 1) / (classCounts[c] + 12));
+        const bins = i < 3 ? 2 : i === 3 ? 5 : 6;
+        score += Math.log((count + 1) / (classCounts[c] + bins));
       });
       return score;
     });
@@ -242,14 +243,19 @@
     for (let t = start; t < index; t++) {
       const features = binaryFeatures(sequence, t);
       if (!features) continue;
-      let prediction = sigmoid(bias + weights.reduce((sum, weight, i) => sum + weight * features[i], 0));
-      const error = (sequence[t] ? 1 : 0) - prediction;
-      bias += learningRate * error;
-      for (let i = 0; i < weights.length; i++) weights[i] += learningRate * (error * features[i] - l2 * weights[i]);
+      const margin = bias + weights.reduce((sum, weight, i) => sum + weight * features[i], 0);
+      const predictedClass = margin >= 0 ? 1 : 0;
+      const error = (sequence[t] ? 1 : 0) - predictedClass;
+      if (error !== 0) {
+        bias += learningRate * error;
+        for (let i = 0; i < weights.length; i++) weights[i] += learningRate * error * features[i];
+      }
+      for (let i = 0; i < weights.length; i++) weights[i] *= (1 - l2 * learningRate);
     }
     const current = binaryFeatures(sequence, index);
     if (!current) return 0.5;
-    return sigmoid(bias + weights.reduce((sum, weight, i) => sum + weight * current[i], 0));
+    const margin = bias + weights.reduce((sum, weight, i) => sum + weight * current[i], 0);
+    return sigmoid(4 * margin);
   }
 
   function baseStackFeatures(sequence, index) {

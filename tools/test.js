@@ -1653,7 +1653,7 @@ console.log("ALL REGRESSION TESTS PASSED");
   assert.match(source, /const side = bigRate >= 0\.5 \? "BIG" : "SMALL"/);
   assert.match(source, /best\.side/);
   assert.match(source, /either BIG or SMALL/);
-  const worker = fs.readFileSync(path.join(root, "..", "wingo-worker.js"), "utf8");
+  const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
   const workerStart = worker.indexOf("function normalizeWingoTimestamp(rawTime)");
   const workerEnd = worker.indexOf("\nfunction normalize(row)", workerStart);
   assert.ok(workerStart >= 0 && workerEnd > workerStart, "Worker timestamp normalizer missing");

@@ -38,6 +38,75 @@ function responseHeaders() {
 }
 
 
+
+let firebaseTokenCache = "";
+let firebaseTokenExpiresAt = 0;
+let firebaseTokenPromise = null;
+
+function base64UrlBytes(bytes) {
+  let binary = "";
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
+  return btoa(binary).replace(/=/g, "").replace(/\+/g, "-").replace(/\//g, "_");
+}
+
+function base64UrlText(value) {
+  return base64UrlBytes(new TextEncoder().encode(value));
+}
+
+async function firebaseAuthHeaders(env) {
+  if (firebaseTokenCache && Date.now() < firebaseTokenExpiresAt - 60000)
+    return { "Authorization": "Bearer " + firebaseTokenCache };
+  if (firebaseTokenPromise) {
+    const token = await firebaseTokenPromise;
+    return { "Authorization": "Bearer " + token };
+  }
+  firebaseTokenPromise = (async () => {
+    const raw = env && env.FIREBASE_SERVICE_ACCOUNT_JSON;
+    if (!raw) throw new Error("Firebase cloud writes are disabled: add FIREBASE_SERVICE_ACCOUNT_JSON as a Cloudflare Worker secret");
+    let account;
+    try { account = typeof raw === "string" ? JSON.parse(raw) : raw; }
+    catch (_) { throw new Error("FIREBASE_SERVICE_ACCOUNT_JSON is not valid JSON"); }
+    if (!account || !account.client_email || !account.private_key)
+      throw new Error("Firebase service account must include client_email and private_key");
+    const now = Math.floor(Date.now() / 1000);
+    const unsigned = base64UrlText(JSON.stringify({ alg: "RS256", typ: "JWT" })) + "." +
+      base64UrlText(JSON.stringify({
+        iss: account.client_email,
+        scope: "https://www.googleapis.com/auth/firebase.database",
+        aud: "https://oauth2.googleapis.com/token",
+        iat: now,
+        exp: now + 3600
+      }));
+    const pem = String(account.private_key).replace(/-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\\s/g, "");
+    const binary = atob(pem);
+    const keyBytes = Uint8Array.from(binary, ch => ch.charCodeAt(0));
+    const key = await crypto.subtle.importKey("pkcs8", keyBytes,
+      { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+    const signature = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key,
+      new TextEncoder().encode(unsigned));
+    const assertion = unsigned + "." + base64UrlBytes(new Uint8Array(signature));
+    const response = await fetch("https://oauth2.googleapis.com/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: "grant_type=" + encodeURIComponent("urn:ietf:params:oauth:grant-type:jwt-bearer") +
+        "&assertion=" + encodeURIComponent(assertion)
+    });
+    const payload = await response.json();
+    if (!response.ok || !payload.access_token)
+      throw new Error("Firebase OAuth token exchange failed: " +
+        String(payload.error_description || payload.error || response.status).slice(0, 160));
+    firebaseTokenCache = String(payload.access_token);
+    firebaseTokenExpiresAt = Date.now() + Math.max(60, Number(payload.expires_in) || 3600) * 1000;
+    return firebaseTokenCache;
+  })();
+  try {
+    const token = await firebaseTokenPromise;
+    return { "Authorization": "Bearer " + token };
+  } finally {
+    firebaseTokenPromise = null;
+  }
+}
+
 const FIREBASE_RETRYABLE = new Set([408, 425, 429, 500, 502, 503, 504]);
 
 async function fetchFirebaseReadWithRetry(url, options = {}, maxAttempts = 3) {
@@ -57,13 +126,14 @@ async function fetchFirebaseReadWithRetry(url, options = {}, maxAttempts = 3) {
   throw lastError || new Error("Firebase read failed after retries");
 }
 
-async function readPredictionSnapshot(game) {
+async function readPredictionSnapshot(game, env) {
   if (!["30s", "1m"].includes(game)) throw new Error("Invalid prediction timeframe");
+  const auth = await firebaseAuthHeaders(env);
   const base = FIREBASE + "/universal-game-analyzer/predictions/";
   const readRows = async (path, limit) => {
     const url = base + path + ".json?orderBy=%22%24key%22&limitToLast=" + limit;
     const response = await fetchFirebaseReadWithRetry(url, {
-      headers: { "Accept": "application/json" }
+      headers: { ...auth, "Accept": "application/json" }
     });
     if (!response.ok) throw new Error("Firebase snapshot " + path + " HTTP " + response.status);
     const value = await response.json();
@@ -1163,11 +1233,12 @@ function mergeStrategyHistorySnapshot(game, existing, incoming) {
   return { rows, added, updated, conflicts, trimmed: removeCount };
 }
 
-async function syncStrategyHistoryOnce(game, incoming) {
+async function syncStrategyHistoryOnce(game, incoming, env) {
+  const auth = await firebaseAuthHeaders(env);
   if (!["30s", "1m"].includes(game)) throw new Error("Invalid strategy history timeframe");
   const url = FIREBASE + "/universal-game-analyzer/strategy_predictions/" + game + "/byId.json";
   const read = await fetchFirebaseReadWithRetry(url, {
-    headers: { "Accept": "application/json", "X-Firebase-ETag": "true" }
+    headers: { ...auth, "Accept": "application/json", "X-Firebase-ETag": "true" }
   });
   if (!read.ok) throw new Error("Firebase strategy history read HTTP " + read.status);
   const etag = read.headers.get("ETag");
@@ -1180,12 +1251,12 @@ async function syncStrategyHistoryOnce(game, incoming) {
   if (changed) {
     const write = await fetchNoStore(url, {
       method: "PUT",
-      headers: { "Content-Type": "application/json", "If-Match": etag },
+      headers: { ...auth, "Content-Type": "application/json", "If-Match": etag },
       body: JSON.stringify(merged.rows)
     });
     if (write.status === 412) throw new Error("Firebase strategy history changed concurrently");
     if (!write.ok) throw new Error("Firebase strategy history write HTTP " + write.status);
-    const verify = await fetchFirebaseReadWithRetry(url, { headers: { "Accept": "application/json" } });
+    const verify = await fetchFirebaseReadWithRetry(url, { headers: { ...auth, "Accept": "application/json" } });
     if (!verify.ok) throw new Error("Firebase strategy history verification HTTP " + verify.status);
     const verified = await verify.json();
     for (const raw of Array.isArray(incoming) ? incoming.slice(0, 200) : []) {
@@ -1201,10 +1272,10 @@ async function syncStrategyHistoryOnce(game, incoming) {
     trimmed: merged.trimmed, total: Object.keys(merged.rows).length };
 }
 
-async function syncStrategyHistory(game, incoming) {
+async function syncStrategyHistory(game, incoming, env) {
   let lastError = null;
   for (let attempt = 1; attempt <= 3; attempt++) {
-    try { return await syncStrategyHistoryOnce(game, incoming); }
+    try { return await syncStrategyHistoryOnce(game, incoming, env); }
     catch (error) {
       lastError = error;
       const message = String(error && error.message || error || "");
@@ -1217,7 +1288,8 @@ async function syncStrategyHistory(game, incoming) {
   throw lastError || new Error("Firebase strategy history sync failed");
 }
 
-async function syncPredictionLedgerOnce(game, incoming) {
+async function syncPredictionLedgerOnce(game, incoming, env) {
+  const auth = await firebaseAuthHeaders(env);
   if (!["30s", "1m"].includes(game)) throw new Error("Invalid prediction timeframe");
   const base = FIREBASE + "/universal-game-analyzer/";
   const historyUrl = base + "history/wingo_" + game + ".json";
@@ -1225,8 +1297,8 @@ async function syncPredictionLedgerOnce(game, incoming) {
   const bsLockUrl = base + "predictions/locked_bs/" + game + "/byPeriod.json";
   const perfUrl = base + "predictions/performance/" + game + "/byPeriod.json";
   const [historyResponse, lockResponse, bsLockResponse, perfResponse] = await Promise.all([
-    fetchFirebaseReadWithRetry(historyUrl, { headers: { "Accept": "application/json" } }),
-    fetchFirebaseReadWithRetry(lockUrl, { headers: { "X-Firebase-ETag": "true" } }),
+    fetchFirebaseReadWithRetry(historyUrl, { headers: { ...auth, "Accept": "application/json" } }),
+    fetchFirebaseReadWithRetry(lockUrl, { headers: { ...auth, "X-Firebase-ETag": "true" } }),
     fetchFirebaseReadWithRetry(bsLockUrl, { headers: { "X-Firebase-ETag": "true" } }),
     fetchFirebaseReadWithRetry(perfUrl, { headers: { "X-Firebase-ETag": "true" } })
   ]);
@@ -1372,7 +1444,7 @@ async function syncPredictionLedgerOnce(game, incoming) {
   }
   if (Object.keys(bsLockPatch).length) {
     const saved = await fetchFirebaseReadWithRetry(bsLockUrl, {
-      method: "PUT", headers: { "Content-Type": "application/json", "If-Match": bsLockEtag },
+      method: "PUT", headers: { ...auth, "Content-Type": "application/json", "If-Match": bsLockEtag },
       body: JSON.stringify({ ...bsLockObject, ...bsLockPatch })
     });
     if (saved.status === 412) throw new Error("Cloud BIG_SMALL ledger changed concurrently; retry");
@@ -1380,7 +1452,7 @@ async function syncPredictionLedgerOnce(game, incoming) {
   }
   if (Object.keys(lockPatch).length) {
     const saved = await fetchFirebaseReadWithRetry(lockUrl, {
-      method: "PUT", headers: { "Content-Type": "application/json", "If-Match": lockEtag },
+      method: "PUT", headers: { ...auth, "Content-Type": "application/json", "If-Match": lockEtag },
       body: JSON.stringify({ ...lockObject, ...lockPatch })
     });
     if (saved.status === 412) throw new Error("Cloud locked ledger changed concurrently; retry");
@@ -1388,7 +1460,7 @@ async function syncPredictionLedgerOnce(game, incoming) {
   }
   if (Object.keys(perfPatch).length) {
     const saved = await fetchFirebaseReadWithRetry(perfUrl, {
-      method: "PUT", headers: { "Content-Type": "application/json", "If-Match": perfEtag },
+      method: "PUT", headers: { ...auth, "Content-Type": "application/json", "If-Match": perfEtag },
       body: JSON.stringify({ ...perfObject, ...perfPatch })
     });
     if (saved.status === 412) throw new Error("Cloud performance ledger changed concurrently; retry");
@@ -1396,9 +1468,9 @@ async function syncPredictionLedgerOnce(game, incoming) {
   }
   if (Object.keys(lockPatch).length || Object.keys(bsLockPatch).length || Object.keys(perfPatch).length) {
     const [verifyLockResponse, verifyBsLockResponse, verifyPerfResponse] = await Promise.all([
-      fetchFirebaseReadWithRetry(lockUrl, { cache: "no-store" }),
-      fetchFirebaseReadWithRetry(bsLockUrl, { cache: "no-store" }),
-      fetchFirebaseReadWithRetry(perfUrl, { cache: "no-store" })
+      fetchFirebaseReadWithRetry(lockUrl, { cache: "no-store", headers: auth }),
+      fetchFirebaseReadWithRetry(bsLockUrl, { cache: "no-store", headers: auth }),
+      fetchFirebaseReadWithRetry(perfUrl, { cache: "no-store", headers: auth })
     ]);
     if (!verifyLockResponse.ok || !verifyBsLockResponse.ok || !verifyPerfResponse.ok)
       throw new Error("Cloud write verification read failed");
@@ -1431,11 +1503,11 @@ async function syncPredictionLedgerOnce(game, incoming) {
 
 // Retry complete ETag transactions after concurrent device/tab writes.
 // Each retry re-reads the current Firebase values and ETags before patching.
-async function syncPredictionLedger(game, incoming) {
+async function syncPredictionLedger(game, incoming, env) {
   let lastError = null;
   for (let attempt = 1; attempt <= 3; attempt++) {
     try {
-      return await syncPredictionLedgerOnce(game, incoming);
+      return await syncPredictionLedgerOnce(game, incoming, env);
     } catch (error) {
       lastError = error;
       const message = String(error && error.message || error || "");
@@ -1520,8 +1592,9 @@ export default {
       try {
         if (!["30s", "1m"].includes(game)) throw new Error("Invalid strategy history timeframe");
         const url = FIREBASE + "/universal-game-analyzer/strategy_predictions/" + game + "/byId.json";
+        const auth = await firebaseAuthHeaders(env);
         const response = await fetchFirebaseReadWithRetry(url, {
-          headers: { "Accept": "application/json" }
+          headers: { ...auth, "Accept": "application/json" }
         });
         if (!response.ok) throw new Error("Firebase strategy snapshot HTTP " + response.status);
         const stored = await response.json();
@@ -1543,7 +1616,7 @@ export default {
         const body = JSON.parse(bodyText || "{}");
         if (!Array.isArray(body.rows) || body.rows.length > 200)
           throw new Error("Strategy history batch must contain at most 200 rows");
-        const result = await syncStrategyHistory(game, body.rows);
+        const result = await syncStrategyHistory(game, body.rows, env);
         return Response.json({ ok: true, game, ...result }, { headers });
       } catch (error) {
         return Response.json({ ok: false, game,
@@ -1556,7 +1629,7 @@ export default {
         return Response.json({ ok: false, error: "Origin not allowed" }, { status: 403, headers });
       const game = requestUrl.searchParams.get("game") || "";
       try {
-        return Response.json(await readPredictionSnapshot(game), { headers });
+        return Response.json(await readPredictionSnapshot(game, env), { headers });
       } catch (error) {
         return Response.json({ ok: false, game,
           error: String(error.message || error).slice(0, 240) }, { status: 502, headers });
@@ -1570,7 +1643,7 @@ export default {
         const size = Number(request.headers.get("Content-Length") || 0);
         if (size > 524288) throw new Error("Payload too large");
         const body = await request.json();
-        const result = await syncPredictionLedger(game, body);
+        const result = await syncPredictionLedger(game, body, env);
         return Response.json(result, { headers });
       } catch (error) {
         return Response.json({ ok: false, game,

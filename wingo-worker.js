@@ -1161,7 +1161,8 @@ function normalizeStrategyHistoryRow(game, raw) {
   if (!strategyId) return null;
   const id = timeframe + "|" + period + "|" + encodeURIComponent(strategyId);
   const legacyId = "legacy|" + id;
-  if (String(raw.id || "") !== id && String(raw.id || "") !== legacyId) return null;
+  const recordId = String(raw.id || "");
+  if (recordId !== id && recordId !== legacyId) return null;
   const predicted = String(raw.predicted ?? "").trim().toUpperCase();
   const validPrediction = market === "NUMBER" ? /^[0-9]$/.test(predicted) :
     market === "BIG_SMALL" ? /^(BIG|SMALL)$/.test(predicted) :
@@ -1185,7 +1186,7 @@ function normalizeStrategyHistoryRow(game, raw) {
   const createdAt = Date.parse(raw.createdAt || "");
   const settledAt = Date.parse(raw.settledAt || "");
   return {
-    id, timeframe, period, market, strategyId,
+    id: recordId, timeframe, period, market, strategyId,
     strategyName: String(raw.strategyName || "Unnamed strategy").slice(0, 120),
     predicted, actual: raw.actual == null ? null : String(raw.actual).slice(0, 40),
     actualNumber, status,

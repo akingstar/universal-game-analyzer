@@ -1074,7 +1074,11 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /latestLiveWingoRecordsByTimeframe\[tf\] = liveRecords/);
   assert.match(source, /latestWingoRecordsByTimeframe\[tf\] = analyticsRecords/);
   assert.match(source, /latestLiveWingoRecordsByTimeframe\[tf\] = \[\]/);
-  assert.match(source, /const retainedHistory = Array\.isArray\(latestWingoRecordsByTimeframe\[tf\]\)/);
+  assert.match(source, /Always recover the complete append-only Firebase archive for analysis/);
+  assert.match(source, /function fetchWingoArchivedHistory\(tf\)[\s\S]*?FIREBASE_DATABASE_URL[\s\S]*?mergeWingoRecords\(rows\)/,
+    "analytics must read the complete Firebase archive, not only the live upstream page");
+  assert.match(source, /archivedOnFailure = await settleWithin\(\s*fetchWingoArchivedHistory\(tf\)/);
+  assert.match(source, /const retainedHistory = mergeWingoRecords\(\s*archivedOnFailure/);
   assert.match(source, /st\.n - st\.hits/);
   assert.match(source, /<th class="px-2 py-1">Losses<\/th>/);
   const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
@@ -1118,6 +1122,16 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /liveFeedReady &&\s*bsAgreement\.source === "STRATEGY SHARE"[\s\S]*?topHist\.next === winSide && curBest\.next === winSide/);
   assert.match(source, /AUTO SITUATION MAP · REGIME-SPECIFIC HISTORICAL HIT RATE \(NOT VOTE SHARE\)/);
   assert.match(source, /const strategyAgreement = calculateWingoConsensusWeightage\(activeDisplayCards, valid\)/);
+  assert.match(source, /const cards = normalizedDisplayPool;/, "all strategy analyses must be rendered, including weak and unvalidated entries");
+  assert.match(source, /renderWingoConsensusPanel\(activeDisplayCards, valid/);
+  assert.match(source, /const activeSignals = activeDisplayCards\.filter/);
+  assert.match(source, /all strategy\/market analyses visible/);
+  assert.match(source, /\.reverse\(\);\s*\/\/ Analyze the entire append-only archived history/);
+  assert.doesNotMatch(source, /\.slice\(-\(tfKey === "1m" \? 1440 : 2880\)\)/);
+  assert.match(source, /Always recover the complete append-only Firebase archive for analysis/);
+  assert.match(source, /archivedOnFailure = await settleWithin\(\s*fetchWingoArchivedHistory\(tf\)/);
+
+
   assert.ok(source.includes("BEST HISTORY PICK: ${winSide || estimatedPicks.size}"));
   assert.ok(source.includes("${formatWingoPct(winningPct)}"));
   assert.ok(source.includes("${winningVotes}/${totalVotes}"));
@@ -1198,7 +1212,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(app, /sourceMeta\.stale === true/);
   assert.match(app, /original feed only · live calls paused/);
   assert.match(app, /latestWingoRecordsByTimeframe\[tf\] = analyticsRecords/);
-  assert.match(app, /const retainedHistory = Array\.isArray\(latestWingoRecordsByTimeframe\[tf\]\)/);
+  assert.match(app, /const retainedHistory = mergeWingoRecords\(\s*archivedOnFailure/);
   assert.doesNotMatch(app, /loadSavedWingoHistory|saveWingoHistory|__fbCache|__wingoStaleUpstreamRecordsByTimeframe/);
 }
 
@@ -1321,7 +1335,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.ok(source.includes("const agreement = strategyAgreement;"));
   assert.ok(source.includes("number.textContent = predictedNumber + \" · \" + formatWingoPct(numberPct)"));
   assert.ok(source.includes("color.textContent = predictedColour + \" · \" + formatWingoPct(colourPct)"));
-  assert.ok(source.includes("renderWingoConsensusPanel(cards, valid"));
+  assert.ok(source.includes("renderWingoConsensusPanel(activeDisplayCards, valid"));
   assert.ok(source.includes("feedEstimateStatus"));
   assert.ok(source.includes("estimateOnly: true"));
   assert.ok(!source.includes("No number frequency data available"));
@@ -1526,7 +1540,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(source, /latestLiveWingoRecordsByTimeframe\[tf\] = liveRecords/);
   assert.match(source, /latestWingoRecordsByTimeframe\[tf\] = analyticsRecords/);
   assert.match(source, /getLockedWingoPrediction\(tf, analyticsRecords, trustedLiveRecords\)/);
-  assert.match(source, /const retainedHistory = Array\.isArray\(latestWingoRecordsByTimeframe\[tf\]\)/);
+  assert.match(source, /const retainedHistory = mergeWingoRecords\(\s*archivedOnFailure/);
 }
 
 // Live feed readiness is derived from verified Worker metadata; missing state cannot break dashboard rendering.

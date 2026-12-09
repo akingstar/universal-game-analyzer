@@ -845,14 +845,16 @@ async function saveWingoHistory(tf, records) {
   assert.ok(summary.byPeriod.has("105"), "Validated NUMBER calls must also contribute their saved BIG/SMALL outcome");
 }
 
-// Unvalidated models must not publish user-facing predictions or actionable accuracy.
+// Historical estimates are always recorded; signal approval remains a separate flag.
 {
   const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
-  assert.match(source, /if \(modelResult\.signalAllowed === true\)/);
+  assert.match(source, /if \(Number\.isInteger\(modelResult\.number\)/);
   assert.match(source, /item\.signalAllowed !== true/);
   assert.match(source, /market: "NUMBER"/);
   assert.match(source, /VALIDATED NUMBER LEDGER/);
   assert.match(source, /RESEARCH ONLY · NOT SIGNAL-APPROVED/);
+  assert.match(source, /NUMBER PASS \\${numPass} · FAIL \\${numFail}/);
+  assert.match(source, /TOP-3 PASS \\${t3Pass} · FAIL \\${t3Fail}/);
   assert.match(source, /assertFreshWingoClientRecords\(tf, liveRecords, sourceMeta\)/);
   assert.match(source, /freshnessStatus !== "rounds-advancing"/);
   assert.match(source, /__wingoRefreshQueuedByTimeframe/);
@@ -1462,7 +1464,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(source, /const analyticsRecords = mergeWingoRecords\(archivedRecords, liveRecords\)/);
   assert.match(source, /latestLiveWingoRecordsByTimeframe\[tf\] = liveRecords/);
   assert.match(source, /latestWingoRecordsByTimeframe\[tf\] = analyticsRecords/);
-  assert.match(source, /getLockedWingoPrediction\(tf, liveRecords, trustedLiveRecords\)/);
+  assert.match(source, /getLockedWingoPrediction\(tf, analyticsRecords, trustedLiveRecords\)/);
   assert.match(source, /const retainedHistory = Array\.isArray\(latestWingoRecordsByTimeframe\[tf\]\)/);
 }
 

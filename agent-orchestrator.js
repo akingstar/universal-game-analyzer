@@ -168,7 +168,7 @@
     for(const row of matches){
       const hit=root.WingoAgentModels?root.WingoAgentModels.hit(row.predicted,actualNumber,market):
         (market==="NUMBER"?Number(row.predicted)===actualNumber:market==="BIG_SMALL"?row.predicted===(actualNumber>=5?"BIG":"SMALL"):row.predicted==="VIOLET"?(actualNumber===0||actualNumber===5):row.predicted==="RED"?actualNumber%2===0:actualNumber%2===1);
-      const actual=market==="NUMBER"?String(actualNumber):market==="BIG_SMALL"?(actualNumber>=5?"BIG":"SMALL"):actualNumber%2===0?"RED":"GREEN";
+      const actual=root.WingoDataContract?root.WingoDataContract.actualLabel(actualNumber,market):(market==="NUMBER"?String(actualNumber):market==="BIG_SMALL"?(actualNumber>=5?"BIG":"SMALL"):actualNumber===0?"RED/VIOLET":actualNumber===5?"GREEN/VIOLET":actualNumber%2===0?"RED":"GREEN");
       const prior=all.filter(x=>x.agentId===row.agentId&&x.timeframe===timeframe&&x.market===market&&x.period!==target&&(x.status==="HIT"||x.status==="MISS"))
         .sort((a,b)=>BigInt(a.period)>BigInt(b.period)?-1:1)[0];
       const notes=[],signals=row.signals||{};

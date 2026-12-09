@@ -4,7 +4,7 @@ const registry=root.WingoAgentRegistry,orchestrator=root.WingoAgentOrchestrator,
 if(!root.document||!registry||!orchestrator)return;
 const $=id=>root.document.getElementById(id);
 const esc=value=>String(value==null?"—":value).replace(/[&<>"']/g,ch=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch]));
-let selectedAgent="frequency",detailStatusFilter="",scope={timeframe:"30s",market:"BIG_SMALL"},cachedRows=[],lastStats=[];
+let selectedAgent="frequency",detailStatusFilter="",scope={timeframe:"30s",market:"BIG_SMALL"},cachedRows=[],lastStats=[],liveMetricsCache={};
 function fallbackBaseline(market){return market==="NUMBER"?.1:.5;}
 function holdoutStats(rows){
  const stats=registry.AGENTS.map(agent=>{
@@ -41,12 +41,12 @@ function renderLeaderboard(live){
  const host=$("agentLeaderboard");if(!host)return;host.replaceChildren();
  const stats=lastStats;
  stats.forEach(item=>{
-  const p=live[item.id],active=Boolean(p&&p.sampleSize>=100&&p.wilsonLower!==null&&p.wilsonLower>p.baseline&&p.adjustedP<.05);
+  const p=live[item.id],active=Boolean(p&&p.sampleSize>=100&&p.wilsonLower!==null&&p.wilsonLower>p.baseline&&p.adjustedP<.05),paused=Boolean(root.document.hidden);
   const rate=item.score&&item.score.sampleSize?item.score.hitRate:null;
   const button=root.document.createElement("button");button.type="button";
   button.className="min-w-0 rounded-lg border border-emerald-900 bg-slate-950 p-2 text-left hover:border-cyan-500";
   const title=root.document.createElement("span");title.className="block truncate text-[10px] font-bold text-emerald-300";title.textContent=item.name;
-  const state=root.document.createElement("span");state.className="mt-1 block text-[9px] "+(active?"text-emerald-300":"text-amber-300");state.textContent=active?"ACTIVE · PREDICT":"NO EDGE · SKIP";
+  const state=root.document.createElement("span");state.className="mt-1 block text-[9px] "+(active?"text-emerald-300":"text-amber-300");state.textContent=paused?"PAUSED":active?"ACTIVE · PREDICT":"NO EDGE · SKIP";
   const metric=root.document.createElement("span");metric.className="mt-1 block text-[9px] text-slate-500";metric.textContent="HOLDOUT "+(rate===null?"—":(rate*100).toFixed(1)+"%")+" · n="+(item.score?.sampleSize||0);
   button.append(title,state,metric);button.addEventListener("click",()=>openAgent(item.id));host.appendChild(button);
  });
@@ -62,13 +62,14 @@ function openAgent(id){
  const hold=rows.filter(r=>r.evaluationSet==="FINAL_HOLDOUT"&&(r.status==="HIT"||r.status==="MISS"));
  const baseline=hold.length?hold.reduce((s,r)=>s+(Number(r.baseline)||fallbackBaseline(scope.market)),0)/hold.length:fallbackBaseline(scope.market);
  const hits=hold.filter(r=>r.hit===true).length,misses=hold.length-hits,rate=hold.length?hits/hold.length:null;
- const stat=lastStats.find(s=>s.id===id),metrics=stat&&stat.score,liveN=rows.filter(r=>r.evaluationSet==="LIVE_OOS"&&(r.status==="HIT"||r.status==="MISS")).length;
+ const stat=lastStats.find(s=>s.id===id),metrics=stat&&stat.score,liveMetric=liveMetricsCache[id],active=Boolean(liveMetric&&liveMetric.sampleSize>=100&&liveMetric.wilsonLower!==null&&liveMetric.wilsonLower>liveMetric.baseline&&liveMetric.adjustedP<.05),nextRow=rows.filter(r=>r.predicted!==null&&r.predicted!==undefined&&(r.status==="PENDING"||r.status==="SKIP")).sort((a,b)=>(Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0))[0],liveN=rows.filter(r=>r.evaluationSet==="LIVE_OOS"&&(r.status==="HIT"||r.status==="MISS")).length;
  const streak=streakSummary(hold),windowRate=n=>{const sample=hold.slice(-n);return sample.length?(sample.filter(r=>r.hit===true).length/sample.length*100).toFixed(1)+"% · n="+sample.length:"—";};
  const history=rows.slice().sort((a,b)=>BigInt(a.period)<BigInt(b.period)?1:-1).slice(0,100).filter(r=>!detailStatusFilter||r.status===detailStatusFilter);
  const post=history.find(r=>r.postMortem)?.postMortem;
  const table=history.map(r=>'<tr class="border-t border-slate-800"><td class="p-2 text-[9px]">'+esc(r.period)+'</td><td class="p-2 text-[10px]">'+esc(r.predicted)+'</td><td class="p-2 text-[10px]">'+esc(r.actual)+'</td><td class="p-2 text-[9px]">'+esc(r.status)+'</td><td class="p-2 text-[9px]">'+esc(r.action)+'</td><td class="p-2 text-[9px]">'+(r.confidence==null?"—":(r.confidence*100).toFixed(1)+"%")+'</td></tr>').join("");
  host.innerHTML=
- '<div class="flex flex-wrap items-start justify-between gap-2"><div><h3 class="text-xs font-extrabold text-cyan-300">'+esc(agent.name)+'</h3><p class="mt-1 text-[9px] text-slate-500">'+esc(scope.market)+' · '+esc(scope.timeframe)+'</p></div><span class="text-[10px] '+(metrics?.eligible?"text-emerald-300":"text-amber-300")+'">'+(metrics?.eligible?"ACTIVE":"NO EDGE · SKIP")+'</span></div>'+
+ '<div class="flex flex-wrap items-start justify-between gap-2"><div><h3 class="text-xs font-extrabold text-cyan-300">'+esc(agent.name)+'</h3><p class="mt-1 text-[9px] text-slate-500">'+esc(scope.market)+' · '+esc(scope.timeframe)+'</p></div><span class="text-[10px] '+(root.document.hidden||!active?"text-amber-300":"text-emerald-300")+'">'+(root.document.hidden?"PAUSED":active?"ACTIVE · PREDICT":"NO EDGE · SKIP")+'</span></div>'+
+ '<div class="mt-3 rounded-lg border border-cyan-900 bg-slate-950 p-3"><div class="flex items-center justify-between gap-2"><span class="text-[9px] font-bold text-cyan-300">NEXT CANDIDATE</span><span class="text-[9px] font-bold '+(nextRow?.action==="PREDICT"?"text-emerald-300":"text-amber-300")+'">'+esc(nextRow?.action||"SKIP")+'</span></div><div class="mt-1 text-base font-black text-emerald-300">'+esc(nextRow?.predicted||"—")+'</div><p class="mt-1 text-[9px] text-slate-400">Model estimate '+(nextRow?.confidence==null?"—":(nextRow.confidence*100).toFixed(1)+"%")+' · not accuracy · Pattern '+esc(nextRow?.patternBadge||"—")+'</p></div>'+
  '<div class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">'+
  '<div class="rounded bg-slate-900 p-2"><div class="text-[9px] text-slate-500">HOLDOUT HIT RATE</div><b class="text-sm text-emerald-300">'+(rate===null?"—":(rate*100).toFixed(1)+"%")+'</b></div>'+
  '<div class="rounded bg-slate-900 p-2"><div class="text-[9px] text-slate-500">HIT / MISS</div><b class="text-sm">'+hits+' / '+misses+'</b></div>'+
@@ -84,7 +85,7 @@ function openAgent(id){
  '<p class="mt-2 text-[9px] text-slate-400">Wilson 95%: '+(metrics?.wilsonLower==null?"—":(metrics.wilsonLower*100).toFixed(1)+"% – "+(metrics.wilsonUpper*100).toFixed(1)+"%")+' · Baseline '+(baseline*100).toFixed(1)+'% · Holm-adjusted p '+(metrics?.adjustedP==null?"—":metrics.adjustedP.toFixed(4))+'</p>'+
  '<p class="mt-2 text-[9px] text-slate-400">Methods: '+esc(agent.methods.join(" · "))+'</p>'+
  '<p class="mt-2 text-[9px] text-cyan-300">POST-MORTEM: '+esc(post?.summary||"No settled prediction post-mortem yet.")+'</p>'+
- '<p class="mt-1 text-[9px] text-slate-500">LEARNED: '+esc(post?.learningSummary||"No learning update until a trusted result settles.")+'</p>'+
+ '<p class="mt-1 text-[9px] text-slate-500">LEARNED: '+esc(post?.learningSummary||"No learning update until a trusted result settles.")+'</p>'+\n '<p class="mt-1 text-[9px] text-slate-500">SIGNALS: '+esc(post?.signals?JSON.stringify(post.signals).slice(0,500):"No signal audit yet.")+'</p>'+
  '<div class="mt-3 flex items-center justify-between gap-2"><label for="agentDetailFilterStatus" class="text-[9px] text-slate-400">HISTORY FILTER</label><select id="agentDetailFilterStatus" class="rounded border border-slate-700 bg-slate-900 p-1 text-[9px] text-slate-200"><option value="">ALL</option><option value="HIT">HIT</option><option value="MISS">MISS</option><option value="PENDING">PENDING</option><option value="SKIP">SKIP</option></select></div>'+
  '<div class="mt-2 overflow-x-auto"><table class="w-full min-w-[500px] text-left"><thead><tr class="text-slate-500 text-[9px]"><th class="p-2">PERIOD</th><th class="p-2">PREDICTED</th><th class="p-2">ACTUAL</th><th class="p-2">RESULT</th><th class="p-2">ACTION</th><th class="p-2">MODEL EST.</th></tr></thead><tbody>'+table+'</tbody></table></div>';
  const filter=$("agentDetailFilterStatus");if(filter){filter.value=detailStatusFilter;filter.addEventListener("change",()=>{detailStatusFilter=filter.value;openAgent(id);});}
@@ -102,7 +103,7 @@ function renderHistory(){
 async function refresh(){
  try{
   cachedRows=await orchestrator.readAll();lastStats=holdoutStats(cachedRows);
-  const live=await orchestrator.buildPerformance(scope.timeframe,scope.market);
+  const live=await orchestrator.buildPerformance(scope.timeframe,scope.market);liveMetricsCache=live;
   renderLeaderboard(live);openAgent(selectedAgent);renderHistory();
  }catch(error){const log=$("agentLog");if(log)log.textContent="Agent ledger unavailable: "+String(error.message||error);}
 }
@@ -122,6 +123,7 @@ function init(){
  if(historyStatus)historyStatus.addEventListener("change",renderHistory);
  if(historyExport)historyExport.addEventListener("click",()=>downloadCsv(cachedRows.filter(r=>r.agentId!=="__seal__"),"wingo-agent-history.csv"));
  root.addEventListener("wingo-agent-result",event=>{const data=event.detail||{};if(data.agentId==="master"||data.type==="SETTLED"||data.type==="DAILY_SELECTION_COMPLETE")refresh();});
+ root.document.addEventListener("visibilitychange",()=>refresh());
  orchestrator.create("./agent-worker.js",2);refresh();
 }
 if(root.document.readyState==="loading")root.document.addEventListener("DOMContentLoaded",init,{once:true});else init();

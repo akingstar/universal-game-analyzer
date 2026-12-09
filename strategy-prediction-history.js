@@ -106,7 +106,7 @@
       if (!market || !predicted) return;
       const strategyName = String(card.name || "Unnamed strategy").trim().slice(0, 120);
       const suppliedId = String(card.strategyId || card.id || "").trim();
-      const strategyId = market + "|" + (suppliedId || strategyName.toLowerCase());
+      const strategyId = suppliedId || (market + "|" + strategyName.toLowerCase());
       const id = timeframe + "|" + period + "|" + encodeURIComponent(strategyId);
       const sampleSize = card.tested === null || card.tested === undefined || card.tested === "" ? NaN : Number(card.tested);
       const hitRate = card.rate === null || card.rate === undefined || card.rate === "" ? NaN : Number(card.rate);

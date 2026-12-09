@@ -72,6 +72,7 @@
     const votes=[...batch.results.values()];
     const master=root.WingoAgentModels?root.WingoAgentModels.judge(votes,performance,batch.market,Date.now()):
       {agentId:"master",prediction:null,confidence:null,status:"NO_EDGE",action:"SKIP",reason:"JUDGE_UNAVAILABLE"};
+    master.patternBadge=batch.results.get("pattern-echo")?.patternBadge||null;
     const row={id:key+"|master",timeframe:batch.timeframe,market:batch.market,period:batch.period,agentId:"master",
       predicted:master.prediction,confidence:master.confidence,confidenceType:"OOS_WEIGHTED_VOTE",
       baseline:master.prediction&&root.WingoAgentModels?root.WingoAgentModels.baseline(master.prediction,batch.market):null,

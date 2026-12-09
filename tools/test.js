@@ -870,7 +870,7 @@ async function saveWingoHistory(tf, records) {
   const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
   const escapeStart = source.indexOf("function escapeHtml(");
   const sanitizeStart = source.indexOf("function __sanitizeCardMetrics(");
-  const sanitizeEnd = source.indexOf("\nlet martingaleSimulationCache", sanitizeStart);
+  const sanitizeEnd = source.indexOf("\nwindow.__strategyHtmlCache", sanitizeStart);
   const renderStart = source.indexOf("function renderStratPageHtml(");
   const renderEnd = source.indexOf("\nfunction turnStratPage", renderStart);
   assert.ok(escapeStart >= 0 && sanitizeStart > escapeStart && sanitizeEnd > sanitizeStart,

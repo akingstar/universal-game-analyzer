@@ -1124,10 +1124,10 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(app, /CLOUD AUTHORITATIVE/);
   assert.doesNotMatch(app, /const CLOUD_WRITES_ENABLED = true/);
   // Asset versions must change with dashboard code so clients cannot retain stale JS.
-  assert.match(html, /app\.js\?v=20261209-time-analysis2/);
-  assert.match(html, /pwa\.js\?v=20261209-time-analysis2/);
-  assert.match(pwa, /sw\.js\?v=20261209-time-analysis2/);
-  assert.match(sw, /quantterminal-v33-time-analysis-20261209/);
+  assert.match(html, /app\.js\?v=20261209-time-analysis3/);
+  assert.match(html, /pwa\.js\?v=20261209-time-analysis3/);
+  assert.match(pwa, /sw\.js\?v=20261209-time-analysis3/);
+  assert.match(sw, /quantterminal-v34-time-analysis-20261209/);
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
 
@@ -1627,7 +1627,7 @@ console.log("ALL REGRESSION TESTS PASSED");
   assert.match(source, /c\.signalSeq\.map/);
   assert.match(source, /renderWingoTimeAnalysis\(records, tfKey\)/);
   assert.match(source, /days\.size < 3 \|\| rows\.length < 300/);
-  assert.match(source, /Bonferroni-adjusted 99.79% Wilson lower-bound check/);
+  assert.match(source, /Bonferroni-adjusted 99.90% Wilson lower-bound check/);
   assert.match(source, /takeLabel\("BIG \/ SMALL", 40\)/);
   assert.match(source, /takeLabel\("COLOUR", 10\)/);
   assert.match(source, /takeLabel\("NUMBER \(0–9\)", 10\)/);

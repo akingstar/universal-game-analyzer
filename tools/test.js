@@ -1532,7 +1532,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
 {
   const vm = require("vm");
   const app = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
-  const start = app.indexOf("function getLockedWingoPrediction(");
+  const start = app.indexOf("function selectWingoSizePredictionModel(");
   const end = app.indexOf("\nwindow.__predHistoryFilter", start);
   assert.ok(start >= 0 && end > start, "Locked prediction function not found");
   const fn = app.slice(start, end);
@@ -1583,7 +1583,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   const bsSeed = { "30s": [
     { period: "261", number: 7, market: "NUMBER", status: "PENDING", signalAllowed: false },
     { period: "261", number: 7, size: "BIG", market: "BIG_SMALL", status: "PENDING",
-      signalAllowed: false, model: "history-v8-research", createdAt: new Date().toISOString() }
+      signalAllowed: false, model: "size-v1-frequency", createdAt: new Date().toISOString() }
   ] };
   const bsStore = new Map([["wingo_locked_predictions_v1", JSON.stringify(bsSeed)]]);
   const bsSandbox = {
@@ -1604,8 +1604,14 @@ fs.rmSync(tmp, { recursive: true, force: true });
   const bsResult = bsSandbox.getLocked("30s",
     Array.from({length:260},(_,i)=>({period:String(260-i),number:(260-i)%10})),
     [{period:"261",number:3}]);
-  assert.ok(bsResult.history.some(x => x.period === "261" &&
-    x.market === "BIG_SMALL" && x.status === "MISS" && x.actualSize === "SMALL"),
-    "BIG_SMALL settlement must compare size, not exact number");
+  const settledBs = bsResult.history.find(x => x.period === "261" && x.market === "BIG_SMALL");
+  assert.ok(settledBs && ["BIG", "SMALL"].includes(settledBs.size) &&
+    settledBs.status === (settledBs.size === "SMALL" ? "MATCH" : "MISS") &&
+    settledBs.actualSize === "SMALL" && String(settledBs.model).startsWith("size-v1-"),
+    "Independent BIG_SMALL model must settle by size, not exact number");
+  assert.match(app, /function selectWingoSizePredictionModel\(records\)/);
+  assert.match(app, /selectWingoSizePredictionModel\(valid\)/);
+  assert.doesNotMatch(app.slice(app.indexOf("// Separate BIG/SMALL market estimate"), app.indexOf("window.__predHistoryFilter")),
+    /selectWingoPredictionModel\(valid\)/);
 }
 console.log("ALL REGRESSION TESTS PASSED");

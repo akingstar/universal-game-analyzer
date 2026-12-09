@@ -1761,6 +1761,97 @@ async function syncWingoPredictionCloud(tf) {
     }
 }
 
+function selectWingoSizePredictionModel(records) {
+    // Independent binary BIG/SMALL model. It trains only on historical size
+    // outcomes and never reads the exact-number model's predictions or scores.
+    const byPeriod = new Map();
+    const conflicts = new Set();
+    for (const record of Array.isArray(records) ? records : []) {
+        if (!record || !/^\d+$/.test(String(record.period ?? ""))) continue;
+        const number = wingoActualNumber(record.number);
+        if (number === null) continue;
+        const period = BigInt(String(record.period)).toString();
+        const size = number >= 5 ? "BIG" : "SMALL";
+        if (conflicts.has(period)) continue;
+        const old = byPeriod.get(period);
+        if (old && old !== size) {
+            byPeriod.delete(period);
+            conflicts.add(period);
+        } else if (!old) byPeriod.set(period, size);
+    }
+    const series = [...byPeriod.entries()]
+        .sort((a, b) => BigInt(a[0]) < BigInt(b[0]) ? -1 : 1)
+        .map(([, size]) => size);
+    const methods = ["frequency", "recency", "transition", "markov2"];
+    const predict = (history, method) => {
+        if (!history.length) return "BIG";
+        const scores = { BIG: 0, SMALL: 0 };
+        if (method === "frequency") {
+            history.slice(-40).forEach(size => { scores[size]++; });
+        } else if (method === "recency") {
+            history.slice(-20).forEach((size, i, rows) => {
+                scores[size] += Math.pow(0.82, rows.length - 1 - i);
+            });
+        } else if (method === "transition") {
+            const last = history[history.length - 1];
+            for (let i = 0; i < history.length - 1; i++) {
+                if (history[i] === last) scores[history[i + 1]]++;
+            }
+            if (!scores.BIG && !scores.SMALL) {
+                history.slice(-20).forEach(size => { scores[size]++; });
+            }
+        } else {
+            const a = history[history.length - 1];
+            const b = history.length > 1 ? history[history.length - 2] : null;
+            for (let i = 0; i < history.length - 2; i++) {
+                if (history[i] === b && history[i + 1] === a) scores[history[i + 2]]++;
+            }
+            if (!scores.BIG && !scores.SMALL) {
+                history.slice(-20).forEach(size => { scores[size]++; });
+            }
+        }
+        if (scores.BIG === scores.SMALL) return history[history.length - 1];
+        return scores.BIG > scores.SMALL ? "BIG" : "SMALL";
+    };
+    const split = Math.max(30, Math.floor(series.length * 0.8));
+    const training = {};
+    const validation = {};
+    for (const method of methods) {
+        let trainWins = 0, trainTests = 0, validWins = 0, validTests = 0;
+        for (let i = 30; i < split; i++) {
+            trainTests++;
+            if (predict(series.slice(0, i), method) === series[i]) trainWins++;
+        }
+        for (let i = split; i < series.length; i++) {
+            validTests++;
+            if (predict(series.slice(0, i), method) === series[i]) validWins++;
+        }
+        training[method] = { wins: trainWins, tested: trainTests,
+            accuracy: trainTests ? trainWins / trainTests * 100 : 50 };
+        validation[method] = { wins: validWins, tested: validTests,
+            accuracy: validTests ? validWins / validTests * 100 : 50 };
+    }
+    const selected = methods.sort((a, b) =>
+        training[b].accuracy - training[a].accuracy ||
+        training[b].tested - training[a].tested
+    )[0] || "frequency";
+    const result = validation[selected];
+    const score = result.accuracy;
+    return {
+        size: predict(series, selected),
+        method: selected,
+        tested: result.tested,
+        validationScore: score,
+        trainingAccuracy: training[selected].accuracy,
+        signalAllowed: result.tested >= 50 && score >= 60,
+        signalFilterReason: result.tested < 50
+            ? "WAIT: fewer than 50 independent BIG/SMALL validation tests"
+            : score < 60
+                ? "WAIT: independent BIG/SMALL validation below threshold"
+                : "Experimental historical estimate only; no proven predictive edge"
+    };
+}
+
 function getLockedWingoPrediction(tf, records, liveRecords) {
     let store = {};
     let storedRaw = null;
@@ -2253,17 +2344,18 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
             BigInt(item.period) === BigInt(nextPeriod)
         );
         if (!activeBs) {
-            const bsResult = selectWingoPredictionModel(valid);
-            if (Number.isInteger(bsResult.number) && bsResult.number >= 0 && bsResult.number <= 9) {
-                const predictedNumber = bsResult.number;
+            const bsResult = selectWingoSizePredictionModel(valid);
+            if (["BIG", "SMALL"].includes(bsResult.size)) {
+                // number is a schema-compatible placeholder only; market outcome
+                // and settlement are determined exclusively by the independent size model.
                 list.push({
                     period: nextPeriod, targetPeriod: nextPeriod,
                     auditVersion: 1, auditId: "bs:" + tf + ":" + nextPeriod + ":" + Date.now(),
                     sourceType: "LIVE_WORKER_HISTORY", experimental: true,
-                    market: "BIG_SMALL", number: predictedNumber,
-                    size: predictedNumber >= 5 ? "BIG" : "SMALL",
+                    market: "BIG_SMALL", number: bsResult.size === "BIG" ? 5 : 4,
+                    size: bsResult.size,
                     status: "PENDING", sampleSize: valid.length,
-                    model: "history-v8-" + bsResult.method,
+                    model: "size-v1-" + bsResult.method,
                     signalAllowed: bsResult.signalAllowed === true,
                     validationScore: bsResult.validationScore,
                     signalFilterReason: bsResult.signalFilterReason || "",
@@ -6145,8 +6237,7 @@ function renderWingoHistory(records) {
         ["B/S PASS", bsWins, "text-emerald-400"],
         ["B/S FAIL", bsLosses, "text-rose-400"],
         ["B/S ACCURACY", bsPercent + "%", "text-amber-300"],
-        ["B/S PENDING", bsWaiting, "text-amber-300"],
-        ["B/S NO CALL", bsNoCall, "text-slate-400"]
+        ["B/S PENDING", bsWaiting, "text-amber-300"]
     ].forEach(([label, value, color]) => {
         const cell = document.createElement("div");
         cell.className = "rounded-lg bg-slate-900 px-2 py-2 text-center";

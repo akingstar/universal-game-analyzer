@@ -1037,7 +1037,7 @@ async function syncPredictionLedger(game, incoming) {
       if (status !== "PENDING" ||
           (BigInt(period) <= BigInt(latestPeriod) || BigInt(period) > BigInt(latestPeriod) + 2n) ||
           raw.experimental !== true ||
-          !String(raw.model || "").startsWith("history-v8-") ||
+          !["history-v8-", "size-v1-"].some(prefix => String(raw.model || "").startsWith(prefix)) ||
           Number(raw.sampleSize) < 250 ||
           !Number.isFinite(Number(raw.validationScore)) ||
           Number(raw.validationScore) < 0 || Number(raw.validationScore) > 100) continue;
@@ -1054,8 +1054,7 @@ async function syncPredictionLedger(game, incoming) {
     const rawPeriod = String(raw.period ?? "");
     const number = workerActualDigit(raw.number);
     const size = String(raw.size || "").trim().toUpperCase();
-    if (!/^\d+$/.test(rawPeriod) || number === null || !["BIG", "SMALL"].includes(size) ||
-        (number >= 5 ? "BIG" : "SMALL") !== size) continue;
+    if (!/^\d+$/.test(rawPeriod) || number === null || !["BIG", "SMALL"].includes(size)) continue;
     const period = BigInt(rawPeriod).toString();
     const status = String(raw.status || "").toUpperCase();
     const existing = bsLockObject[period];

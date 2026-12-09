@@ -49,7 +49,7 @@
       const scored=root.WingoEvaluation?root.WingoEvaluation.score(own.map(r=>({predicted:r.hit?"H":"M",actual:"H",baseline:r.baseline})),own.map(r=>r.baseline)):null;
       return {agentId,...(scored||{sampleSize:0,wilsonLower:null,baseline:market==="NUMBER"?.1:.5,pValue:1}),lastSettledAt:own.reduce((m,r)=>Math.max(m,Date.parse(r.settledAt)||0),0)};
     });
-    const adjusted=root.WingoEvaluation?root.WingoEvaluation.holmAdjust(metrics.map(m=>({p:m.pValue==null?1:m.pValue}))):metrics.map(()=>1);
+    const adjusted=root.WingoEvaluation?root.WingoEvaluation.holmAdjust(metrics.map(m=>({p:m.pValue==null?1:m.pValue})),200):metrics.map(()=>1);
     metrics.forEach((m,i)=>{m.adjustedP=adjusted[i];});
     return Object.fromEntries(metrics.map(m=>[m.agentId,m]));
   }
@@ -115,8 +115,13 @@
     if(batches.has(key)||scheduledScopes.has(key))return{queued:0,skipped:true,reason:"DUPLICATE_PERIOD"};
     const existing=await readAll();
     if(existing.some(row=>row.timeframe===timeframe&&row.market===market&&row.period===target))return{queued:0,skipped:true,reason:"PERIOD_ALREADY_RECORDED"};
+    const seal=existing.find(row=>row.id==="HOLDOUT_SEAL|"+timeframe+"|"+market);
+    if(!seal||!seal.cutoffs||!seal.cutoffs.holdoutStartPeriod||!seal.cutoffs.holdoutEndPeriod)return{queued:0,skipped:true,reason:"FINAL_HOLDOUT_NOT_SEALED"};
     const performance=await buildPerformance(timeframe,market);
-    const rows=root.WingoAgentModels?root.WingoAgentModels.normalize(history):[];
+    const rows=root.WingoAgentModels?root.WingoAgentModels.normalize(history).filter(row=>{
+      const period=BigInt(row.period),start=BigInt(seal.cutoffs.holdoutStartPeriod),end=BigInt(seal.cutoffs.holdoutEndPeriod);
+      return period<start||period>end;
+    }):[];
     const batch={timeframe,market,period:target,results:new Map(),jobs:new Map()};
     const jobs=AGENT_IDS.map(agentId=>({id:++requestId,type:"PREDICT",agentId,timeframe,market,period:target,history:rows,performance}));
     jobs.forEach(job=>batch.jobs.set(job.agentId,job));
@@ -155,7 +160,7 @@
         const timeout=root.setTimeout(()=>{worker.terminate();resolve({error:"SELECTION_TIMEOUT"});},45000);
         worker.onmessage=event=>{root.clearTimeout(timeout);worker.terminate();resolve(event.data||{});};
         worker.onerror=()=>{root.clearTimeout(timeout);worker.terminate();resolve({error:"SELECTION_WORKER_ERROR"});};
-        worker.postMessage({id,type:"DAILY_EVALUATION",timeframe,market,history:snapshot});
+        worker.postMessage({id,type:"DAILY_EVALUATION",timeframe,market,history:snapshot,includeHoldout:!seal});
       });
       if(result.error)return{skipped:true,reason:result.error};
       if(result.type!=="DAILY_EVALUATION"||result.error)return{skipped:true,reason:result.error||"INVALID_SELECTION_RESULT"};

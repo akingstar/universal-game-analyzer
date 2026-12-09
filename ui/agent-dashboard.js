@@ -8,7 +8,7 @@ let selectedAgent="frequency",detailStatusFilter="",scope={timeframe:"30s",marke
 function fallbackBaseline(market){return market==="NUMBER"?.1:.5;}
 function holdoutStats(rows){
  const stats=registry.AGENTS.map(agent=>{
-  const own=rows.filter(r=>r.agentId===agent.id&&r.timeframe===scope.timeframe&&r.market===scope.market&&r.evaluationSet==="FINAL_HOLDOUT"&&(r.status==="HIT"||r.status==="MISS")).slice(-1200);
+  const own=rows.filter(r=>r.agentId===agent.id&&r.timeframe===scope.timeframe&&r.market===scope.market&&r.evaluationSet==="FINAL_HOLDOUT"&&(r.status==="HIT"||r.status==="MISS")).sort((a,b)=>BigInt(a.period)<BigInt(b.period)?-1:1).slice(-1200);
   const score=evaluation?evaluation.score(own.map(r=>({hit:r.hit===true,baseline:r.baseline})),own.length?own.map(r=>r.baseline??fallbackBaseline(scope.market)):fallbackBaseline(scope.market)):null;
   return{id:agent.id,name:agent.name,rows:own,score};
  });
@@ -59,7 +59,7 @@ function renderLeaderboard(live){
 function openAgent(id){
  selectedAgent=id;const agent=registry.getAgent(id),host=$("agentDetail");if(!agent||!host)return;
  const rows=cachedRows.filter(r=>r.agentId===id&&r.timeframe===scope.timeframe&&r.market===scope.market);
- const hold=rows.filter(r=>r.evaluationSet==="FINAL_HOLDOUT"&&(r.status==="HIT"||r.status==="MISS"));
+ const hold=rows.filter(r=>r.evaluationSet==="FINAL_HOLDOUT"&&(r.status==="HIT"||r.status==="MISS")).sort((a,b)=>BigInt(a.period)<BigInt(b.period)?-1:1);
  const baseline=hold.length?hold.reduce((s,r)=>s+(Number(r.baseline)||fallbackBaseline(scope.market)),0)/hold.length:fallbackBaseline(scope.market);
  const hits=hold.filter(r=>r.hit===true).length,misses=hold.length-hits,rate=hold.length?hits/hold.length:null;
  const stat=lastStats.find(s=>s.id===id),metrics=stat&&stat.score,liveMetric=liveMetricsCache[id],active=Boolean(liveMetric&&liveMetric.sampleSize>=100&&liveMetric.wilsonLower!==null&&liveMetric.wilsonLower>liveMetric.baseline&&liveMetric.adjustedP<.05),nextRow=rows.filter(r=>r.predicted!==null&&r.predicted!==undefined&&(r.status==="PENDING"||r.status==="SKIP")).sort((a,b)=>(Date.parse(b.createdAt)||0)-(Date.parse(a.createdAt)||0))[0],liveN=rows.filter(r=>r.evaluationSet==="LIVE_OOS"&&(r.status==="HIT"||r.status==="MISS")).length;

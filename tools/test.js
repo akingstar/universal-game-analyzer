@@ -849,7 +849,7 @@ async function saveWingoHistory(tf, records) {
 {
   const source = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
   assert.match(source, /if \(Number\.isInteger\(modelResult\.number\)/);
-  assert.match(source, /item\.signalAllowed !== true/);
+  assert.match(source, /typeof item\.signalAllowed !== "boolean"/);
   assert.match(source, /market: "NUMBER"/);
   assert.match(source, /VALIDATED NUMBER LEDGER/);
   assert.match(source, /RESEARCH ONLY · NOT SIGNAL-APPROVED/);

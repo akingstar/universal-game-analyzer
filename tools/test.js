@@ -1122,6 +1122,11 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /renderWingoConsensusPanel\(activeDisplayCards, valid/);
   assert.match(source, /const activeSignals = activeDisplayCards\.filter/);
   assert.match(source, /all strategy\/market analyses visible/);
+  assert.match(source, /\.reverse\(\);\s*\/\/ Analyze the entire append-only archived history/);
+  assert.doesNotMatch(source, /\.slice\(-\(tfKey === "1m" \? 1440 : 2880\)\)/);
+  assert.match(source, /Always recover the complete append-only Firebase archive for analysis/);
+  assert.match(source, /archivedOnFailure = await settleWithin\(\s*fetchWingoArchivedHistory\(tf\)/);
+
 
   assert.ok(source.includes("BEST HISTORY PICK: ${winSide || estimatedPicks.size}"));
   assert.ok(source.includes("${formatWingoPct(winningPct)}"));

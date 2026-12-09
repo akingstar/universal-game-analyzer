@@ -2052,7 +2052,7 @@ async function testIndexedDbStrategyHistory() {
   assert.match(app, /await window\.WingoStrategyHistory\.clear\(\)/,
     "Reset must clear IndexedDB strategy history before reload");
   const resetStart = app.indexOf("async function resetSession()");
-  const resetEnd = app.indexOf("\\nfunction exportState()", resetStart);
+  const resetEnd = app.indexOf(String.fromCharCode(10) + "function exportState()", resetStart);
   assert.ok(resetStart >= 0 && resetEnd > resetStart, "Reset function boundaries must be testable");
   const resetBlock = app.slice(resetStart, resetEnd);
   assert.ok(resetBlock.includes("WINGO_STATS_RESET_KEY"),

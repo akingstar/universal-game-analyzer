@@ -2726,7 +2726,7 @@ function getWingoColourEventPct(colour, digitPct) {
     return [...union].reduce((sum, digit) => sum + (Number(digitPct[digit]) || 0), 0);
 }
 
-function calculateWingoConsensusWeightage(cards, records) {
+function calculateStrategyAgreement(cards, records) {
     const validRows = (Array.isArray(records) ? records : [])
         .filter(row => row && /^\d+$/.test(String(row.period ?? row.issueNumber ?? "")) &&
             Number.isInteger(Number(row.number)) && Number(row.number) >= 0 && Number(row.number) <= 9)
@@ -2761,36 +2761,6 @@ function calculateWingoConsensusWeightage(cards, records) {
     const digits = digitCounts.map((count, number) => ({ number, count, pct: digitTotal ? count / digitTotal * 100 : 10 }))
         .sort((a, b) => b.count - a.count || a.number - b.number);
     return { bs, colour, digits, digitSource: numberVotes.length ? "STRATEGY SHARE" : validRows.length ? "HISTORICAL SAMPLE SHARE" : "PRIOR EST.", digitTotal };
-}
-
-function renderWingoConsensusPanel(cards, records, live = false) {
-    const panel = document.getElementById("crowdConsensusPanel");
-    if (!panel) return;
-    const result = calculateWingoConsensusWeightage(cards, records);
-    const pairEstimate = estimateWingoHistoricalPicks(records);
-    const pairLine = pairEstimate.colourPairEstimates.map(item =>
-        item.colour + ": " + formatWingoPct(item.pct) + " (" + item.count + "/" + pairEstimate.sampleSize + ")"
-    ).join(" · ");
-    const line = (market, categories) => categories.map(category => category + ": " + formatWingoPct(market.pct[category]) + " (" + market.counts[category] + "/" + market.total + ")").join(" · ");
-    const leader = (market, categories) => {
-        const best = categories.slice().sort((a, b) => market.pct[b] - market.pct[a])[0];
-        return best + " " + formatWingoPct(market.pct[best]) + " (" + market.counts[best] + "/" + market.total + ")";
-    };
-    const digitLine = result.digits.map(item => item.number + ": " + formatWingoPct(item.pct) + " (" + item.count + "/" + result.digitTotal + ")").join(" · ");
-    const tiltLine = "Majority tilt: " + leader(result.bs, ["BIG", "SMALL"]) +
-        " · Colour: " + leader(result.colour, ["RED", "GREEN", "VIOLET"]) +
-        " · Digit: " + result.digits[0].number + " " + formatWingoPct(result.digits[0].pct) +
-        " (" + result.digits[0].count + "/" + result.digitTotal + ")";
-    const sources = [result.bs.source, result.colour.source, result.digitSource].filter((value, index, all) => all.indexOf(value) === index).join(" · ");
-    panel.innerHTML = '<div class="rounded-xl border border-cyan-500/30 bg-slate-950/90 p-3 text-left">' +
-        '<div class="flex flex-wrap items-center justify-between gap-2"><strong class="text-xs font-extrabold text-cyan-300">MAJORITY / CROWD TILT · CONSENSUS WEIGHTAGE</strong><span class="text-[9px] font-bold ' + (live ? "text-emerald-300" : "text-amber-300") + '">' + (live ? "LIVE FEED" : "CACHED / PRIOR EST.") + '</span></div>' +
-        '<p class="mt-1 text-[9px] text-slate-500">Strategy / historical sample share · No crowd or wagering feed is connected; this panel is disabled.</p>' +
-        '<p class="mt-2 rounded-lg bg-cyan-500/10 p-2 text-[10px] font-bold text-cyan-200">' + tiltLine + '</p>' +
-        '<div class="mt-2 grid grid-cols-1 sm:grid-cols-2 gap-2 text-[10px]"><div class="rounded-lg bg-slate-900 p-2"><strong class="text-slate-300">BIG / SMALL</strong><p class="mt-1 text-emerald-300">' + line(result.bs, ["BIG", "SMALL"]) + '</p><p class="text-[9px] text-slate-500">' + result.bs.source + '</p></div>' +
-        '<div class="rounded-lg bg-slate-900 p-2"><strong class="text-slate-300">RED / GREEN / VIOLET</strong><p class="mt-1 text-cyan-300">' + line(result.colour, ["RED", "GREEN", "VIOLET"]) + '</p><p class="text-[9px] text-slate-500">' + result.colour.source + ' · colour shares overlap on 0 and 5</p></div></div>' +
-        '<div class="rounded-lg bg-slate-900 p-2 mt-2"><strong class="text-slate-300 text-[10px]">RED/VIOLET vs GREEN/VIOLET · HISTORICAL EVENT ESTIMATE</strong><p class="mt-1 text-purple-300 text-[10px] leading-5">' + pairLine + '</p><p class="text-[9px] text-slate-500">' + pairEstimate.source + ' · 0 belongs to RED/VIOLET; 5 belongs to GREEN/VIOLET. The two event probabilities overlap.</p></div>' +
-        '<div class="rounded-lg bg-slate-900 p-2 mt-2"><strong class="text-slate-300 text-[10px]">DIGIT CONSENSUS · 0–9</strong><p class="mt-1 text-violet-300 text-[10px] leading-5">' + digitLine + '</p><p class="text-[9px] text-slate-500">' + result.digitSource + '</p></div>' +
-        '<p class="mt-2 text-[9px] text-slate-500">Weightage source: ' + sources + '. Shares describe model votes or observed sample frequency, not how much money players wagered.</p></div>';
 }
 
 function __sanitizeCardMetrics(card) {
@@ -3196,9 +3166,7 @@ function renderStrategyHistory(records) {
         window.__wingoLastCards = (window.__strategyCardsCache[cacheKey] || [])
             .map(__sanitizeCardMetrics);
         window.__wingoStrategyPredictionCandidates = window.__wingoLastCards.slice();
-        renderWingoConsensusPanel(window.__wingoLastCards, records,
-            Boolean(window.__wingoLiveFeedOkByTimeframe &&
-                window.__wingoLiveFeedOkByTimeframe[tfKey] === true));
+
         applyStrategyMeta(window.__strategyMetaCache[cacheKey]);
         return;
     }
@@ -4633,8 +4601,7 @@ function renderStrategyHistory(records) {
     const waitingDisplayCards = [];
     const cards = activeDisplayCards;
     window.__wingoLastCards = cards.map(__sanitizeCardMetrics);
-    renderWingoConsensusPanel(cards, valid, Boolean(window.__wingoLiveFeedOkByTimeframe &&
-        window.__wingoLiveFeedOkByTimeframe[tfKey] === true));
+
     const hiddenWeakCount = allCards.length - cards.length;
 
     if (!cards.length) {
@@ -4700,7 +4667,7 @@ function renderStrategyHistory(records) {
         return { threshold, signal };
     });
 
-    const strategyAgreement = calculateWingoConsensusWeightage(activeDisplayCards, valid);
+    const strategyAgreement = calculateStrategyAgreement(activeDisplayCards, valid);
     const activeSignals = cards.filter(c => !c.estimateOnly && c.next && c.next !== "WAIT");
     const bestBS = activeSignals.find(c => c.label === "BIG / SMALL");
     const bestCol = activeSignals.find(c => c.label === "COLOUR");

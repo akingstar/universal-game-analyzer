@@ -2709,6 +2709,12 @@ function escapeHtml(value) {
 }
 
 function estimateWingoHistoricalPicks(records) {
+    const cache = estimateWingoHistoricalPicks._cache ||
+        (estimateWingoHistoricalPicks._cache = new WeakMap());
+    if (Array.isArray(records)) {
+        const cached = cache.get(records);
+        if (cached) return cached;
+    }
     // Full retained archive; all rows contribute, recent rows weigh more.
     const rows = (Array.isArray(records) ? records : [])
         .filter(r => r && /^\d+$/.test(String(r.period ?? "")) &&
@@ -2761,7 +2767,7 @@ function estimateWingoHistoricalPicks(records) {
     const recentSizes=rows.slice(0,30).map(row=>row.size);
     const recentBig=recentSizes.filter(x=>x==="BIG").length;
     const recentSmall=recentSizes.length-recentBig;
-    return {
+    const result = {
         sampleSize:rows.length, number:digits[0].number, numberPct:digits[0].pct,
         digitPct, topDigits:digits.slice(0,3), size, sizePct, bigPct, smallPct,
         recentSide:recentBig===recentSmall?size:recentBig>recentSmall?"BIG":"SMALL",
@@ -2772,6 +2778,8 @@ function estimateWingoHistoricalPicks(records) {
         colourPairEstimates,colours,streakSize,streak,
         source:rows.length?"FULL HISTORY · RECENCY WEIGHTED":"NEUTRAL PRIOR · NO HISTORY"
     };
+    if (Array.isArray(records)) cache.set(records, result);
+    return result;
 }
 
 function formatWingoPct(value, fallback = 50) {
@@ -5459,7 +5467,9 @@ function renderDashboardNow() {
                 color: record.color || record.colour ||
                     (number === 0 ? "RED/VIOLET" : number === 5 ? "GREEN/VIOLET" :
                         number % 2 === 0 ? "RED" : "GREEN"),
-                size: number >= 5 ? "BIG" : "SMALL"
+                size: ["BIG", "SMALL"].includes(String(record.size || "").trim().toUpperCase())
+                    ? String(record.size).trim().toUpperCase()
+                    : number >= 5 ? "BIG" : "SMALL"
             };
             byPeriod.set(normalized.period, normalized);
         }
@@ -5571,8 +5581,17 @@ function renderDashboardNow() {
     const rawPredictedNumber = Number(displayPrediction.number);
     const predictedNumber = Number.isInteger(rawPredictedNumber) && rawPredictedNumber >= 0 && rawPredictedNumber <= 9
         ? rawPredictedNumber : estimatedPicks.number;
-    const rawPredictedSize = String(displayPrediction.size || "").toUpperCase();
-    const predictedSize = ["BIG", "SMALL"].includes(rawPredictedSize) ? rawPredictedSize : estimatedPicks.size;
+    const bigSmallPrediction = Array.isArray(predictionState.history)
+        ? predictionState.history.find(item =>
+            item && String(item.market || "").toUpperCase() === "BIG_SMALL" &&
+            item.status === "PENDING" &&
+            String(item.period) === String(displayPrediction.period))
+        : null;
+    const rawPredictedSize = String(
+        bigSmallPrediction?.size || displayPrediction.size || ""
+    ).toUpperCase();
+    const predictedSize = ["BIG", "SMALL"].includes(rawPredictedSize)
+        ? rawPredictedSize : estimatedPicks.size;
     const predictedColour = getWingoColourForNumber(predictedNumber);
     const numberPct = estimatedPicks.digitPct[predictedNumber] || 10;
     const sizePct = predictedSize === "BIG" ? estimatedPicks.bigPct : estimatedPicks.smallPct;
@@ -5594,8 +5613,9 @@ function renderDashboardNow() {
 
     // Display the locked signal for the upcoming period.
     if (signal) {
-        signal.textContent = predictedSize + " · " + formatWingoPct(sizePct) +
-            (liveFeedReady ? " · LIVE DATA · ESTIMATE ONLY" : " · CACHED EST.");
+        signal.textContent = predictedSize + " · " +
+            (bigSmallPrediction ? "INDEPENDENT B/S MODEL" : "HISTORY ESTIMATE") +
+            (liveFeedReady ? " · LIVE FEED" : " · CACHED");
         signal.className = "text-2xl font-black " +
             (!upcomingPrediction ? "text-amber-400" :
              predictedSize === "BIG"
@@ -5639,6 +5659,37 @@ function renderDashboardNow() {
                   " · Top-1 " + formatWingoPct(upcomingPrediction.historicalNumberAccuracy) +
                   " · Top-3 " + formatWingoPct(upcomingPrediction.historicalTop3Accuracy)
                 : "\nHistorical frequency/pattern estimate only; not a validated future probability.");
+    }
+
+    const bsExplain = document.getElementById("bigSmallExplain");
+    if (bsExplain) {
+        const recent = validHistory.slice(0, 10);
+        const recent25 = validHistory.slice(0, 25);
+        const recent50 = validHistory.slice(0, 50);
+        const countSide = (rows, side) => rows.filter(row => row.size === side).length;
+        const modelName = bigSmallPrediction
+            ? String(bigSmallPrediction.model || "size-v1").replace(/^size-v1-/, "").toUpperCase()
+            : "HISTORICAL FALLBACK";
+        const validation = bigSmallPrediction && Number.isFinite(Number(bigSmallPrediction.validationScore))
+            ? Number(bigSmallPrediction.validationScore).toFixed(1) + "% walk-forward hit rate"
+            : "No locked B/S validation score";
+        const allowed = bigSmallPrediction
+            ? (bigSmallPrediction.signalAllowed === true ? "VALIDATION GATE: PASS" : "VALIDATION GATE: WAIT")
+            : "No live B/S lock · showing history estimate";
+        const reason = bigSmallPrediction && bigSmallPrediction.signalFilterReason
+            ? String(bigSmallPrediction.signalFilterReason)
+            : "At least 250 trusted history rows are required before a locked B/S model call.";
+        bsExplain.textContent =
+            "SOURCE: Separate BIG/SMALL model · " + modelName +
+            " · " + (bigSmallPrediction?.sampleSize || validHistory.length) + " rows" +
+            " | Validation: " + validation +
+            " | " + allowed +
+            "\nLast 10: BIG " + countSide(recent, "BIG") + " / SMALL " + countSide(recent, "SMALL") +
+            " · Last 25: BIG " + countSide(recent25, "BIG") + " / SMALL " + countSide(recent25, "SMALL") +
+            " · Last 50: BIG " + countSide(recent50, "BIG") + " / SMALL " + countSide(recent50, "SMALL") +
+            "\nWhy this signal: " + (bigSmallPrediction
+                ? "Selected from frequency, recency, transition and 2-step Markov BIG/SMALL models using chronological training/validation. " + reason
+                : "No active independently validated B/S prediction exists; fallback is a recency-weighted historical share, not a next-round model call.");
     }
 
     const backtestEl = document.getElementById("backtestStats");

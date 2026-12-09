@@ -1240,13 +1240,13 @@ fs.rmSync(tmp, { recursive: true, force: true });
   // Asset versions must change with dashboard code so clients cannot retain stale JS.
   assert.ok(html.includes("strategy-prediction-history.js?v=20261209-reset1"),
     "Strategy history module must receive a fresh asset version");
-  assert.ok(html.includes("app.js?v=20261210-livefresh1"),
+  assert.ok(html.includes("app.js?v=20261210-bsexplain1"),
     "Dashboard code must receive a fresh asset version");
-  assert.ok(html.includes("pwa.js?v=20261209-reset1"),
+  assert.ok(html.includes("pwa.js?v=20261210-bsexplain1"),
     "PWA registration code must receive a fresh asset version");
-  assert.ok(pwa.includes("sw.js?v=20261209-reset1"),
+  assert.ok(pwa.includes("sw.js?v=20261210-bsexplain1"),
     "PWA must register the versioned service worker");
-  assert.ok(sw.includes("quantterminal-v43-livefresh-20261210"),
+  assert.ok(sw.includes("quantterminal-v44-bsexplain-20261210"),
     "Service worker cache must advance for the reset release");
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
@@ -1397,7 +1397,8 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.strictEqual(priorShare.bs.source, "PRIOR EST.");
   assert.strictEqual(priorShare.bs.pct.BIG, 50);
   assert.ok(priorShare.digits.every(item => item.pct === 10));
-  assert.ok(source.includes("signal.textContent = predictedSize + \" · \" + formatWingoPct(sizePct)"));
+  assert.ok(source.includes("signal.textContent = predictedSize + \" · \" +"));
+  assert.ok(source.includes("INDEPENDENT B/S MODEL"), "Signal label must identify the independent BIG/SMALL model");
   assert.ok(source.includes("const predictedColour = getWingoColourForNumber(predictedNumber)"));
   assert.ok(source.includes("RED/VIOLET vs GREEN/VIOLET · HISTORICAL EVENT ESTIMATE"));
   assert.ok(source.includes("colourSignalMatchesNumber(signal, actualNum)"));
@@ -2102,7 +2103,7 @@ async function testIndexedDbStrategyHistory() {
   assert.match(html, /strategy-prediction-history\.js/);
   assert.match(html, /strategyHistoryExportCsv/);
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
-  assert.match(sw, /quantterminal-v43-livefresh-20261210/);
+  assert.match(sw, /quantterminal-v44-bsexplain-20261210/);
   assert.match(sw, /strategy-prediction-history\.js/);
 }
 
@@ -2260,6 +2261,24 @@ function testStrategyAlgorithms() {
     "Algorithms must load before app.js");
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
   assert.match(sw, /strategy-algorithms\.js/);
+}
+
+// BIG/SMALL display must use its independent locked market prediction.
+{
+  const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  assert.match(app, /record\.size\s*\|\|\s*""\)\.trim\(\)\.toUpperCase\(\)[\s\S]{0,180}\?\s*String\(record\.size\)/,
+    "Normalized history must preserve explicit BIG/SMALL labels");
+  assert.match(app, /bigSmallPrediction\?\.size\s*\|\|\s*displayPrediction\.size/,
+    "Displayed BIG/SMALL signal must prefer the independent B/S prediction");
+  assert.match(app, /market\s*\|\|\s*""\)\.toUpperCase\(\)\s*===\s*"BIG_SMALL"/,
+    "B/S prediction must be selected from the BIG_SMALL market ledger");
+  assert.match(app, /bigSmallExplain/);
+  assert.match(html, /id="bigSmallExplain"/);
+  assert.match(html, /<script defer src="https:\/\/cdn\.jsdelivr\.net\/npm\/@tailwindcss\/browser@4"><\/script>/,
+    "Tailwind runtime must not block initial HTML parsing");
+  assert.match(app, /estimateWingoHistoricalPicks\._cache = new WeakMap\(\)/,
+    "Historical estimates should be memoized by immutable history-array identity");
 }
 
 testIndexedDbStrategyHistory().then(() => {

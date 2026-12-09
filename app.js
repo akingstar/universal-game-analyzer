@@ -1548,6 +1548,7 @@ async function syncWingoPredictionCloud(tf) {
         // This repairs missing local performance entries without changing results.
         const lockedPerformance = locked
             .filter(item => {
+                if (String(item && item.market || "NUMBER").toUpperCase() !== "NUMBER") return false;
                 const number = Number(item && item.number);
                 const actual = Number(
                     item && (item.actualNumber ??
@@ -1863,6 +1864,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
             }
         }
 
+        if (String(item.market || "NUMBER").toUpperCase() === "BIG_SMALL") continue;
         if (String(item.market || "NUMBER").toUpperCase() === "BIG_SMALL") continue;
         const expectedSize = wingoActualSize(item.actualNumber);
         const actualSize = String(item.actualSize || "").trim().toUpperCase();
@@ -2354,7 +2356,9 @@ function renderPredictionHistory(history, baseBet, strategy) {
     const host = document.getElementById("predictionHistory");
     if (!host) return;
 
-    const allRows = (Array.isArray(history) ? history : []).slice(0, 30);
+    const allRows = (Array.isArray(history) ? history : [])
+        .filter(item => String(item && item.market || "NUMBER").toUpperCase() === "NUMBER")
+        .slice(0, 30);
     const filterMode = window.__predHistoryFilter || "all";
     const rows = allRows;
 

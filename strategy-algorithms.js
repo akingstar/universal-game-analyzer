@@ -145,7 +145,7 @@
     if (mode === "mod5") return String(BigInt(text) % 5n);
     let sum = 0;
     for (const digit of text) sum += Number(digit);
-    return mode === "digitSum" ? String(sum) : String(sum % 10);
+    return mode === "digitSumExact" ? String(sum) : String(sum % 10);
   }
 
   function periodCycle(sequence, periods, targetPeriod, mode) {

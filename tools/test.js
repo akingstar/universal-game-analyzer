@@ -1023,17 +1023,16 @@ async function saveWingoHistory(tf, records) {
 
 
  
-// Direct upstream is authoritative; a failed request clears history instead of restoring cache.
+// Historical archive stays visible on live-feed failure, but cannot enable live signals.
 {
   const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
-  assert.match(source, /latestWingoRecordsByTimeframe\[tf\] = liveRecords/);
   assert.match(source, /latestLiveWingoRecordsByTimeframe\\[tf\\] = liveRecords/);
-  assert.match(source, /Never restore prior\/local\/Firebase rows after an upstream failure/);
-  assert.match(source, /latestWingoRecordsByTimeframe\[tf\] = \[\]/);
-  assert.match(source, /LIVE FEED UNAVAILABLE · NO CACHED HISTORY/);
-  assert.doesNotMatch(source, /mergeWingoRecords\(saved,\s*quickMerged\)/);
-  assert.doesNotMatch(source, /loadSavedWingoHistory/);
-  assert.doesNotMatch(source, /saveWingoHistory\(tf, trustedLiveRecords\)/);
+  assert.match(source, /latestWingoRecordsByTimeframe\\[tf\\] = analyticsRecords/);
+  assert.match(source, /latestLiveWingoRecordsByTimeframe\\[tf\\] = \[\]/);
+  assert.match(source, /const retainedHistory = Array\\.isArray\\(latestWingoRecordsByTimeframe\\[tf\\]\\)/);
+  assert.match(source, /window\\.__wingoLiveFeedOkByTimeframe\\[tf\\] = false/);
+  assert.match(source, /renderWingoHistory\\(retainedHistory\\)/);
+  assert.doesNotMatch(source, /saveWingoHistory\\(tf, trustedLiveRecords\\)/);
 }
 
 // Cached strategy metadata must not overwrite WAIT while the live feed is stale.
@@ -1127,8 +1126,8 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(worker, /status: 502/);
   assert.match(app, /sourceMeta\.stale === true/);
   assert.match(app, /original feed only · live calls paused/);
-  assert.match(app, /latestWingoRecordsByTimeframe\[tf\] = liveRecords/);
-  assert.match(app, /latestWingoRecordsByTimeframe\[tf\] = \[\]/);
+  assert.match(app, /latestWingoRecordsByTimeframe\[tf\] = analyticsRecords/);
+  assert.match(app, /const retainedHistory = Array\.isArray\(latestWingoRecordsByTimeframe\[tf\]\)/);
   assert.doesNotMatch(app, /loadSavedWingoHistory|saveWingoHistory|__fbCache|__wingoStaleUpstreamRecordsByTimeframe/);
 }
 

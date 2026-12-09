@@ -45,7 +45,7 @@
   async function buildPerformance(tf,market){
     const rows=(await readAll()).filter(r=>r.timeframe===tf&&r.market===market&&r.evaluationSet==="LIVE_OOS"&&(r.status==="HIT"||r.status==="MISS"));
     const metrics=AGENT_IDS.map(agentId=>{
-      const own=rows.filter(r=>r.agentId===agentId).slice(-1200);
+      const own=rows.filter(r=>r.agentId===agentId).sort((a,b)=>BigInt(a.period)<BigInt(b.period)?-1:1).slice(-1200);
       const scored=root.WingoEvaluation?root.WingoEvaluation.score(own.map(r=>({predicted:r.hit?"H":"M",actual:"H",baseline:r.baseline})),(own.length?own.map(r=>r.baseline):(market==="NUMBER"?.1:.5))):null;
       return {agentId,...(scored||{sampleSize:0,wilsonLower:null,baseline:market==="NUMBER"?.1:.5,pValue:1}),lastSettledAt:own.reduce((m,r)=>Math.max(m,Date.parse(r.settledAt)||0),0)};
     });

@@ -30,7 +30,7 @@ function streakSummary(rows){
  return{current,currentHit,bestWin,worstMiss};
 }
 function rollingChart(rows,baseline){
- const data=evaluation?evaluation.rolling(rows.map(r=>({hit:r.hit===true})),100,baseline):[];
+ const data=evaluation?evaluation.rolling(rows.map(r=>({hit:r.hit===true,baseline:r.baseline})),100,baseline):[];
  if(!data.length)return '<div class="py-8 text-center text-[10px] text-slate-500">FINAL HOLDOUT NOT SCORED · NEED 100+ SETTLED SAMPLES</div>';
  const width=600,height=150,pad=12;
  const points=data.map((d,i)=>(pad+i*(width-2*pad)/Math.max(1,data.length-1))+","+(height-pad-d.hitRate*(height-2*pad))).join(" ");

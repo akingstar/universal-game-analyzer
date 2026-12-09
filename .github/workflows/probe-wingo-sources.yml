@@ -43,6 +43,18 @@ jobs:
               console.log(JSON.stringify({kind:"archive",tf,status:r.status,bytes:body.length,records:count,first:count?Object.values(json)[0]:null}));
             } catch(e) { console.log(JSON.stringify({kind:"archive",tf,error:String(e.message||e)})); }
           }
+          for (const tf of ["30s","1m"]) {
+            for (const kind of ["locked","performance"]) {
+              try {
+                const url="https://fuck-u-1fd9c-default-rtdb.firebaseio.com/universal-game-analyzer/predictions/"+kind+"/"+tf+"/byPeriod.json";
+                const {r,body,json}=await get(url);
+                const rows=json&&typeof json==="object"&&!Array.isArray(json)?Object.values(json):Array.isArray(json)?json:[];
+                const statuses={};
+                for (const row of rows) { const st=String(row?.status||"UNKNOWN").toUpperCase(); statuses[st]=(statuses[st]||0)+1; }
+                console.log(JSON.stringify({kind:"ledger",tf,ledger:kind,status:r.status,bytes:body.length,records:rows.length,statuses}));
+              } catch(e) { console.log(JSON.stringify({kind:"ledger",tf,ledger:kind,error:String(e.message||e)})); }
+            }
+          }
           for (const tf of ["30S","1M"]) {
             for (const query of ["?pageNo=1&pageSize=100","?pageNo=2&pageSize=100","?page=1&limit=100","?page=2&limit=100"]) {
               await probe("https://draw.ar-lottery06.com/WinGo/WinGo_"+tf+"/GetHistoryIssuePage.json"+query);

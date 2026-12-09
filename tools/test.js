@@ -1454,7 +1454,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(source, /Promise\.allSettled\(\[[\s\S]*?fetchWingoArchivedHistory\(tf\)[\s\S]*?syncWingoPredictionCloud\(tf\)/);
   assert.match(source, /restoreWingoAnalytics\("30s"\)/);
   assert.match(source, /restoreWingoAnalytics\("1m"\)/);
-  assert.match(source, /\["BIG_SMALL", "NUMBER"\]\.includes/);
+  assert.match(source, /item\.market \|\| ""\)\.toUpperCase\(\) !== "BIG_SMALL"/);
 }
 
 // Archived Firebase results feed strategy/backtest analytics without becoming live input.

@@ -5299,7 +5299,7 @@ function renderDashboardNow() {
     const liveFeedReady = isWingoLiveFeedReady(tf, validLive,
         wingoSourceMetaByTimeframe[tf], window.__wingoLiveFeedOkByTimeframe);
     // Run the 3-way chronological split and validation selection once per day, serially.
-    if (window.WingoAgentOrchestrator && validHistory.length >= 100) {
+    if (window.WingoAgentOrchestrator && validHistory.length >= 500) {
         window.__wingoDailyEvaluationRunning = window.__wingoDailyEvaluationRunning || {};
         if (!window.__wingoDailyEvaluationRunning[tf]) {
             window.__wingoDailyEvaluationRunning[tf] = true;

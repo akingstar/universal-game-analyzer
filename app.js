@@ -4570,6 +4570,14 @@ function renderStrategyHistory(records, baseBet) {
         return true;
     });
     const MIN_RATE = { "BIG / SMALL": 50, "COLOUR": 50, "NUMBER (0–9)": 50 };
+    // Record every eligible strategy (not only the limited cards shown in the UI).
+    // This pool is used only for verified live next-period predictions.
+    window.__wingoStrategyPredictionCandidates = allCards.filter(card =>
+        ["BIG / SMALL", "COLOUR", "NUMBER (0–9)"].includes(card.label) &&
+        (card.tested || 0) >= 50 &&
+        Number.isFinite(Number(card.rate)) &&
+        Number(card.rate) >= (MIN_RATE[card.label] ?? 50)
+    ).map(__sanitizeCardMetrics);
     const filteredCards = uniqueCards.filter(c =>
         (c.tested || 0) >= 50 &&
         Number.isFinite(Number(c.rate)) &&
@@ -5529,6 +5537,23 @@ function renderDashboardNow() {
             String(error && error.message ? error.message : error).slice(0, 180);
         window.__wingoLastCards = [];
     }
+    // Save and settle per-strategy predictions only against a verified live feed.
+    try {
+        const latestLivePeriod = validLive[0] && canonicalWingoPeriod(validLive[0].period);
+        const targetPeriod = latestLivePeriod
+            ? (BigInt(latestLivePeriod) + 1n).toString().padStart(latestLivePeriod.length, "0")
+            : "";
+        if (window.WingoStrategyHistory && targetPeriod) {
+            window.WingoStrategyHistory.process(
+                tf, validLive, targetPeriod,
+                window.__wingoStrategyPredictionCandidates || window.__wingoLastCards,
+                liveFeedReady
+            );
+        }
+    } catch (error) {
+        console.warn("Per-strategy prediction history queue failed:", error);
+    }
+
     if (window.__savedScrollY > 80) {
         const sy = window.__savedScrollY;
         requestAnimationFrame(() => {

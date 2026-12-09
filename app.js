@@ -2500,6 +2500,7 @@ function escapeHtml(value) {
 }
 
 function estimateWingoHistoricalPicks(records) {
+    // Full retained archive; all rows contribute, recent rows weigh more.
     const rows = (Array.isArray(records) ? records : [])
         .filter(r => r && /^\d+$/.test(String(r.period ?? "")) &&
             Number.isInteger(Number(r.number)) && Number(r.number) >= 0 && Number(r.number) <= 9)
@@ -2507,12 +2508,12 @@ function estimateWingoHistoricalPicks(records) {
         .sort((a, b) => {
             const x = BigInt(a.period), y = BigInt(b.period);
             return x > y ? -1 : x < y ? 1 : 0;
-        })
-        .slice(0, 200);
+        }).slice(0, 2000);
     const digitScores = Array(10).fill(1);
-    rows.slice().reverse().forEach((row, index, arr) => {
-        const n = Number(row.number);
-        digitScores[n] += Math.pow(0.985, arr.length - 1 - index);
+    const chronological = rows.slice().reverse();
+    chronological.forEach((row, index) => {
+        const age = chronological.length - 1 - index;
+        digitScores[Number(row.number)] += 0.25 + 0.75 * Math.pow(0.996, age);
     });
     const total = digitScores.reduce((a, b) => a + b, 0);
     const digitPct = digitScores.map(score => score / total * 100);
@@ -2522,47 +2523,32 @@ function estimateWingoHistoricalPicks(records) {
     const smallPct = 100 - bigPct;
     const size = bigPct >= smallPct ? "BIG" : "SMALL";
     const sizePct = Math.max(bigPct, smallPct);
-    // WinGo colour events overlap: 0 = RED/VIOLET, 5 = GREEN/VIOLET.
-    const colourDigits = {
-        RED: [0, 2, 4, 6, 8],
-        GREEN: [1, 3, 5, 7, 9],
-        VIOLET: [0, 5]
-    };
-    const colours = Object.entries(colourDigits)
-        .map(([colour, digitsForColour]) => ({
-            colour,
-            count: rows.filter(row => digitsForColour.includes(Number(row.number))).length,
-            pct: digitsForColour.reduce((sum, digit) => sum + digitPct[digit], 0)
-        }))
-        .sort((a, b) => b.pct - a.pct || a.colour.localeCompare(b.colour));
-    const colourPairEstimates = ["RED/VIOLET", "GREEN/VIOLET"].map(colour => ({
+    const colourDigits = { RED:[0,2,4,6,8], GREEN:[1,3,5,7,9], VIOLET:[0,5] };
+    const colours = Object.entries(colourDigits).map(([colour, ds]) => ({
+        colour, count: rows.filter(row => ds.includes(Number(row.number))).length,
+        pct: ds.reduce((sum, digit) => sum + digitPct[digit], 0)
+    })).sort((a,b) => b.pct-a.pct || a.colour.localeCompare(b.colour));
+    const colourPairEstimates = ["RED/VIOLET","GREEN/VIOLET"].map(colour => ({
         colour,
         count: rows.filter(row => colourSignalMatchesNumber(colour, Number(row.number))).length,
         pct: getWingoColourEventPct(colour, digitPct)
-    })).sort((a, b) => b.pct - a.pct || a.colour.localeCompare(b.colour));
-    const streakSize = rows.length ? (Number(rows[0].number) >= 5 ? "BIG" : "SMALL") : size;
-    let streak = 0;
-    for (const row of rows) {
-        if ((Number(row.number) >= 5 ? "BIG" : "SMALL") !== streakSize) break;
-        streak++;
-    }
+    })).sort((a,b) => b.pct-a.pct || a.colour.localeCompare(b.colour));
+    const streakSize = rows.length ? (Number(rows[0].number)>=5 ? "BIG":"SMALL") : size;
+    let streak=0;
+    for(const row of rows){if((Number(row.number)>=5?"BIG":"SMALL")!==streakSize)break;streak++;}
+    const recentSizes=rows.slice(0,30).map(row=>Number(row.number)>=5?"BIG":"SMALL");
+    const recentBig=recentSizes.filter(x=>x==="BIG").length;
+    const recentSmall=recentSizes.length-recentBig;
     return {
-        sampleSize: rows.length,
-        number: digits[0].number,
-        numberPct: digits[0].pct,
-        digitPct,
-        topDigits: digits.slice(0, 3),
-        size,
-        sizePct,
-        bigPct,
-        smallPct,
-        colour: getWingoColourForNumber(digits[0].number),
-        colourPct: getWingoColourEventPct(getWingoColourForNumber(digits[0].number), digitPct),
-        colourPairEstimates,
-        colours,
-        streakSize,
-        streak,
-        source: rows.length ? "CACHED EST." : "PRIOR EST."
+        sampleSize:rows.length, number:digits[0].number, numberPct:digits[0].pct,
+        digitPct, topDigits:digits.slice(0,3), size, sizePct, bigPct, smallPct,
+        recentSide:recentBig===recentSmall?size:recentBig>recentSmall?"BIG":"SMALL",
+        recentBigPct:recentSizes.length?recentBig/recentSizes.length*100:50,
+        recentSmallPct:recentSizes.length?recentSmall/recentSizes.length*100:50,
+        colour:getWingoColourForNumber(digits[0].number),
+        colourPct:getWingoColourEventPct(getWingoColourForNumber(digits[0].number),digitPct),
+        colourPairEstimates,colours,streakSize,streak,
+        source:rows.length?"FULL HISTORY · RECENCY WEIGHTED":"NEUTRAL PRIOR · NO HISTORY"
     };
 }
 

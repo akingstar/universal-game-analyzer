@@ -35,5 +35,5 @@ const rolling=e.rolling(Array.from({length:25},(_,i)=>({hit:i>=5,baseline:0.1}))
 assert.equal(rolling.length,25);
 assert.equal(rolling[19].hitRate,0.75);
 assert.equal(rolling[24].hitRate,1);
-assert.equal(rolling[24].baseline,0.1);
+assert.ok(Math.abs(rolling[24].baseline-0.1)<1e-12);
 console.log("WINGO EVALUATION TESTS PASSED");

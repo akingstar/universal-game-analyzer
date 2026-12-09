@@ -5199,7 +5199,7 @@ function renderDashboardNow() {
 
     if (color) {
         color.textContent = predictedColour + " · " + formatWingoPct(colourPct) +
-            (liveFeedReady ? "" : " · EST.");
+            (liveFeedReady ? " · LIVE DATA · EST." : " · CACHED EST.");
         color.className = "text-xs font-black " +
             (!predictedColour ? "text-slate-400" :
              predictedColour.includes("GREEN") ? "text-emerald-400" :

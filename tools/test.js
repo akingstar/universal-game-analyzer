@@ -2262,6 +2262,24 @@ function testStrategyAlgorithms() {
   assert.match(sw, /strategy-algorithms\.js/);
 }
 
+// BIG/SMALL display must use its independent locked market prediction.
+{
+  const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const html = fs.readFileSync(path.join(root, "index.html"), "utf8");
+  assert.match(app, /record\.size\s*\|\|\s*""\)\.trim\(\)\.toUpperCase\(\)[\s\S]{0,180}\?\s*String\(record\.size\)/,
+    "Normalized history must preserve explicit BIG/SMALL labels");
+  assert.match(app, /bigSmallPrediction\?\.size\s*\|\|\s*displayPrediction\.size/,
+    "Displayed BIG/SMALL signal must prefer the independent B/S prediction");
+  assert.match(app, /market\s*\|\|\s*""\)\.toUpperCase\(\)\s*===\s*"BIG_SMALL"/,
+    "B/S prediction must be selected from the BIG_SMALL market ledger");
+  assert.match(app, /bigSmallExplain/);
+  assert.match(html, /id="bigSmallExplain"/);
+  assert.match(html, /<script defer src="https:\/\/cdn\.jsdelivr\.net\/npm\/@tailwindcss\/browser@4"><\/script>/,
+    "Tailwind runtime must not block initial HTML parsing");
+  assert.match(app, /const __wingoEstimateCache = new WeakMap\(\)/,
+    "Historical estimates should be memoized by immutable history-array identity");
+}
+
 testIndexedDbStrategyHistory().then(() => {
   testLiveFeedFreshness();
   testStrategyAlgorithms();

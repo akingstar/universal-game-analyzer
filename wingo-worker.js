@@ -1067,6 +1067,156 @@ async function autoPredictAndSettle(game) {
   throw lastError || new Error("Cloud settlement transaction failed");
 }
 
+
+function normalizeStrategyHistoryRow(game, raw) {
+  if (!["30s", "1m"].includes(game) || !raw || typeof raw !== "object" || Array.isArray(raw)) return null;
+  const timeframe = String(raw.timeframe || "");
+  if (timeframe !== game || Number(raw.schemaVersion || 1) !== 1) return null;
+  const rawPeriod = String(raw.period ?? "");
+  if (!/^\d+$/.test(rawPeriod)) return null;
+  let period;
+  try { period = BigInt(rawPeriod).toString(); } catch (_) { return null; }
+  const market = String(raw.market || "").trim().toUpperCase();
+  if (!["NUMBER", "BIG_SMALL", "COLOUR"].includes(market)) return null;
+  const strategyId = String(raw.strategyId || "").trim().slice(0, 180);
+  if (!strategyId) return null;
+  const id = timeframe + "|" + period + "|" + encodeURIComponent(strategyId);
+  if (String(raw.id || "") !== id) return null;
+  const predicted = String(raw.predicted ?? "").trim().toUpperCase();
+  const validPrediction = market === "NUMBER" ? /^[0-9]$/.test(predicted) :
+    market === "BIG_SMALL" ? /^(BIG|SMALL)$/.test(predicted) :
+      /^(RED|GREEN|VIOLET|RED\/VIOLET|GREEN\/VIOLET)$/.test(predicted);
+  if (!validPrediction) return null;
+  const status = String(raw.status || "").trim().toUpperCase();
+  if (!["PENDING", "HIT", "MISS", "EXPIRED"].includes(status)) return null;
+  const actualRaw = raw.actualNumber;
+  const actualNumber = actualRaw === null || actualRaw === undefined || actualRaw === ""
+    ? null : workerActualDigit(actualRaw);
+  if (actualRaw !== null && actualRaw !== undefined && actualRaw !== "" && actualNumber === null) return null;
+  if (status === "HIT" || status === "MISS") {
+    if (actualNumber === null) return null;
+    const hit = market === "NUMBER" ? Number(predicted) === actualNumber :
+      market === "BIG_SMALL" ? predicted === (actualNumber >= 5 ? "BIG" : "SMALL") :
+        predicted.split("/").some(label => label === "VIOLET"
+          ? actualNumber === 0 || actualNumber === 5
+          : label === "RED" ? actualNumber % 2 === 0 : actualNumber % 2 === 1);
+    if ((status === "HIT") !== hit) return null;
+  } else if (actualNumber !== null) return null;
+  const createdAt = Date.parse(raw.createdAt || "");
+  if (!Number.isFinite(createdAt)) return null;
+  const settledAt = Date.parse(raw.settledAt || "");
+  return {
+    id, timeframe, period, market, strategyId,
+    strategyName: String(raw.strategyName || "Unnamed strategy").slice(0, 120),
+    predicted, actual: raw.actual == null ? null : String(raw.actual).slice(0, 40),
+    actualNumber, status,
+    confidence: Number.isFinite(Number(raw.confidence)) ? Number(raw.confidence) : null,
+    confidenceType: String(raw.confidenceType || "").slice(0, 80),
+    sampleSize: Math.max(0, Math.min(1000000, Math.floor(Number(raw.sampleSize) || 0))),
+    historicalWins: Math.max(0, Math.min(1000000, Math.floor(Number(raw.historicalWins) || 0))),
+    historicalLosses: Math.max(0, Math.min(1000000, Math.floor(Number(raw.historicalLosses) || 0))),
+    createdAt: new Date(createdAt).toISOString(),
+    ...(Number.isFinite(settledAt) ? { settledAt: new Date(settledAt).toISOString() } : {}),
+    sourceType: String(raw.sourceType || "UNKNOWN").slice(0, 80),
+    schemaVersion: 1,
+    ...(raw.settlementSource ? { settlementSource: String(raw.settlementSource).slice(0, 80) } : {}),
+    ...(raw.sourcePeriod ? { sourcePeriod: String(raw.sourcePeriod).slice(0, 80) } : {})
+  };
+}
+
+function mergeStrategyHistorySnapshot(game, existing, incoming) {
+  const rows = existing && typeof existing === "object" && !Array.isArray(existing)
+    ? { ...existing } : {};
+  let added = 0, updated = 0, conflicts = 0;
+  for (const raw of Array.isArray(incoming) ? incoming.slice(0, 200) : []) {
+    const row = normalizeStrategyHistoryRow(game, raw);
+    if (!row) { conflicts++; continue; }
+    const previousRaw = rows[row.id];
+    if (!previousRaw) {
+      rows[row.id] = row;
+      added++;
+      continue;
+    }
+    const previous = normalizeStrategyHistoryRow(game, previousRaw);
+    if (!previous || previous.predicted !== row.predicted ||
+        previous.market !== row.market || previous.strategyId !== row.strategyId ||
+        previous.period !== row.period) {
+      conflicts++;
+      continue;
+    }
+    const previousSettled = ["HIT", "MISS", "EXPIRED"].includes(previous.status);
+    const nextSettled = ["HIT", "MISS", "EXPIRED"].includes(row.status);
+    if (previous.status === "PENDING" && nextSettled) {
+      rows[row.id] = { ...previous, ...row, createdAt: previous.createdAt };
+      updated++;
+    } else if (previousSettled && nextSettled &&
+        (previous.status !== row.status || previous.actualNumber !== row.actualNumber)) {
+      conflicts++;
+    }
+  }
+  const settled = Object.values(rows).filter(row => row &&
+    row.timeframe === game && ["HIT", "MISS"].includes(String(row.status || "").toUpperCase()))
+    .sort((a, b) => Date.parse(a.settledAt || a.createdAt || "") -
+      Date.parse(b.settledAt || b.createdAt || ""));
+  const removeCount = Math.max(0, settled.length - 5000);
+  for (const row of settled.slice(0, removeCount)) delete rows[row.id];
+  return { rows, added, updated, conflicts, trimmed: removeCount };
+}
+
+async function syncStrategyHistoryOnce(game, incoming) {
+  if (!["30s", "1m"].includes(game)) throw new Error("Invalid strategy history timeframe");
+  const url = FIREBASE + "/universal-game-analyzer/strategy_predictions/" + game + "/byId.json";
+  const read = await fetchFirebaseReadWithRetry(url, {
+    headers: { "Accept": "application/json", "X-Firebase-ETag": "true" }
+  });
+  if (!read.ok) throw new Error("Firebase strategy history read HTTP " + read.status);
+  const etag = read.headers.get("ETag");
+  if (!etag) throw new Error("Firebase strategy history ETag missing; write refused");
+  const stored = await read.json();
+  if (stored !== null && (typeof stored !== "object" || Array.isArray(stored)))
+    throw new Error("Firebase strategy history has invalid structure");
+  const merged = mergeStrategyHistorySnapshot(game, stored || {}, incoming);
+  const changed = merged.added + merged.updated + merged.trimmed;
+  if (changed) {
+    const write = await fetchNoStore(url, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "If-Match": etag },
+      body: JSON.stringify(merged.rows)
+    });
+    if (write.status === 412) throw new Error("Firebase strategy history changed concurrently");
+    if (!write.ok) throw new Error("Firebase strategy history write HTTP " + write.status);
+    const verify = await fetchFirebaseReadWithRetry(url, { headers: { "Accept": "application/json" } });
+    if (!verify.ok) throw new Error("Firebase strategy history verification HTTP " + verify.status);
+    const verified = await verify.json();
+    for (const raw of Array.isArray(incoming) ? incoming.slice(0, 200) : []) {
+      const row = normalizeStrategyHistoryRow(game, raw);
+      if (!row) continue;
+      const saved = verified && verified[row.id];
+      if (!saved || saved.predicted !== row.predicted ||
+          (row.status !== "PENDING" && saved.status !== row.status))
+        throw new Error("Firebase strategy history verification failed for " + row.period);
+    }
+  }
+  return { added: merged.added, updated: merged.updated, conflicts: merged.conflicts,
+    trimmed: merged.trimmed, total: Object.keys(merged.rows).length };
+}
+
+async function syncStrategyHistory(game, incoming) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try { return await syncStrategyHistoryOnce(game, incoming); }
+    catch (error) {
+      lastError = error;
+      const message = String(error && error.message || error || "");
+      const retryable = /changed concurrently|HTTP 412|write HTTP (408|425|429|500|502|503|504)/i.test(message) ||
+        (error && error.name === "TypeError");
+      if (!retryable || attempt === 3) throw error;
+      await new Promise(resolve => setTimeout(resolve, 200 * attempt));
+    }
+  }
+  throw lastError || new Error("Firebase strategy history sync failed");
+}
+
 async function syncPredictionLedgerOnce(game, incoming) {
   if (!["30s", "1m"].includes(game)) throw new Error("Invalid prediction timeframe");
   const base = FIREBASE + "/universal-game-analyzer/";
@@ -1362,6 +1512,45 @@ export default {
       return new Response(null, { headers });
 
     const requestUrl = new URL(request.url);
+
+    if (request.method === "GET" && requestUrl.pathname.endsWith("/strategy-history/snapshot")) {
+      if ((request.headers.get("Origin") || "") !== ALLOWED)
+        return Response.json({ ok: false, error: "Origin not allowed" }, { status: 403, headers });
+      const game = requestUrl.searchParams.get("game") || "";
+      try {
+        if (!["30s", "1m"].includes(game)) throw new Error("Invalid strategy history timeframe");
+        const url = FIREBASE + "/universal-game-analyzer/strategy_predictions/" + game + "/byId.json";
+        const response = await fetchFirebaseReadWithRetry(url, {
+          headers: { "Accept": "application/json" }
+        });
+        if (!response.ok) throw new Error("Firebase strategy snapshot HTTP " + response.status);
+        const stored = await response.json();
+        const rows = stored && typeof stored === "object" && !Array.isArray(stored)
+          ? Object.values(stored).filter(row => normalizeStrategyHistoryRow(game, row)) : [];
+        return Response.json({ ok: true, game, rows, fetchedAt: new Date().toISOString() }, { headers });
+      } catch (error) {
+        return Response.json({ ok: false, game,
+          error: String(error.message || error).slice(0, 240) }, { status: 502, headers });
+      }
+    }
+    if (request.method === "POST" && requestUrl.pathname.endsWith("/strategy-history/sync")) {
+      if ((request.headers.get("Origin") || "") !== ALLOWED)
+        return Response.json({ ok: false, error: "Origin not allowed" }, { status: 403, headers });
+      const game = requestUrl.searchParams.get("game") || "";
+      try {
+        const bodyText = await request.text();
+        if (bodyText.length > 1048576) throw new Error("Strategy history batch too large");
+        const body = JSON.parse(bodyText || "{}");
+        if (!Array.isArray(body.rows) || body.rows.length > 200)
+          throw new Error("Strategy history batch must contain at most 200 rows");
+        const result = await syncStrategyHistory(game, body.rows);
+        return Response.json({ ok: true, game, ...result }, { headers });
+      } catch (error) {
+        return Response.json({ ok: false, game,
+          error: String(error.message || error).slice(0, 240) }, { status: 502, headers });
+      }
+    }
+
     if (request.method === "GET" && requestUrl.pathname.endsWith("/predictions/snapshot")) {
       if ((request.headers.get("Origin") || "") !== ALLOWED)
         return Response.json({ ok: false, error: "Origin not allowed" }, { status: 403, headers });

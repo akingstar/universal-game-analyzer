@@ -1,6 +1,6 @@
 (function (root) {
   "use strict";
-  const DEFAULTS = Object.freeze({ train:0.6, validation:0.2, holdout:0.2, minSignals:100, priorStrength:20, alpha:0.05 });
+  const DEFAULTS = Object.freeze({ train:0.6, validation:0.2, holdout:0.2, minSignals:100, priorStrength:20, alpha:0.05, familySize:200 });
   const finite = n => Number.isFinite(Number(n));
   function canonicalPeriod(value) {
     const s=String(value==null?"":value).trim();
@@ -59,9 +59,9 @@
     const max=Math.max(...logs);
     return Math.min(1,Math.exp(max)*logs.reduce((sum,x)=>sum+Math.exp(x-max),0));
   }
-  function holmAdjust(items) {
+  function holmAdjust(items, familySize) {
     const sorted=items.map((x,i)=>({i,p:Math.max(0,Math.min(1,Number(x.p)))})).sort((a,b)=>a.p-b.p);
-    const out=new Array(items.length);let running=0,m=sorted.length;
+    const out=new Array(items.length);let running=0,m=Math.max(sorted.length,Number(familySize)||sorted.length);
     sorted.forEach((x,rank)=>{running=Math.max(running,Math.min(1,(m-rank)*x.p));out[x.i]=running;});
     return out;
   }
@@ -92,7 +92,7 @@
       const priors=rows.some(x=>Number.isFinite(Number(x.baseline)))?rows.map(x=>x.baseline):baseline;
       return {id:String(candidate.id),...score(rows,priors,options)};
     });
-    const adjusted=holmAdjust(scored.map(x=>({p:x.pValue==null?1:x.pValue})));
+    const adjusted=holmAdjust(scored.map(x=>({p:x.pValue==null?1:x.pValue})),options.familySize||cfg.familySize);
     scored.forEach((x,i)=>{x.adjustedP=adjusted[i];x.eligible=x.sampleSize>=(options.minSignals||DEFAULTS.minSignals)&&x.wilsonLower!==null&&x.wilsonLower>baseline&&x.adjustedP<(options.alpha||DEFAULTS.alpha);});
     return scored.sort((a,b)=>(Number(b.eligible)-Number(a.eligible))||((b.wilsonLower??-1)-(a.wilsonLower??-1))||((b.shrunkHitRate??0)-(a.shrunkHitRate??0)));
   }

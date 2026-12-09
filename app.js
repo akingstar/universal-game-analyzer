@@ -1431,10 +1431,15 @@ async function syncWingoPredictionCloud(tf) {
         return [];
     };
 
-    const readRemote = async path => {
-        const response = await fetchWithTimeout(root + path + ".json", {
+    const readRemote = async (path, limit) => {
+        // The cloud ledgers contain thousands of immutable rows. Fetch only
+        // the newest rows needed by the local display to avoid mobile timeouts.
+        const query = Number.isInteger(limit) && limit > 0
+            ? "?orderBy=%22%24key%22&limitToLast=" + limit
+            : "";
+        const response = await fetchWithTimeout(root + path + ".json" + query, {
             cache: "no-store"
-        }, 6000);
+        }, 12000);
         if (!response.ok)
             throw new Error("Firebase read " + path +
                 " HTTP " + response.status);
@@ -1534,10 +1539,10 @@ async function syncWingoPredictionCloud(tf) {
             legacyPerformance,
             indexedPerformance
         ] = await Promise.all([
-            readRemote(lockedPath),
-            readRemote(lockedPath + "/byPeriod"),
-            readRemote(performancePath),
-            readRemote(performancePath + "/byPeriod")
+            readRemote(lockedPath, 500),
+            readRemote(lockedPath + "/byPeriod", 500),
+            readRemote(performancePath, 2000),
+            readRemote(performancePath + "/byPeriod", 2000)
         ]);
 
         const locked = mergeRows(

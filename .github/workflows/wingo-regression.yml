@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, "fix/wingo-ledger-settlement-*", "fix-time-analysis-*", "feature/indexeddb-prediction-history"]
+    branches: [main, "fix/wingo-ledger-settlement-*", "fix-time-analysis-*", "feature/indexeddb-prediction-history", "feature/ten-agent-foundation-v2"]
 
 permissions:
   contents: read
@@ -21,6 +21,10 @@ jobs:
           node-version: 20
       - name: Check JavaScript syntax
         run: |
+          node --check agent-registry.js
+          node --check agent-orchestrator.js
+          node --check agent-worker.js
+          node --check agent-dashboard.js
           node --check app.js
           node --check strategy-prediction-history.js
           node --check strategy-algorithms.js

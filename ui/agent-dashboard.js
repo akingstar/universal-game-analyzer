@@ -43,7 +43,7 @@ function openAgent(id){
  const hold=rows.filter(r=>r.evaluationSet==="FINAL_HOLDOUT"&&(r.status==="HIT"||r.status==="MISS"));
  const base=hold.length?hold.reduce((s,r)=>s+(Number(r.baseline)||baseline(id,scope.market)),0)/hold.length:baseline(id,scope.market);
  const hits=hold.filter(r=>r.hit===true).length,miss=hold.length-hits,rate=hold.length?hits/hold.length:null;
- const metrics=evalApi?evalApi.score(hold.map(r=>({predicted:r.hit?"H":"M",actual:"H",baseline:r.baseline??base})),hold.map(r=>r.baseline??base)):null;
+ const metrics=holdoutStats(cachedRows,scope.market).find(item=>item.id===id)?.score||null;
  const live=rows.filter(r=>r.evaluationSet==="LIVE_OOS"&&(r.status==="HIT"||r.status==="MISS")).length;
  const history=rows.slice().sort((a,b)=>BigInt(a.period)<BigInt(b.period)?1:-1).slice(0,100);
  const trs=history.map(r=>'<tr class="border-t border-slate-800"><td class="p-2 text-[9px]">'+esc(r.period)+'</td><td class="p-2 text-[10px]">'+esc(r.predicted)+'</td><td class="p-2 text-[10px]">'+esc(r.actual)+'</td><td class="p-2 text-[9px]">'+esc(r.status)+'</td><td class="p-2 text-[9px]">'+(r.confidence==null?"—":(r.confidence*100).toFixed(1)+"%")+'</td></tr>').join("");
@@ -82,7 +82,7 @@ function init(){
  if(tf)tf.addEventListener("change",()=>{scope.timeframe=tf.value;refresh();});
  if(market)market.addEventListener("change",()=>{scope.market=market.value;refresh();});
  if(exportBtn)exportBtn.addEventListener("click",exportCsv);
- root.addEventListener("wingo-agent-result",()=>refresh());
+ root.addEventListener("wingo-agent-result",()=>refresh());root.addEventListener("wingo-agent-settled",()=>refresh());
  orchestrator.create("./agent-worker.js",2);refresh();
 }
 if(root.document.readyState==="loading")root.document.addEventListener("DOMContentLoaded",init,{once:true});else init();

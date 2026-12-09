@@ -1186,7 +1186,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.ok(worker.includes("async function autoPredictAndSettleOnce(game)"));
   assert.ok(worker.includes("retry next cron"), "Scheduled settlement retries ETag conflicts");
   const scheduledRetryStart = worker.indexOf("async function autoPredictAndSettle(game) {");
-  const scheduledRetryEnd = worker.indexOf("\\n\\nasync function syncPredictionLedgerOnce", scheduledRetryStart);
+  const scheduledRetryEnd = worker.indexOf("async function syncPredictionLedgerOnce", scheduledRetryStart);
   assert.notStrictEqual(scheduledRetryStart, -1, "Scheduled settlement retry wrapper missing");
   const scheduledRetrySource = worker.slice(scheduledRetryStart, scheduledRetryEnd);
   assert.match(scheduledRetrySource, /attempt <= 3/);
@@ -1194,7 +1194,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(scheduledRetrySource, /autoPredictAndSettleOnce/);
   {
     const start = worker.indexOf("async function autoPredictAndSettle(game) {");
-    const end = worker.indexOf("\\n\\nasync function syncPredictionLedgerOnce", start);
+    const end = worker.indexOf("async function syncPredictionLedgerOnce", start);
     assert.notStrictEqual(start, -1, "Scheduled settlement retry wrapper missing");
     assert.notStrictEqual(end, -1, "Scheduled settlement retry wrapper boundary missing");
     let attempts = 0;

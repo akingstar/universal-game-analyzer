@@ -1446,7 +1446,7 @@ async function syncWingoPredictionCloud(tf) {
         for (const item of [...remote, ...local]) {
             if (!item || !/^\d+$/.test(String(item.period))) continue;
 
-            const key = String(item.period);
+            const key = String(item.market || "NUMBER").toUpperCase() + "|" + String(item.period);
             const old = map.get(key);
 
             if (!old) {
@@ -1525,22 +1525,22 @@ async function syncWingoPredictionCloud(tf) {
             : [];
 
         const lockedPath = "locked/" + tf;
+        const bsLockedPath = "locked_bs/" + tf + "/byPeriod";
         const performancePath = "performance/" + tf;
 
         const [
-            legacyLocked,
-            indexedLocked,
-            legacyPerformance,
-            indexedPerformance
+            legacyLocked, indexedLocked, remoteBsLocked,
+            legacyPerformance, indexedPerformance
         ] = await Promise.all([
             readRemote(lockedPath, 500),
             readRemote(lockedPath + "/byPeriod", 500),
+            readRemote(bsLockedPath, 1000),
             readRemote(performancePath, 2000),
             readRemote(performancePath + "/byPeriod", 2000)
         ]);
 
         const locked = mergeRows(
-            [...legacyLocked, ...indexedLocked],
+            [...legacyLocked, ...indexedLocked, ...remoteBsLocked],
             localLocked
         );
 
@@ -1548,6 +1548,7 @@ async function syncWingoPredictionCloud(tf) {
         // This repairs missing local performance entries without changing results.
         const lockedPerformance = locked
             .filter(item => {
+                if (String(item && item.market || "NUMBER").toUpperCase() !== "NUMBER") return false;
                 const number = Number(item && item.number);
                 const actual = Number(
                     item && (item.actualNumber ??
@@ -1620,7 +1621,11 @@ async function syncWingoPredictionCloud(tf) {
                 .filter(item => item && /^\d+$/.test(String(item.period ?? "")))
                 .map(item => BigInt(String(item.period)).toString())
         );
+        const cloudKnownBsPeriods = new Set(remoteBsLocked
+            .filter(item => item && /^\d+$/.test(String(item.period ?? "")))
+            .map(item => BigInt(String(item.period)).toString()));
         const cloudCandidates = locked
+            .filter(item => String(item.market || "NUMBER").toUpperCase() === "NUMBER")
             .filter(item => {
                 if (!item || !/^\d+$/.test(String(item.period ?? ""))) return false;
                 return !cloudKnownPeriods.has(BigInt(String(item.period)).toString());
@@ -1639,17 +1644,28 @@ async function syncWingoPredictionCloud(tf) {
                 createdAt: item.createdAt,
                 evaluatedAt: item.evaluatedAt
             }));
+        const cloudBsCandidates = locked
+            .filter(item => String(item.market || "").toUpperCase() === "BIG_SMALL")
+            .filter(item => item && /^\d+$/.test(String(item.period ?? "")) &&
+                !cloudKnownBsPeriods.has(BigInt(String(item.period)).toString()))
+            .map(item => ({
+                period: String(item.period), number: item.number, size: item.size,
+                status: item.status, market: "BIG_SMALL", experimental: item.experimental === true,
+                model: String(item.model || ""), validationScore: item.validationScore,
+                sampleSize: item.sampleSize, actualNumber: item.actualNumber,
+                createdAt: item.createdAt, evaluatedAt: item.evaluatedAt
+            }));
         let pushResult = {
-            lockedAccepted: 0, performanceVerified: 0,
+            lockedAccepted: 0, bigSmallAccepted: 0, performanceVerified: 0,
             latestPeriod: null, nextPeriod: null
         };
-        if (cloudCandidates.length) {
+        if (cloudCandidates.length || cloudBsCandidates.length) {
             const pushResponse = await fetchWithTimeout(
                 WINGO_HISTORY_URL + "/predictions/sync?game=" + encodeURIComponent(tf),
                 {
                     method: "POST",
                     headers: { "Content-Type": "application/json" },
-                    body: JSON.stringify({ locked: cloudCandidates })
+                    body: JSON.stringify({ locked: cloudCandidates, lockedBS: cloudBsCandidates })
                 },
                 10000
             );
@@ -1660,21 +1676,23 @@ async function syncWingoPredictionCloud(tf) {
 
         // Re-read after writes only. With no new candidates, reuse the fresh
         // no-store cloud snapshot already fetched above.
-        const cloudSnapshot = cloudCandidates.length
+        const cloudSnapshot = (cloudCandidates.length || cloudBsCandidates.length)
             ? await Promise.all([
                 readRemote(lockedPath, 500),
                 readRemote(lockedPath + "/byPeriod", 500),
+                readRemote(bsLockedPath, 1000),
                 readRemote(performancePath, 2000),
                 readRemote(performancePath + "/byPeriod", 2000)
             ])
-            : [legacyLocked, indexedLocked, legacyPerformance, indexedPerformance];
-        const [cloudLegacyLocked, cloudIndexedLocked, cloudLegacyPerformance, cloudIndexedPerformance] =
+            : [legacyLocked, indexedLocked, remoteBsLocked, legacyPerformance, indexedPerformance];
+        const [cloudLegacyLocked, cloudIndexedLocked, cloudBsLocked, cloudLegacyPerformance, cloudIndexedPerformance] =
             cloudSnapshot;
         const cloudLocked = mergeRows(
-            [...cloudLegacyLocked, ...cloudIndexedLocked], [], false
+            [...cloudLegacyLocked, ...cloudIndexedLocked, ...cloudBsLocked], [], false
         );
         const cloudLockedPerformance = cloudLocked
-            .filter(item => ["MATCH", "MISS"].includes(String(item.status || "").toUpperCase()))
+            .filter(item => String(item.market || "NUMBER").toUpperCase() === "NUMBER" &&
+                ["MATCH", "MISS"].includes(String(item.status || "").toUpperCase()))
             .map(item => ({
                 timeframe: tf, period: String(item.period),
                 market: item.market || "NUMBER",
@@ -1706,6 +1724,7 @@ async function syncWingoPredictionCloud(tf) {
             ok: true, local: false, timeframe: tf,
             locked: cloudLocked.length, performance: cloudPerformance.length,
             lockedWritten: Number(pushResult.lockedAccepted) || 0,
+            bigSmallWritten: Number(pushResult.bigSmallAccepted) || 0,
             performanceWritten: Number(pushResult.performanceVerified) || 0,
             cloudLatestPeriod: pushResult.latestPeriod || null,
             cloudNextPeriod: pushResult.nextPeriod || null
@@ -1796,13 +1815,11 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
     ]);
 
     const list = rawList.filter(item =>
-        item &&
-        typeof item === "object" &&
+        item && typeof item === "object" &&
         /^\d+$/.test(String(item.period)) &&
-        Number.isInteger(item.number) &&
-        item.number >= 0 &&
-        item.number <= 9 &&
-        allowedStatuses.has(item.status)
+        Number.isInteger(item.number) && item.number >= 0 && item.number <= 9 &&
+        allowedStatuses.has(item.status) &&
+        ["NUMBER", "BIG_SMALL"].includes(String(item.market || "NUMBER").toUpperCase())
     );
 
     let changed = list.length !== rawList.length;
@@ -1848,6 +1865,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
             }
         }
 
+        if (String(item.market || "NUMBER").toUpperCase() === "BIG_SMALL") continue;
         const expectedSize = wingoActualSize(item.actualNumber);
         const actualSize = String(item.actualSize || "").trim().toUpperCase();
         const actualColour = String(item.actualColour || "").trim().toUpperCase();
@@ -1879,7 +1897,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         const item = list[i];
         let key;
         try {
-            key = BigInt(item.period).toString() + "|" + item.status;
+            key = String(item.market || "NUMBER").toUpperCase() + "|" + BigInt(item.period).toString() + "|" + item.status;
         } catch (_) {
             key = String(item.period) + "|" + item.status;
         }
@@ -1968,12 +1986,10 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
         // Revalidate the selected source record immediately before settlement.
         if (!/^\d+$/.test(String(actual.period)) ||
-            !Number.isInteger(actual.number) ||
-            actual.number < 0 || actual.number > 9) {
+            !Number.isInteger(actual.number) || actual.number < 0 || actual.number > 9) {
             console.warn("Invalid settlement source record:", item.period);
             continue;
         }
-
         let actualPeriodKey;
         try {
             actualPeriodKey = BigInt(actual.period).toString();
@@ -1981,6 +1997,25 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
             continue;
         }
         if (actualPeriodKey !== BigInt(item.period).toString()) continue;
+
+        if (String(item.market || "NUMBER").toUpperCase() === "BIG_SMALL") {
+            const actualSize = wingoActualSize(actual.number);
+            const predictedSize = String(item.size || "").trim().toUpperCase();
+            if (!["BIG", "SMALL"].includes(predictedSize) ||
+                (actual.size && String(actual.size).trim().toUpperCase() !== actualSize)) continue;
+            if (item.actualNumber !== undefined || item.evaluatedAt) continue;
+            item.settlementSource = "LIVE_WORKER";
+            item.settlementRecord = { period: String(actual.period), number: actual.number,
+                size: actualSize, colour: wingoActualColour(actual.number) };
+            item.settlementVerifiedAt = new Date().toISOString();
+            item.actualNumber = actual.number;
+            item.actualSize = actualSize;
+            item.actualColour = wingoActualColour(actual.number);
+            item.status = predictedSize === actualSize ? "MATCH" : "MISS";
+            item.evaluatedAt = new Date().toISOString();
+            changed = true;
+            continue;
+        }
 
         // Validate source metadata before recording a settlement.
         const expectedSize = actual.number >= 5 ? "BIG" : "SMALL";
@@ -2098,8 +2133,8 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
         // Keep only one active prediction for each upcoming period.
         // Match periods numerically to avoid formatting or leading-zero mismatches.
         const activeForPeriod = list.filter(item => {
-            if (!item || item.status !== "PENDING" ||
-                item.signalAllowed !== true ||
+            if (!item || String(item.market || "NUMBER").toUpperCase() !== "NUMBER" ||
+                item.status !== "PENDING" || typeof item.signalAllowed !== "boolean" ||
                 !/^\d+$/.test(String(item.period))) {
                 return false;
             }
@@ -2204,6 +2239,37 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
 
             list.push(prediction);
             changed = true;
+        }
+        }
+    }
+
+    // Separate BIG/SMALL market estimate; never count it as a NUMBER call.
+    if (freshValid.length > 0 && valid.length >= 250) {
+        const latestPeriod = String(freshValid[0].period);
+        const nextPeriod = (BigInt(latestPeriod) + 1n).toString().padStart(latestPeriod.length, "0");
+        const activeBs = list.find(item =>
+            item && String(item.market || "").toUpperCase() === "BIG_SMALL" &&
+            item.status === "PENDING" && /^\d+$/.test(String(item.period)) &&
+            BigInt(item.period) === BigInt(nextPeriod)
+        );
+        if (!activeBs) {
+            const bsResult = selectWingoPredictionModel(valid);
+            if (Number.isInteger(bsResult.number) && bsResult.number >= 0 && bsResult.number <= 9) {
+                const predictedNumber = bsResult.number;
+                list.push({
+                    period: nextPeriod, targetPeriod: nextPeriod,
+                    auditVersion: 1, auditId: "bs:" + tf + ":" + nextPeriod + ":" + Date.now(),
+                    sourceType: "LIVE_WORKER_HISTORY", experimental: true,
+                    market: "BIG_SMALL", number: predictedNumber,
+                    size: predictedNumber >= 5 ? "BIG" : "SMALL",
+                    status: "PENDING", sampleSize: valid.length,
+                    model: "history-v8-" + bsResult.method,
+                    signalAllowed: bsResult.signalAllowed === true,
+                    validationScore: bsResult.validationScore,
+                    signalFilterReason: bsResult.signalFilterReason || "",
+                    createdAt: new Date().toISOString()
+                });
+                changed = true;
             }
         }
     }
@@ -2290,7 +2356,9 @@ function renderPredictionHistory(history, baseBet, strategy) {
     const host = document.getElementById("predictionHistory");
     if (!host) return;
 
-    const allRows = (Array.isArray(history) ? history : []).slice(0, 30);
+    const allRows = (Array.isArray(history) ? history : [])
+        .filter(item => String(item && item.market || "NUMBER").toUpperCase() === "NUMBER")
+        .slice(0, 30);
     const filterMode = window.__predHistoryFilter || "all";
     const rows = allRows;
 
@@ -5896,13 +5964,13 @@ function summarizeWingoBsLedger(predictions, records, statsResetAt = 0) {
 
     let wins = 0;
     let losses = 0;
-    let passes = 0;
+    let noCall = 0;
     let waiting = 0;
 
     for (const record of Array.isArray(records) ? records : []) {
         const period = canonical(record && record.period);
         const prediction = period ? byPeriod.get(period) : null;
-        if (!prediction || String(prediction.status).toUpperCase() === "EXPIRED") passes++;
+        if (!prediction || String(prediction.status).toUpperCase() === "EXPIRED") noCall++;
         else if (String(prediction.status).toUpperCase() === "PENDING") waiting++;
     }
 
@@ -5919,7 +5987,7 @@ function summarizeWingoBsLedger(predictions, records, statsResetAt = 0) {
         ).trim().toUpperCase();
         if (!["BIG", "SMALL"].includes(predictedSize) ||
             !["BIG", "SMALL"].includes(actualSize)) {
-            passes++;
+            noCall++;
         } else if (predictedSize === actualSize) {
             wins++;
         } else {
@@ -5932,7 +6000,7 @@ function summarizeWingoBsLedger(predictions, records, statsResetAt = 0) {
         byPeriod,
         wins,
         losses,
-        passes,
+        noCall,
         waiting,
         total,
         percent: total ? (wins / total * 100).toFixed(1) : "0.0"
@@ -5976,7 +6044,8 @@ function renderWingoHistory(records) {
     const numberRowsByPeriod = new Map();
     const numberConflicts = new Set();
     for (const item of predictions) {
-        if (!item || !["MATCH", "MISS"].includes(String(item.status || "").toUpperCase())) continue;
+        if (!item || String(item.market || "NUMBER").toUpperCase() !== "NUMBER" ||
+            !["MATCH", "MISS"].includes(String(item.status || "").toUpperCase())) continue;
         const actualNumber = normalizeWingoSettlementDigit(
             item.actualNumber ?? (item.settlementRecord && item.settlementRecord.number)
         );
@@ -6023,7 +6092,7 @@ function renderWingoHistory(records) {
     const bsByPeriod = bsSummary.byPeriod;
     const bsWins = bsSummary.wins;
     const bsLosses = bsSummary.losses;
-    const bsPasses = bsSummary.passes;
+    const bsNoCall = bsSummary.noCall;
     const bsWaiting = bsSummary.waiting;
     const bsTotal = bsSummary.total;
     const bsPercent = bsSummary.percent;
@@ -6070,12 +6139,14 @@ function renderWingoHistory(records) {
     });
 
     const bsStats = document.createElement("div");
-    bsStats.className = "col-span-2 sm:col-span-4 grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-700";
+    bsStats.className = "col-span-2 sm:col-span-4 grid grid-cols-2 sm:grid-cols-3 gap-2 pt-2 border-t border-slate-700";
     [
-        ["B/S SETTLED SINCE RESET", bsTotal, "text-cyan-300"],
-        ["B/S LOSS SINCE RESET", bsLosses, "text-rose-400"],
-        ["B/S WIN SINCE RESET", bsWins, "text-emerald-400"],
-        ["B/S RATE SINCE RESET", bsPercent + "%", "text-amber-300"]
+        ["B/S SETTLED", bsTotal, "text-cyan-300"],
+        ["B/S PASS", bsWins, "text-emerald-400"],
+        ["B/S FAIL", bsLosses, "text-rose-400"],
+        ["B/S ACCURACY", bsPercent + "%", "text-amber-300"],
+        ["B/S PENDING", bsWaiting, "text-amber-300"],
+        ["B/S NO CALL", bsNoCall, "text-slate-400"]
     ].forEach(([label, value, color]) => {
         const cell = document.createElement("div");
         cell.className = "rounded-lg bg-slate-900 px-2 py-2 text-center";
@@ -6103,13 +6174,13 @@ function renderWingoHistory(records) {
         const bsPredictedSize = String(bsPrediction?.size || "").toUpperCase();
         const bsActualSize = String(bsPrediction?.actualSize || wingoActualSize(bsPrediction?.actualNumber)).toUpperCase();
         const bsLabel = !bsPrediction || bsPrediction.status === "EXPIRED"
-            ? "NO BET"
+            ? "NO CALL"
             : bsPrediction.status === "PENDING"
-                ? "WAIT"
+                ? "PENDING"
                 : !["BIG", "SMALL"].includes(bsPredictedSize) ||
                   !["BIG", "SMALL"].includes(bsActualSize)
-                    ? "NO BET"
-                    : bsPredictedSize === bsActualSize ? "WIN" : "LOSS";
+                    ? "NO CALL"
+                    : bsPredictedSize === bsActualSize ? "PASS" : "FAIL";
 
         const row = document.createElement("div");
         row.className = "grid grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] items-center gap-2 sm:gap-3 bg-slate-950/80 rounded-xl px-2.5 sm:px-3 py-3 border border-slate-800";
@@ -6140,11 +6211,11 @@ function renderWingoHistory(records) {
 
         const bsBadge = document.createElement("span");
         bsBadge.className = "whitespace-nowrap rounded-lg px-2 py-1 text-[9px] font-extrabold " +
-            (bsLabel === "WIN" ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" :
-             bsLabel === "LOSS" ? "bg-rose-500/15 text-rose-300 border border-rose-500/30" :
-             bsLabel === "NO BET" ? "bg-slate-500/15 text-slate-300 border border-slate-500/30" :
+            (bsLabel === "PASS" ? "bg-emerald-500/15 text-emerald-300 border border-emerald-500/30" :
+             bsLabel === "FAIL" ? "bg-rose-500/15 text-rose-300 border border-rose-500/30" :
+             bsLabel === "NO CALL" ? "bg-slate-500/15 text-slate-300 border border-slate-500/30" :
              "bg-amber-500/15 text-amber-300 border border-amber-500/30");
-        bsBadge.textContent = "B/S " + bsLabel;
+        bsBadge.textContent = "B/S " + (bsPredictedSize || "—") + " · " + bsLabel;
         bsBadge.title = bsPredictedSize
             ? "Predicted: " + bsPredictedSize + (bsActualSize ? " · Actual: " + bsActualSize : "")
             : "No BIG/SMALL prediction was recorded for this period";

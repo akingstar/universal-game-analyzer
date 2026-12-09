@@ -1182,6 +1182,43 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(worker, /async function syncPredictionLedger\(game, incoming\)[\s\S]*?attempt <= 3[\s\S]*?syncPredictionLedgerOnce\(game, incoming\)/,
     "Concurrent ETag conflicts must retry the complete cloud transaction");
 
+
+  assert.ok(worker.includes("async function autoPredictAndSettleOnce(game)"));
+  assert.ok(worker.includes("retry next cron"), "Scheduled settlement retries ETag conflicts");
+  const scheduledRetryStart = worker.indexOf("async function autoPredictAndSettle(game) {");
+  const scheduledRetryEnd = worker.indexOf("async function syncPredictionLedgerOnce", scheduledRetryStart);
+  assert.notStrictEqual(scheduledRetryStart, -1, "Scheduled settlement retry wrapper missing");
+  const scheduledRetrySource = worker.slice(scheduledRetryStart, scheduledRetryEnd);
+  assert.match(scheduledRetrySource, /attempt <= 3/);
+  assert.match(scheduledRetrySource, /retry next cron/);
+  assert.match(scheduledRetrySource, /autoPredictAndSettleOnce/);
+  {
+    const start = worker.indexOf("async function autoPredictAndSettle(game) {");
+    const end = worker.indexOf("async function syncPredictionLedgerOnce", start);
+    assert.notStrictEqual(start, -1, "Scheduled settlement retry wrapper missing");
+    assert.notStrictEqual(end, -1, "Scheduled settlement retry wrapper boundary missing");
+    let attempts = 0;
+    const sandbox = {
+      setTimeout(callback) { callback(); return 1; },
+      Promise, Error, String
+    };
+    sandbox.autoPredictAndSettleOnce = async () => {
+      attempts++;
+      if (attempts < 3) throw new Error("Firebase locked ledger changed concurrently; retry next cron");
+      return { ok: true, attempts };
+    };
+    vm.runInNewContext(worker.slice(start, end) +
+      ";this.autoPredictAndSettle = autoPredictAndSettle;", sandbox);
+    void (async () => {
+      const result = await sandbox.autoPredictAndSettle("30s");
+      assert.strictEqual(attempts, 3);
+      assert.strictEqual(result.ok, true);
+    })().catch(error => {
+      console.error("Scheduled settlement retry regression failed:", error);
+      process.exitCode = 1;
+    });
+  }
+
   assert.match(worker, /actualSize/);
   assert.match(worker, /accepted\.status/);
   assert.match(app, /cloudKnownPeriods/);

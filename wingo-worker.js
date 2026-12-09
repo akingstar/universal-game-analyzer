@@ -784,7 +784,7 @@ function buildWorkerHistoryMap(historyObject) {
   return { history, conflicts };
 }
 
-async function autoPredictAndSettle(game) {
+async function autoPredictAndSettleOnce(game) {
   const lockUrl = FIREBASE + "/universal-game-analyzer/predictions/locked/" + game + "/byPeriod.json";
   const bsLockUrl = FIREBASE + "/universal-game-analyzer/predictions/locked_bs/" + game + "/byPeriod.json";
   const perfUrl = FIREBASE + "/universal-game-analyzer/predictions/performance/" + game + "/byPeriod.json";
@@ -1046,6 +1046,27 @@ async function autoPredictAndSettle(game) {
     nextPeriod
   };
 }
+
+// Scheduled settlement and browser sync share the same Firebase ledgers.
+// Retry the full read/ETag/write transaction after concurrent writes or
+// transient Firebase failures so one path cannot permanently lose a settle.
+async function autoPredictAndSettle(game) {
+  let lastError = null;
+  for (let attempt = 1; attempt <= 3; attempt++) {
+    try {
+      return await autoPredictAndSettleOnce(game);
+    } catch (error) {
+      lastError = error;
+      const message = String(error && error.message || error || "");
+      const retryable = /changed concurrently|retry next cron|HTTP 412|(?:conditional PUT|write HTTP) (408|425|429|500|502|503|504)/i.test(message) ||
+        (error && error.name === "TypeError");
+      if (!retryable || attempt === 3) throw error;
+      await new Promise(resolve => setTimeout(resolve, 200 * attempt));
+    }
+  }
+  throw lastError || new Error("Cloud settlement transaction failed");
+}
+
 async function syncPredictionLedgerOnce(game, incoming) {
   if (!["30s", "1m"].includes(game)) throw new Error("Invalid prediction timeframe");
   const base = FIREBASE + "/universal-game-analyzer/";

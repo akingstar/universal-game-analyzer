@@ -11,7 +11,7 @@ function respond(job) {
   if (!job || job.type !== "PREDICT" ||
       !["30s","1m"].includes(job.timeframe) ||
       !["BIG_SMALL","NUMBER","COLOUR"].includes(job.market) ||
-      !/^\\d+$/.test(String(job.period || ""))) {
+      !/^\d+$/.test(String(job.period || ""))) {
     return { id:job && job.id, agentId:job && job.agentId, status:"PAUSED", reason:"INVALID_JOB" };
   }
   const adapter = implemented[job.agentId];

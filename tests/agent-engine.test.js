@@ -1,6 +1,6 @@
 const assert=require("node:assert/strict"),fs=require("node:fs"),vm=require("node:vm"),path=require("node:path");
 const root=path.resolve(__dirname,".."),context={globalThis:{}};
-for(const file of ["data/wingo-data-contract.js","agent-registry.js","strategy-algorithms.js","pattern-match.js","agents/agent-engine.js"])vm.runInNewContext(fs.readFileSync(path.join(root,file),"utf8"),context);
+for(const file of ["data/wingo-data-contract.js","agent-registry.js","engine/strategy-algorithms.js","agents/pattern-match.js","agents/agent-engine.js"])vm.runInNewContext(fs.readFileSync(path.join(root,file),"utf8"),context);
 const models=context.globalThis.WingoAgentModels,registry=context.globalThis.WingoAgentRegistry;
 assert.equal(registry.AGENTS.length,10);
 assert.equal(context.globalThis.WingoDataContract.baselineFor("VIOLET","COLOUR"),0.2);

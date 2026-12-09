@@ -11,6 +11,7 @@ const echoEvidence=context.globalThis.WingoPatternMatch.analyze(echoHistory,"NUM
 assert.ok(echoEvidence.sampleSize>0,"Repeated sequence should yield Pattern Echo evidence");
 const echoPrediction=models.predict({agentId:"pattern-echo",timeframe:"30s",market:"NUMBER",period:"181",history:echoHistory,performance:{}});
 assert.ok(echoPrediction.prediction===null||/^[0-9]$/.test(echoPrediction.prediction));
+assert.equal(echoPrediction.action,"SKIP","Pattern Echo must not qualify without OOS evidence");
 for(const agentId of ["frequency","markov","pattern-echo","streak","indicator","regime","gap","ml","period-math"]){
  const result=models.predict({agentId,timeframe:"30s",market:"NUMBER",period:"241",history,performance:{}});
  assert.equal(result.agentId,agentId);

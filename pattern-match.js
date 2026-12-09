@@ -54,7 +54,8 @@
     if (trusted.length < size) return {
       market, n: size, pattern: [], exactCount: 0, fuzzyCount: 0,
       breakdown: {}, sampleSize: 0, wilsonLower: null, lowData: true,
-      status: "INSUFFICIENT_HISTORY", lastOccurrence: null
+      status: "INSUFFICIENT_HISTORY", lastOccurrence: null,
+      historyRecords: trusted.length, conflictingPeriods: conflicts.size
     };
 
     const patternRows = trusted.slice(-size);

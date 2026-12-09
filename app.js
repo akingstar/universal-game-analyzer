@@ -533,11 +533,6 @@ function renderTimeframeComparison() {
                 .map(x => x.number).join(", ")
             : "—";
 
-        const backtest = calculateHistoricalBacktest(valid);
-        const backtestText = backtest.rate === null
-            ? "Insufficient signals"
-            : backtest.rate.toFixed(1) + "% (" +
-              backtest.wins + "/" + backtest.tested + ")";
 
         const card = document.createElement("div");
         card.className =
@@ -581,9 +576,6 @@ function renderTimeframeComparison() {
                 </p>
                 <p><span class="text-slate-500">Most frequent:</span>
                     ${mostFrequent}${maxCount ? " · " + maxCount + " times" : ""}
-                </p>
-                <p><span class="text-slate-500">Historical backtest:</span>
-                    ${backtestText}
                 </p>
             </div>
             ${!valid.length

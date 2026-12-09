@@ -2233,7 +2233,72 @@ function testStrategyAlgorithms() {
   assert.match(sw, /strategy-algorithms\.js/);
 }
 
+
+function testStrategyCloudHistory() {
+  const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
+  const start = worker.indexOf("function normalizeStrategyHistoryRow(");
+  const end = worker.indexOf("\nasync function syncStrategyHistoryOnce(", start);
+  assert.ok(start >= 0 && end > start,
+    "Worker must expose isolated strategy-history validation and merge helpers");
+  const sandbox = { Number, String, Array, Object, Date, BigInt, Set, Map, Math, encodeURIComponent };
+  vm.runInNewContext(worker.slice(start, end) +
+    "\nthis.normalizeStrategyHistoryRow = normalizeStrategyHistoryRow;" +
+    "\nthis.mergeStrategyHistorySnapshot = mergeStrategyHistorySnapshot;", sandbox);
+  const makeRow = (overrides = {}) => ({
+    id: "30s|123|test-strategy", timeframe: "30s", period: "123",
+    market: "NUMBER", strategyId: "test-strategy", strategyName: "Test strategy",
+    predicted: "7", actual: null, actualNumber: null, status: "PENDING",
+    createdAt: "2026-12-10T00:00:00.000Z",
+    sourceType: "VERIFIED_LIVE_NEXT_PERIOD", schemaVersion: 1,
+    ...overrides
+  });
+  const valid = sandbox.normalizeStrategyHistoryRow("30s", makeRow());
+  assert.ok(valid, "A valid pending strategy row must be accepted");
+  assert.strictEqual(sandbox.normalizeStrategyHistoryRow("1m", makeRow()), null,
+    "A row from another timeframe must not enter this cloud ledger");
+  assert.strictEqual(sandbox.normalizeStrategyHistoryRow("30s", makeRow({ period: "../x" })), null,
+    "Malformed periods must be rejected");
+  assert.strictEqual(sandbox.normalizeStrategyHistoryRow("30s", makeRow({ predicted: "10" })), null,
+    "Invalid market predictions must be rejected");
+
+  const first = sandbox.mergeStrategyHistorySnapshot("30s", {}, [makeRow()]);
+  assert.strictEqual(first.added, 1, "First cloud sync must add a new immutable row");
+  const duplicate = sandbox.mergeStrategyHistorySnapshot("30s", first.rows, [makeRow()]);
+  assert.strictEqual(duplicate.added, 0, "Retrying a sync must not duplicate a row");
+  assert.strictEqual(Object.keys(duplicate.rows).length, 1);
+
+  const settled = makeRow({
+    actual: "7", actualNumber: 7, status: "HIT",
+    settledAt: "2026-12-10T00:00:30.000Z",
+    settlementSource: "VERIFIED_LIVE_RESULT"
+  });
+  const promoted = sandbox.mergeStrategyHistorySnapshot("30s", first.rows, [settled]);
+  assert.strictEqual(promoted.updated, 1,
+    "A verified local settlement may promote a pending cloud row");
+  assert.strictEqual(promoted.rows[valid.id].status, "HIT");
+  const conflict = sandbox.mergeStrategyHistorySnapshot("30s", promoted.rows,
+    [makeRow({ predicted: "8" })]);
+  assert.strictEqual(conflict.conflicts, 1,
+    "A conflicting prediction must never overwrite the original cloud record");
+  assert.strictEqual(conflict.rows[valid.id].predicted, "7",
+    "The original cloud prediction must remain immutable");
+
+  const moduleSource = fs.readFileSync(path.join(root, "strategy-prediction-history.js"), "utf8");
+  assert.match(moduleSource, /async function syncCloud\\(/,
+    "IndexedDB strategy ledger must have a cloud sync and restore path");
+  assert.match(moduleSource, /syncCloud\\(timeframe\\)/,
+    "New and settled strategy rows must be queued for cloud backup");
+  assert.match(moduleSource, /strategy-history\\/snapshot\\?game=/,
+    "Strategy ledger must restore from the Worker snapshot endpoint");
+  assert.match(moduleSource, /strategy-history\\/sync\\?game=/,
+    "Strategy ledger must upload through the Worker sync endpoint");
+  assert.match(worker, /strategy-history\\/snapshot/);
+  assert.match(worker, /strategy-history\\/sync/);
+  assert.match(worker, /If-Match/);
+}
+
 testIndexedDbStrategyHistory().then(() => {
+  testStrategyCloudHistory();
   testLiveFeedFreshness();
   testStrategyAlgorithms();
   testPatternMatch();

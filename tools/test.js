@@ -836,9 +836,9 @@ async function saveWingoHistory(tf, records) {
   ];
   const summary = sandbox.summarizeWingoBsLedger(rows, [], 0);
   assert.strictEqual(summary.wins, 2, "B/S wins must count only valid settled B/S predictions");
-  assert.strictEqual(summary.losses, 1, "B/S losses must count only valid settled B/S predictions");
-  assert.strictEqual(summary.total, 3, "Conflicting duplicate period must be excluded from B/S total");
-  assert.ok(!summary.byPeriod.has("105"), "Number-market size must never enter the B/S ledger");
+  assert.strictEqual(summary.losses, 2, "B/S losses must include exact-number calls with a valid saved size");
+  assert.strictEqual(summary.total, 4, "Conflicting duplicate period must be excluded from B/S total");
+  assert.ok(summary.byPeriod.has("105"), "Validated NUMBER calls must also contribute their saved BIG/SMALL outcome");
 }
 
 // Unvalidated models must not publish user-facing predictions or actionable accuracy.
@@ -1399,6 +1399,16 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.doesNotMatch(source, /getWingoClientPeriodAgeMs/);
 }
 
+
+// Startup restores historical results and settled ledgers even when live feed is stale.
+{
+  const source = fs.readFileSync("app.js", "utf8");
+  assert.match(source, /async function restoreWingoAnalytics\(tf\)/);
+  assert.match(source, /Promise\.allSettled\(\[[\s\S]*?fetchWingoArchivedHistory\(tf\)[\s\S]*?syncWingoPredictionCloud\(tf\)/);
+  assert.match(source, /restoreWingoAnalytics\("30s"\)/);
+  assert.match(source, /restoreWingoAnalytics\("1m"\)/);
+  assert.match(source, /\["BIG_SMALL", "NUMBER"\]\.includes/);
+}
 
 // Archived Firebase results feed strategy/backtest analytics without becoming live input.
 {

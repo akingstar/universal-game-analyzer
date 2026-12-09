@@ -6536,10 +6536,10 @@ function renderWingoHistory(records) {
     const stats = document.createElement("div");
     stats.className = "sticky top-0 z-10 grid grid-cols-2 sm:grid-cols-4 gap-2 mb-2 p-2 rounded-xl border border-cyan-800/60 bg-slate-950";
     [
-        ["SETTLED SINCE RESET", total, "text-cyan-300"],
+        ["NUMBER SETTLED SINCE RESET", total, "text-cyan-300"],
         ["LOSS SINCE RESET", losses, "text-rose-400"],
-        ["WIN SINCE RESET", wins, "text-emerald-400"],
-        ["WIN RATE SINCE RESET", percent + "%", "text-amber-300"]
+        ["NUMBER WIN SINCE RESET", wins, "text-emerald-400"],
+        ["NUMBER WIN RATE SINCE RESET", percent + "%", "text-amber-300"]
     ].forEach(([label, value, color]) => {
         const cell = document.createElement("div");
         cell.className = "rounded-lg bg-slate-900 px-2 py-2 text-center";
@@ -6553,8 +6553,14 @@ function renderWingoHistory(records) {
         stats.appendChild(cell);
     });
 
+    const numberStatsNote = document.createElement("div");
+    numberStatsNote.className = "col-span-2 sm:col-span-4 text-[9px] text-slate-500 text-center";
+    numberStatsNote.textContent = "NUMBER = exact predicted digit vs verified live result · WIN RATE = WIN ÷ (WIN + LOSS)";
+    stats.appendChild(numberStatsNote);
+
     const bsStats = document.createElement("div");
     bsStats.className = "col-span-2 sm:col-span-4 grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-700";
+    bsStats.title = "Independent BIG/SMALL prediction ledger, scored against the live draw size.";
     const bsLossPercent = bsTotal
         ? (bsLosses / bsTotal * 100).toFixed(1) : "0.0";
     [

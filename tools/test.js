@@ -1075,6 +1075,8 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /latestWingoRecordsByTimeframe\[tf\] = analyticsRecords/);
   assert.match(source, /latestLiveWingoRecordsByTimeframe\[tf\] = \[\]/);
   assert.match(source, /Always recover the complete append-only Firebase archive for analysis/);
+  assert.match(source, /function fetchWingoArchivedHistory\(tf\)[\s\S]*?FIREBASE_DATABASE_URL[\s\S]*?mergeWingoRecords\(rows\)/,
+    "analytics must read the complete Firebase archive, not only the live upstream page");
   assert.match(source, /archivedOnFailure = await settleWithin\(\s*fetchWingoArchivedHistory\(tf\)/);
   assert.match(source, /const retainedHistory = mergeWingoRecords\(\s*archivedOnFailure/);
   assert.match(source, /st\.n - st\.hits/);

@@ -97,29 +97,37 @@
     if (!["30s", "1m"].includes(timeframe)) return { saved: 0, skipped: true };
     const period = canonicalPeriod(targetPeriod);
     if (!period) return { saved: 0, skipped: true };
-    const candidates = (Array.isArray(cards) ? cards : []).map(card => {
-      if (!card || card.hasModelPick !== true || card.estimateOnly === true) return null;
+    const candidateById = new Map();
+    const conflicts = new Set();
+    (Array.isArray(cards) ? cards : []).forEach(card => {
+      if (!card || card.hasModelPick !== true || card.estimateOnly === true) return;
       const market = normalizeMarket(card.label);
       const predicted = normalizeSignal(market, card.next);
+      if (!market || !predicted) return;
+      const strategyName = String(card.name || "Unnamed strategy").trim().slice(0, 120);
+      const suppliedId = String(card.strategyId || card.id || "").trim();
+      const strategyId = market + "|" + (suppliedId || strategyName.toLowerCase());
+      const id = timeframe + "|" + period + "|" + encodeURIComponent(strategyId);
       const sampleSize = Number(card.tested);
       const hitRate = Number(card.rate);
-      if (!market || !predicted || !Number.isFinite(sampleSize) || sampleSize < 50 ||
-          !Number.isFinite(hitRate) || hitRate < 50) return null;
-      const strategyName = String(card.name || "Unnamed strategy").trim().slice(0, 120);
-      const strategyId = market + "|" + strategyName.toLowerCase();
-      const id = timeframe + "|" + period + "|" + encodeURIComponent(strategyId);
-      return {
+      const candidate = {
         id, timeframe, period, market, strategyId, strategyName,
         predicted, actual: null, actualNumber: null, status: "PENDING",
-        confidence: hitRate, confidenceType: "historical-hit-rate-not-probability",
-        sampleSize: Math.floor(sampleSize),
+        confidence: Number.isFinite(hitRate) ? hitRate : null,
+        confidenceType: "historical-hit-rate-not-probability",
+        sampleSize: Number.isFinite(sampleSize) ? Math.max(0, Math.floor(sampleSize)) : 0,
         historicalWins: Math.max(0, Math.floor(Number(card.wins) || 0)),
         historicalLosses: Math.max(0, Math.floor(Number(card.losses) || 0)),
         createdAt: new Date().toISOString(),
         sourceType: "VERIFIED_LIVE_NEXT_PERIOD",
         schemaVersion: 1
       };
-    }).filter(Boolean);
+      const previous = candidateById.get(id);
+      if (previous && previous.predicted !== predicted) conflicts.add(id);
+      else if (!previous) candidateById.set(id, candidate);
+    });
+    conflicts.forEach(id => candidateById.delete(id));
+    const candidates = [...candidateById.values()];
     if (!candidates.length) return { saved: 0, skipped: false };
 
     const database = await openDb();
@@ -130,9 +138,15 @@
       candidates.forEach(candidate => {
         const getRequest = store.get(candidate.id);
         getRequest.onsuccess = () => {
-          if (getRequest.result) return;
-          store.add(candidate);
-          saved++;
+          const existing = getRequest.result;
+          if (existing) {
+            if (existing.predicted !== candidate.predicted) {
+              console.warn("Conflicting strategy prediction preserved:", candidate.id);
+            }
+            return;
+          }
+          const addRequest = store.add(candidate);
+          addRequest.onsuccess = () => { saved++; };
         };
       });
       transaction.oncomplete = () => resolve({ saved, skipped: false });
@@ -367,8 +381,7 @@
       }
       const candidates = Array.isArray(cards) ? cards.filter(card =>
         card && card.hasModelPick === true && card.estimateOnly !== true &&
-        normalizeMarket(card.label) && normalizeSignal(normalizeMarket(card.label), card.next) &&
-        Number(card.tested) >= 50 && Number(card.rate) >= 50
+        normalizeMarket(card.label) && normalizeSignal(normalizeMarket(card.label), card.next)
       ) : [];
       if (canonicalPeriod(targetPeriod) && candidates.length) {
         const signature = candidates.map(card =>
@@ -392,6 +405,146 @@
     }
   }
 
+  let migrationInFlight = null;
+
+  function validTimestamp(value) {
+    const parsed = Date.parse(value || "");
+    return Number.isFinite(parsed) ? new Date(parsed).toISOString() : "";
+  }
+
+  function legacyCandidate(timeframe, item, source) {
+    if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+    const period = canonicalPeriod(item.period ?? item.issueNumber ?? item.issue);
+    if (!period) return null;
+    const market = normalizeMarket(item.market || (source === "performance" ? "NUMBER" : "NUMBER"));
+    if (!["NUMBER", "BIG_SMALL"].includes(market)) return null;
+    const rawPredicted = market === "NUMBER" ? (item.number ?? item.predicted) : (item.size ?? item.predicted);
+    const predicted = normalizeSignal(market, rawPredicted);
+    if (!predicted) return null;
+    const oldStatus = String(item.status || "").toUpperCase();
+    const actualRaw = item.actualNumber ?? (item.settlementRecord && item.settlementRecord.number);
+    const actualNumber = actualRaw === null || actualRaw === undefined || actualRaw === ""
+      ? null : Number(actualRaw);
+    let status = "PENDING";
+    if (oldStatus === "EXPIRED") status = "EXPIRED";
+    else if (oldStatus === "MATCH" || oldStatus === "MISS" || oldStatus === "HIT") {
+      if (!Number.isInteger(actualNumber) || actualNumber < 0 || actualNumber > 9) return null;
+      status = outcomeFor(market, predicted, actualNumber) ? "HIT" : "MISS";
+      const claimedHit = oldStatus === "MATCH" || oldStatus === "HIT";
+      if (claimedHit !== (status === "HIT")) return null;
+    } else if (oldStatus !== "PENDING" && source !== "performance") return null;
+    else if (source === "performance" && Number.isInteger(actualNumber) && actualNumber >= 0 && actualNumber <= 9) {
+      status = outcomeFor(market, predicted, actualNumber) ? "HIT" : "MISS";
+    } else if (oldStatus !== "PENDING" && source === "performance") return null;
+
+    const model = String(item.model || item.strategyName || item.strategy || (market === "NUMBER" ? "number-model" : "size-model"))
+      .replace(/^history-v[0-9]+-/, "").trim().slice(0, 100);
+    const strategyName = "Legacy aggregate · " + model;
+    const strategyId = "legacy-aggregate|" + market + "|" + model.toLowerCase();
+    const actual = actualNumber === null ? null :
+      market === "NUMBER" ? String(actualNumber) :
+      (actualNumber >= 5 ? "BIG" : "SMALL");
+    const settledAt = validTimestamp(item.evaluatedAt || item.settlementVerifiedAt || item.settledAt);
+    const createdAt = validTimestamp(item.createdAt || item.timestamp || item.created || item.time);
+    const confidenceValue = Number(item.confidence ?? item.validationScore);
+    const sampleValue = Number(item.sampleSize ?? item.tested);
+    const id = "legacy|" + timeframe + "|" + period + "|" + encodeURIComponent(strategyId);
+    return {
+      id, timeframe, period, market, strategyId, strategyName, predicted, actual,
+      actualNumber: actualNumber !== null && Number.isInteger(actualNumber) && actualNumber >= 0 && actualNumber <= 9 ? actualNumber : null,
+      status, confidence: Number.isFinite(confidenceValue) && confidenceValue >= 0 && confidenceValue <= 100 ? confidenceValue : null,
+      confidenceType: "legacy-source-value-not-calibrated",
+      sampleSize: Number.isFinite(sampleValue) && sampleValue >= 0 ? Math.floor(sampleValue) : 0,
+      createdAt, settledAt, sourceType: source === "performance" ? "LEGACY_PERFORMANCE_MIGRATION" : "LEGACY_LOCKED_MIGRATION",
+      schemaVersion: 1
+    };
+  }
+
+  async function migrateLegacyFromLocalStorage() {
+    if (migrationInFlight) return migrationInFlight;
+    migrationInFlight = (async () => {
+      if (!root.localStorage) return { imported: 0, skipped: true };
+      let locked = {}, performance = [];
+      try {
+        locked = JSON.parse(root.localStorage.getItem("wingo_locked_predictions_v1") || "{}");
+        if (!locked || typeof locked !== "object" || Array.isArray(locked)) locked = {};
+      } catch (error) {
+        console.warn("Legacy locked ledger migration skipped; original value preserved:", error);
+        locked = {};
+      }
+      try {
+        performance = JSON.parse(root.localStorage.getItem("wingo_performance_history_v1") || "[]");
+        if (!Array.isArray(performance)) performance = [];
+      } catch (error) {
+        console.warn("Legacy performance migration skipped; original value preserved:", error);
+        performance = [];
+      }
+      const candidates = new Map();
+      const conflicts = new Set();
+      ["30s", "1m"].forEach(timeframe => {
+        const list = Array.isArray(locked[timeframe]) ? locked[timeframe] : [];
+        list.forEach(item => {
+          const row = legacyCandidate(timeframe, item, "locked");
+          if (!row) return;
+          const previous = candidates.get(row.id);
+          if (previous && (previous.predicted !== row.predicted ||
+              previous.actualNumber !== row.actualNumber ||
+              previous.status !== row.status)) conflicts.add(row.id);
+          else if (!previous || (previous.status === "PENDING" && row.status !== "PENDING")) candidates.set(row.id, row);
+        });
+      });
+      performance.forEach(item => {
+        const timeframe = String(item && item.timeframe || "");
+        if (!["30s", "1m"].includes(timeframe)) return;
+        const row = legacyCandidate(timeframe, item, "performance");
+        if (!row) return;
+        const previous = candidates.get(row.id);
+        if (previous && (previous.predicted !== row.predicted ||
+            (previous.actualNumber !== null && row.actualNumber !== null && previous.actualNumber !== row.actualNumber))) {
+          conflicts.add(row.id);
+        } else if (!previous || (previous.status === "PENDING" && row.status !== "PENDING")) {
+          candidates.set(row.id, row);
+        }
+      });
+      conflicts.forEach(id => {
+        candidates.delete(id);
+        console.warn("Conflicting legacy prediction rows skipped:", id);
+      });
+      if (!candidates.size) return { imported: 0, skipped: false };
+      const database = await openDb();
+      return new Promise((resolve, reject) => {
+        const transaction = database.transaction(STORE, "readwrite");
+        const store = transaction.objectStore(STORE);
+        const getAll = store.getAll();
+        let imported = 0;
+        getAll.onsuccess = () => {
+          const existing = new Map((getAll.result || []).map(row => [row.id, row]));
+          candidates.forEach(row => {
+            const previous = existing.get(row.id);
+            if (!previous) {
+              store.add(row);
+              imported++;
+              return;
+            }
+            if (previous.predicted !== row.predicted ||
+                (previous.actualNumber !== null && row.actualNumber !== null && previous.actualNumber !== row.actualNumber)) {
+              console.warn("Existing IndexedDB legacy record conflicts; preserved:", row.id);
+              return;
+            }
+            if (previous.status === "PENDING" && row.status !== "PENDING") {
+              store.put({ ...previous, ...row, createdAt: previous.createdAt || row.createdAt });
+              imported++;
+            }
+          });
+        };
+        transaction.oncomplete = () => resolve({ imported, skipped: false });
+        transaction.onerror = () => reject(transaction.error || new Error("Legacy history migration failed"));
+        transaction.onabort = () => reject(transaction.error || new Error("Legacy history migration aborted"));
+      });
+    })().finally(() => { migrationInFlight = null; });
+    return migrationInFlight;
+  }
+
   function init() {
     if (!root.document) return;
     ["strategyHistoryFilterTimeframe", "strategyHistoryFilterStrategy", "strategyHistoryFilterStatus",
@@ -401,12 +554,16 @@
     });
     const exportButton = root.document.getElementById("strategyHistoryExportCsv");
     if (exportButton) exportButton.addEventListener("click", exportCsv);
-    refresh();
+    migrateLegacyFromLocalStorage().then(() => refresh()).catch(error => {
+      if (root.console && root.console.warn) root.console.warn("Legacy prediction migration:", error);
+      refresh();
+    });
   }
 
   root.WingoStrategyHistory = {
     canonicalPeriod, normalizeMarket, normalizeSignal, outcomeFor,
-    buildScoreboard, csv, record, settle, trim, refresh, process, init
+    buildScoreboard, csv, record, settle, trim, refresh, process,
+    migrateLegacyFromLocalStorage, init
   };
   if (root.document) {
     if (root.document.readyState === "loading") root.document.addEventListener("DOMContentLoaded", init, { once: true });

@@ -499,6 +499,7 @@
       if (snapshot.game !== timeframe || !Array.isArray(snapshot.rows))
         throw new Error("Strategy cloud snapshot shape is invalid");
       await mergeCloudRowsIntoLocal(timeframe, snapshot.rows);
+      await trim();
       const localRows = (await readAll()).filter(row => row && row.timeframe === timeframe);
       const cloudById = new Map(snapshot.rows.map(row => [row.id, row]));
       const upload = localRows.filter(row => {
@@ -509,8 +510,8 @@
           cloudRow.status === "PENDING";
       });
       let uploaded = 0;
-      for (let offset = 0; offset < upload.length; offset += 100) {
-        const batch = upload.slice(offset, offset + 100);
+      for (let offset = 0; offset < upload.length; offset += 200) {
+        const batch = upload.slice(offset, offset + 200);
         const result = await strategyCloudRequest(CLOUD_WORKER_BASE + "/strategy-history/sync?game=" + encodeURIComponent(timeframe), {
           method: "POST",
           headers: { "Content-Type": "application/json" },

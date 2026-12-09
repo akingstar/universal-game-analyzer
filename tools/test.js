@@ -1118,6 +1118,11 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /liveFeedReady &&\s*bsAgreement\.source === "STRATEGY SHARE"[\s\S]*?topHist\.next === winSide && curBest\.next === winSide/);
   assert.match(source, /AUTO SITUATION MAP · REGIME-SPECIFIC HISTORICAL HIT RATE \(NOT VOTE SHARE\)/);
   assert.match(source, /const strategyAgreement = calculateWingoConsensusWeightage\(activeDisplayCards, valid\)/);
+  assert.match(source, /const cards = normalizedDisplayPool;/, "all strategy analyses must be rendered, including weak and unvalidated entries");
+  assert.match(source, /renderWingoConsensusPanel\(activeDisplayCards, valid/);
+  assert.match(source, /const activeSignals = activeDisplayCards\.filter/);
+  assert.match(source, /all strategy\/market analyses visible/);
+
   assert.ok(source.includes("BEST HISTORY PICK: ${winSide || estimatedPicks.size}"));
   assert.ok(source.includes("${formatWingoPct(winningPct)}"));
   assert.ok(source.includes("${winningVotes}/${totalVotes}"));

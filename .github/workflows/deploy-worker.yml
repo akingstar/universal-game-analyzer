@@ -139,3 +139,41 @@ jobs:
             }));
           }
           NODE
+
+      - name: Verify IndexedDB strategy cloud backup endpoints
+        env:
+          WORKER_URL: https://quant-wingo-proxy.akingstar205.workers.dev
+        run: |
+          node --input-type=module <<'NODE'
+          const base = process.env.WORKER_URL;
+          for (const game of ["30s", "1m"]) {
+            const headers = {
+              "Origin": "https://akingstar.github.io",
+              "Accept": "application/json"
+            };
+            const snapshotResponse = await fetch(base + "/strategy-history/snapshot?game=" + game, {
+              headers, signal: AbortSignal.timeout(20000), cache: "no-store"
+            });
+            const snapshot = await snapshotResponse.json();
+            if (!snapshotResponse.ok || snapshot?.ok !== true || snapshot?.game !== game ||
+                !Array.isArray(snapshot.rows)) {
+              throw new Error(game + " strategy cloud snapshot failed: HTTP " +
+                snapshotResponse.status + " · " + String(snapshot?.error || "invalid response"));
+            }
+            const syncResponse = await fetch(base + "/strategy-history/sync?game=" + game, {
+              method: "POST",
+              headers: { ...headers, "Content-Type": "application/json" },
+              body: JSON.stringify({ rows: [] }),
+              signal: AbortSignal.timeout(20000), cache: "no-store"
+            });
+            const sync = await syncResponse.json();
+            if (!syncResponse.ok || sync?.ok !== true || sync?.game !== game) {
+              throw new Error(game + " strategy cloud sync failed: HTTP " +
+                syncResponse.status + " · " + String(sync?.error || "invalid response"));
+            }
+            console.log(JSON.stringify({
+              game, snapshotRows: snapshot.rows.length,
+              syncOk: sync.ok, total: sync.total, latestPeriod: sync.latestPeriod
+            }));
+          }
+          NODE

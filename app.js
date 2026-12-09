@@ -3470,8 +3470,34 @@ function renderStrategyHistory(records, baseBet) {
         ["YT Mid-15 Balance", a => opposite(majority(a.slice(-15)))],
         ["YT Tri-Vote 3/7/15", a => majority([majority(a.slice(-3)), majority(a.slice(-7)), majority(a.slice(-15))].filter(Boolean))],
         ["YT Quad-Vote 4-32", a => majority([majority(a.slice(-4)), majority(a.slice(-8)), majority(a.slice(-16)), majority(a.slice(-32))].filter(Boolean))],
-        ["YT 4-Step Weighted", a => decayRate([a[a.length-4], a[a.length-8], a[a.length-12]].filter(Boolean), 0.7) || lagN(a, 4)]
+        ["YT 4-Step Weighted", a => decayRate([a[a.length-4], a[a.length-8], a[a.length-12]].filter(Boolean), 0.7) || lagN(a, 4)],
+        // Missing methods added only after checking the existing registry:
+        ["Markov 5-Step", a => window.WingoStrategyAlgorithms.markovOrder(a, 5)],
+        ["Variable-Order Markov", a => window.WingoStrategyAlgorithms.variableOrderMarkov(a, 5)],
+        ["PPM Context Model", a => window.WingoStrategyAlgorithms.ppmContext(a, 5)],
+        ["DTW Sequence Match", a => window.WingoStrategyAlgorithms.dtwMatch(a, 8)],
+        ["MACD 12/26", a => window.WingoStrategyAlgorithms.macdSignal(a, 12, 26, 9)],
+        ["Autocorrelation Lag-1", a => window.WingoStrategyAlgorithms.autocorrelationLag(a, 1)],
+        ["Period Digit-Sum Cycle", (a, idx) => {
+            const target = idx < valid.length ? valid[idx].period :
+                String(BigInt(valid[valid.length - 1].period) + 1n);
+            return window.WingoStrategyAlgorithms.periodCycle(a, valid.slice(0, idx).map(r => r.period), target, "digitSum") || majority(a.slice(-10));
+        }],
+        ["Period Last-Digit Cycle", (a, idx) => {
+            const target = idx < valid.length ? valid[idx].period :
+                String(BigInt(valid[valid.length - 1].period) + 1n);
+            return window.WingoStrategyAlgorithms.periodCycle(a, valid.slice(0, idx).map(r => r.period), target, "lastDigit") || majority(a.slice(-10));
+        }],
+        ["Period Odd/Even Cycle", (a, idx) => {
+            const target = idx < valid.length ? valid[idx].period :
+                String(BigInt(valid[valid.length - 1].period) + 1n);
+            return window.WingoStrategyAlgorithms.periodCycle(a, valid.slice(0, idx).map(r => r.period), target, "parity") || majority(a.slice(-10));
+        }]
     ];
+
+    function strategySlug(name) {
+        return String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    }
 
     function crossWin(a, sW, lW) {
         if (a.length < lW) return majority(a);
@@ -4395,7 +4421,9 @@ function renderStrategyHistory(records, baseBet) {
     function makeCards(label, sequence, customConfigs = configs) {
         if (sequence.length < 21) return [];
 
+        const marketKey = label.indexOf("NUMBER") >= 0 ? "NUMBER" : label === "COLOUR" ? "COLOUR" : "BIG_SMALL";
         return customConfigs.map(([name, predictor]) => {
+            const strategyId = marketKey.toLowerCase() + ":" + strategySlug(name);
             let tested = 0;
             let wins = 0;
             const recent = [];
@@ -4446,6 +4474,7 @@ function renderStrategyHistory(records, baseBet) {
             return {
                 label,
                 name,
+                strategyId,
                 next,
                 rawNext,
                 reverseNeeded,
@@ -4531,10 +4560,53 @@ function renderStrategyHistory(records, baseBet) {
         name.includes("Transition") ||
         name.includes("N-Gram") ||
         name.includes("Markov") ||
-        name.includes("CDM")
+        name.includes("CDM") ||
+        name.includes("DTW") ||
+        name.includes("MACD") ||
+        name.includes("Autocorrelation")
     );
     const numAll = makeCards("NUMBER (0–9)", numberSequence, numCapableConfigs).map(__sanitizeCardMetrics);
     const numExtra = makeCards("NUMBER (0–9)", numberSequence, numberConfigs).map(__sanitizeCardMetrics);
+
+    // Single inspectable registry for the dashboard's card strategies and the
+    // binary walk-forward ensemble models. IDs are stable and market-scoped.
+    const familyForStrategy = name => {
+        const n = String(name || "").toLowerCase();
+        if (/frequency|hot digit|cold digit|overdue/.test(n)) return "frequency-gap";
+        if (/bayesian|laplace|dirichlet/.test(n)) return "bayesian-smoothing";
+        if (/markov|n-gram|transition|ppm|cdm/.test(n)) return "markov-context";
+        if (/pattern|echo|mirror|shapelet|cosine|dtw|abab|aabb|rhythm|skipmask/.test(n)) return "pattern-match";
+        if (/streak|run-length|dragon|cluster|alternat/.test(n)) return "streak-transition";
+        if (/rsi|ema|sma|dema|macd|bollinger|fibonacci|momentum|median|cross/.test(n)) return "technical-indicator";
+        if (/hurst|kalman|entropy|volatility|cusum|chi-square|z-score|mann|wald|gini|variance|autocorrelation/.test(n)) return "statistical-regime";
+        if (/period|digit|modulus/.test(n)) return "period-digit";
+        if (/consensus|vote|ensemble|council|meta|strict|triple-lock|stacking/.test(n)) return "ensemble-consensus";
+        return "heuristic";
+    };
+    const registryRows = [];
+    const addRegistryRows = (market, rows) => rows.forEach(([name, predict]) => {
+        const id = market.toLowerCase() + ":" + strategySlug(name);
+        if (registryRows.some(row => row.id === id)) return;
+        registryRows.push({
+            id, name, market, family: familyForStrategy(name),
+            parameters: { numericParameters: (String(name).match(/\\d+(?:\\.\\d+)?/g) || []).map(Number) },
+            predict, source: "existing-card-strategy"
+        });
+    });
+    addRegistryRows("BIG_SMALL", configs);
+    addRegistryRows("COLOUR", configs);
+    addRegistryRows("NUMBER", numCapableConfigs);
+    addRegistryRows("NUMBER", numberConfigs);
+    (Array.isArray(window.STRATEGY_REGISTRY) ? window.STRATEGY_REGISTRY : []).forEach(model => {
+        const id = "BIG_SMALL:binary-" + String(model.id || strategySlug(model.name));
+        if (registryRows.some(row => row.id === id)) return;
+        registryRows.push({
+            id, name: model.name, market: "BIG_SMALL",
+            family: /logistic|naive|perceptron|stump|stacking/i.test(model.name) ? "machine-learning" : "binary-model",
+            parameters: {}, predict: model.predict, source: "walk-forward-binary-model"
+        });
+    });
+    window.WingoStrategyRegistry = registryRows;
 
     const bsByName = Object.fromEntries(bsAll.map(c => [c.name, c]));
     const colByName = Object.fromEntries(colAll.map(c => [c.name, c]));
@@ -7154,6 +7226,26 @@ var STRATEGY_REGISTRY = [
             for (let j = 0; j < F; j++) zn += w[j] * xn[j];
             return sig(zn);
         }
+    },
+    {
+        id: "naive_bayes",
+        name: "Walk-Forward Naive Bayes",
+        predict(seq, idx) { return window.WingoStrategyAlgorithms.naiveBayesProbability(seq, idx); }
+    },
+    {
+        id: "decision_stump",
+        name: "Decision Stump",
+        predict(seq, idx) { return window.WingoStrategyAlgorithms.decisionStumpProbability(seq, idx); }
+    },
+    {
+        id: "online_perceptron",
+        name: "Online Perceptron",
+        predict(seq, idx) { return window.WingoStrategyAlgorithms.onlinePerceptronProbability(seq, idx); }
+    },
+    {
+        id: "stacking_meta",
+        name: "Walk-Forward Stacking Meta-Learner",
+        predict(seq, idx) { return window.WingoStrategyAlgorithms.stackingProbability(seq, idx); }
     }
 ];
 

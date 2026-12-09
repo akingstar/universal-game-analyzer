@@ -1810,7 +1810,7 @@ async function testIndexedDbStrategyHistory() {
     { period: "501", number: 7 },
     { period: "00501", number: 7 }
   ]);
-  assert.strictEqual(settled.settled, 3, "All strategy predictions must settle on the exact period");
+  assert.strictEqual(settled.settled, 4, "All strategy predictions must settle on the exact period");
   rows = await api.refresh();
   assert.strictEqual(rows.filter(row => row.status === "HIT").length, 3);
   assert.strictEqual(rows.filter(row => row.status === "MISS").length, 1);

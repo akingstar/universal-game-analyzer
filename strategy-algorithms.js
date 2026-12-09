@@ -79,7 +79,7 @@
     if (!Array.isArray(sequence) || sequence.length < size + 12) return null;
     const target = sequence.slice(-size);
     const matches = [];
-    for (let i = 0; i + size < sequence.length; i++) {
+    for (let i = 0; i + size < sequence.length - size; i++) {
       const candidate = sequence.slice(i, i + size);
       const distance = dtwDistance(target, candidate, Math.max(1, Math.floor(size / 4)));
       if (Number.isFinite(distance) && distance <= 0.3) {

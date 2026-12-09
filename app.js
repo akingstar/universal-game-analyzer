@@ -5376,7 +5376,13 @@ function isWingoLiveFeedReady(tf, records, sourceMeta, feedFlags) {
         String(sourceMeta.ageMinutes).trim() === "") return false;
     const maxAgeMs = tf === "30s" ? 90000 : 180000;
     const ageMinutes = Number(sourceMeta.ageMinutes);
-    return sourceMeta.stale === false && sourceMeta.live === true && sourceMeta.signalAllowed === true &&
+    const receivedAt = Date.parse(sourceMeta.receivedAt || "");
+    const browserAgeMs = Date.now() - receivedAt;
+    // Worker freshness is a point-in-time check. Also age the response locally
+    // so a suspended tab or stalled refresh cannot keep an old feed marked live.
+    return Number.isFinite(receivedAt) && Number.isFinite(browserAgeMs) &&
+        browserAgeMs >= 0 && browserAgeMs <= maxAgeMs &&
+        sourceMeta.stale === false && sourceMeta.live === true && sourceMeta.signalAllowed === true &&
         sourceMeta.freshnessSource === "firebase-period-advance-monitor" &&
         sourceMeta.freshnessStatus === "rounds-advancing" && Number.isFinite(ageMinutes) &&
         ageMinutes >= 0 && ageMinutes * 60000 <= maxAgeMs;
@@ -5679,7 +5685,7 @@ function renderDashboardNow() {
 
     renderPredictionHistory(predictionState.history);
     try {
-        renderStrategyHistory(latestWingoRecordsByTimeframe[tf] || validLive);
+        renderStrategyHistory(validHistory);
     } catch (error) {
         console.error("Strategy dashboard render failed:", error);
         const strategyHost = document.getElementById("strategyHistory");

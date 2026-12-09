@@ -1240,13 +1240,13 @@ fs.rmSync(tmp, { recursive: true, force: true });
   // Asset versions must change with dashboard code so clients cannot retain stale JS.
   assert.ok(html.includes("strategy-prediction-history.js?v=20261209-reset1"),
     "Strategy history module must receive a fresh asset version");
-  assert.ok(html.includes("app.js?v=20261209-reset1"),
+  assert.ok(html.includes("app.js?v=20261210-livefresh1"),
     "Dashboard code must receive a fresh asset version");
   assert.ok(html.includes("pwa.js?v=20261209-reset1"),
     "PWA registration code must receive a fresh asset version");
   assert.ok(pwa.includes("sw.js?v=20261209-reset1"),
     "PWA must register the versioned service worker");
-  assert.ok(sw.includes("quantterminal-v42-reset-idb-20261209"),
+  assert.ok(sw.includes("quantterminal-v43-livefresh-20261210"),
     "Service worker cache must advance for the reset release");
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
@@ -1604,7 +1604,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   const vm = require("vm");
   const sandbox = { Array, Number };
   vm.runInNewContext(source.slice(start, end + 2) + String.fromCharCode(10) + "this.ready = isWingoLiveFeedReady;", sandbox);
-  const meta = { stale:false, live:true, signalAllowed:true, freshnessSource:"firebase-period-advance-monitor", freshnessStatus:"rounds-advancing", ageMinutes:0.2 };
+  const meta = { stale:false, live:true, signalAllowed:true, freshnessSource:"firebase-period-advance-monitor", freshnessStatus:"rounds-advancing", ageMinutes:0.2, receivedAt:new Date().toISOString() };
   const records = [{ period:"1", number:7 }];
   assert.strictEqual(sandbox.ready("30s", records, meta, { "30s":true }), true);
   assert.strictEqual(sandbox.ready("1m", records, meta, { "1m":true }), true);
@@ -1617,6 +1617,10 @@ fs.rmSync(tmp, { recursive: true, force: true });
   const dashboard = source.slice(source.indexOf("function renderDashboardNow()"));
   assert.match(dashboard, /const liveFeedReady = isWingoLiveFeedReady/);
   assert.match(source, /LIVE FEED VERIFIED · HISTORICAL ESTIMATE ONLY/);
+  assert.match(source, /renderStrategyHistory\(validHistory\)/,
+    "Pattern and strategy analysis must use the normalized history used by the dashboard");
+  assert.doesNotMatch(source, /renderStrategyHistory\(latestWingoRecordsByTimeframe\[tf\] \|\| validLive\)/,
+    "Strategy analysis must not receive a stale empty timeframe array");
   assert.match(source, /NUMBER SETTLED SINCE RESET/);
   assert.match(source, /NO CALL/);
 }
@@ -2069,7 +2073,7 @@ async function testIndexedDbStrategyHistory() {
   assert.match(html, /strategy-prediction-history\.js/);
   assert.match(html, /strategyHistoryExportCsv/);
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
-  assert.match(sw, /quantterminal-v42-reset-idb-20261209/);
+  assert.match(sw, /quantterminal-v43-livefresh-20261210/);
   assert.match(sw, /strategy-prediction-history\.js/);
 }
 
@@ -2100,6 +2104,40 @@ function testCloudAndBigSmallDisplayRules() {
     "Concurrent cloud sync requests must be deduplicated per timeframe");
 }
 
+
+function testLiveFeedFreshness() {
+  const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const start = source.indexOf("function isWingoLiveFeedReady(");
+  const end = source.indexOf("\nfunction renderDashboardNow", start);
+  assert.notStrictEqual(start, -1, "Live-feed freshness helper missing");
+  assert.notStrictEqual(end, -1, "Live-feed freshness helper boundary missing");
+  const now = Date.UTC(2026, 11, 10, 0, 0, 0);
+  class FixedDate extends Date {
+    static now() { return now; }
+  }
+  const sandbox = { Date: FixedDate, Array, Number, String };
+  vm.runInNewContext(source.slice(start, end) +
+    "\nthis.isWingoLiveFeedReady = isWingoLiveFeedReady;", sandbox);
+  const meta = {
+    ageMinutes: 0.1,
+    receivedAt: new Date(now - 30000).toISOString(),
+    stale: false, live: true, signalAllowed: true,
+    freshnessSource: "firebase-period-advance-monitor",
+    freshnessStatus: "rounds-advancing"
+  };
+  const ready = (tf, value = meta) =>
+    sandbox.isWingoLiveFeedReady(tf, [{ period: "1", number: 1 }], value, { [tf]: true });
+  assert.strictEqual(ready("30s"), true, "A recently received verified 30s feed should be live");
+  assert.strictEqual(ready("1m"), true, "A recently received verified 1m feed should be live");
+  assert.strictEqual(ready("30s", { ...meta, receivedAt: new Date(now - 91000).toISOString() }), false,
+    "A 30s feed must expire after its local freshness window");
+  assert.strictEqual(ready("1m", { ...meta, receivedAt: new Date(now - 181000).toISOString() }), false,
+    "A 1m feed must expire after its local freshness window");
+  assert.strictEqual(ready("30s", { ...meta, receivedAt: "" }), false,
+    "A feed without a local receive timestamp must not be live");
+  assert.strictEqual(ready("30s", { ...meta, receivedAt: new Date(now + 1000).toISOString() }), false,
+    "A future receive timestamp must fail closed");
+}
 
 function testWorkerFetchHandler() {
   const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
@@ -2196,6 +2234,7 @@ function testStrategyAlgorithms() {
 }
 
 testIndexedDbStrategyHistory().then(() => {
+  testLiveFeedFreshness();
   testStrategyAlgorithms();
   testPatternMatch();
   testCloudAndBigSmallDisplayRules();

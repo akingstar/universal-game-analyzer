@@ -1133,7 +1133,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(html, /app\.js\?v=20261209-pattern1/);
   assert.match(html, /pwa\.js\?v=20261209-pattern1/);
   assert.ok(pwa.includes('sw.js?v=20261209-pattern1'), "PWA must register the versioned service worker");
-  assert.match(sw, /quantterminal-v45-pattern-history-20261209/);
+  assert.match(sw, /quantterminal-v46-agent-research-20261209/);
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
 

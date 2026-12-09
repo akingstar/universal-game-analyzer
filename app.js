@@ -5044,7 +5044,7 @@ function renderDashboardNow() {
                 record.period ?? record.issueNumber ?? record.issue ?? ""
             ).trim();
             const rawNumber = String(record.number ?? "").trim();
-            if (!/^\\d+$/.test(period) || !/^[0-9]$/.test(rawNumber)) continue;
+            if (!/^\d+$/.test(period) || !/^[0-9]$/.test(rawNumber)) continue;
             const number = Number(rawNumber);
             const normalized = {
                 ...record,
@@ -5107,7 +5107,8 @@ function renderDashboardNow() {
     }
 
     // One immutable experimental prediction for the next period.
-    const predictionHistory = Array.isArray(latestWingoRecordsByTimeframe[tf])\n        ? latestWingoRecordsByTimeframe[tf] : validHistory;
+    const predictionHistory = Array.isArray(latestWingoRecordsByTimeframe[tf])
+        ? latestWingoRecordsByTimeframe[tf] : validHistory;
     const predictionState = liveFeedReady
         ? getLockedWingoPrediction(tf, predictionHistory, validLive)
         : { prediction: null, storageSaved: false, history: [], lastEvaluated: null };
@@ -5147,8 +5148,8 @@ function renderDashboardNow() {
     // Research estimate is available during stale/offline periods. It is
     // never written to the locked ledger or used for settlement.
     const displayPrediction = upcomingPrediction || {
-        period: validLive.length
-            ? (BigInt(validLive[0].period) + 1n).toString().padStart(String(validLive[0].period).length, "0")
+        period: validHistory.length
+            ? (BigInt(validHistory[0].period) + 1n).toString().padStart(String(validHistory[0].period).length, "0")
             : "ESTIMATE",
         number: estimatedPicks.number,
         size: estimatedPicks.size,

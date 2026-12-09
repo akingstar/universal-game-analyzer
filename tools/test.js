@@ -1074,7 +1074,9 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /latestLiveWingoRecordsByTimeframe\[tf\] = liveRecords/);
   assert.match(source, /latestWingoRecordsByTimeframe\[tf\] = analyticsRecords/);
   assert.match(source, /latestLiveWingoRecordsByTimeframe\[tf\] = \[\]/);
-  assert.match(source, /const retainedHistory = Array\.isArray\(latestWingoRecordsByTimeframe\[tf\]\)/);
+  assert.match(source, /Always recover the complete append-only Firebase archive for analysis/);
+  assert.match(source, /archivedOnFailure = await settleWithin\(\s*fetchWingoArchivedHistory\(tf\)/);
+  assert.match(source, /const retainedHistory = mergeWingoRecords\(\s*archivedOnFailure/);
   assert.match(source, /st\.n - st\.hits/);
   assert.match(source, /<th class="px-2 py-1">Losses<\/th>/);
   const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");

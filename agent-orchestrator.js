@@ -165,37 +165,39 @@
       if(queue.length||workers.some(slot=>slot.busy))return{skipped:true,reason:"AGENT_POOL_BUSY"};
       const workerCount=workers.length||MAX_WORKERS;
       stopWorkers();
-      const all=await readAll(),sealId="HOLDOUT_SEAL|"+scope;
-      const seal=all.find(row=>row.id===sealId);
-      const snapshot=seal&&Array.isArray(seal.snapshotRecords)?seal.snapshotRecords:
-        (root.WingoEvaluation?root.WingoEvaluation.normalizeRecords(history):[]);
-      if(snapshot.length<500){create("./agent-worker.js",workerCount);return{skipped:true,reason:"INSUFFICIENT_HISTORY",sampleSize:snapshot.length};}
-      if(!root.Worker){create("./agent-worker.js",workerCount);return{skipped:true,reason:"WEB_WORKERS_UNAVAILABLE"};}
-      const result=await new Promise(resolve=>{
-        const worker=new root.Worker(workerUrl||"./engine/selection-worker.js"),id=++requestId;
-        const timeout=root.setTimeout(()=>{worker.terminate();resolve({error:"SELECTION_TIMEOUT"});},45000);
-        worker.onmessage=event=>{root.clearTimeout(timeout);worker.terminate();resolve(event.data||{});};
-        worker.onerror=()=>{root.clearTimeout(timeout);worker.terminate();resolve({error:"SELECTION_WORKER_ERROR"});};
-        worker.postMessage({id,type:"DAILY_EVALUATION",timeframe,market,history:snapshot,includeHoldout:!seal});
-      });
-      create("./agent-worker.js",workerCount);
-      if(result.error)return{skipped:true,reason:result.error};
-      if(result.type!=="DAILY_EVALUATION"||result.error)return{skipped:true,reason:result.error||"INVALID_SELECTION_RESULT"};
-      const writes=[];
-      if(!seal){
-        writes.push({id:sealId,agentId:"__seal__",timeframe,market,evaluationSet:"HOLDOUT_SEAL",status:"SEALED",
-          snapshotRecords:snapshot,signature:result.signature,cutoffs:result.cutoffs,counts:result.counts,
-          createdAt:new Date().toISOString(),selected:result.selected||[]});
-        (result.holdoutRows||[]).forEach(row=>writes.push({...row,id:"FINAL_HOLDOUT|"+scope+"|"+result.signature+"|"+row.agentId+"|"+row.period,
-          timeframe,market,action:"SHADOW",agentStatus:row.holdoutEligible?"ACTIVE":"NO_EDGE",
-          confidenceType:"MODEL_ESTIMATE_NOT_PROBABILITY_GUARANTEE",createdAt:new Date().toISOString(),settledAt:new Date().toISOString()}));
-      }else{
-        writes.push({...seal,selected:result.selected||[],lastSelectionAt:new Date().toISOString(),validationScores:result.validationScores||[]});
+      try{
+        const all=await readAll(),sealId="HOLDOUT_SEAL|"+scope;
+        const seal=all.find(row=>row.id===sealId);
+        const snapshot=seal&&Array.isArray(seal.snapshotRecords)?seal.snapshotRecords:
+          (root.WingoEvaluation?root.WingoEvaluation.normalizeRecords(history):[]);
+        if(snapshot.length<500)return{skipped:true,reason:"INSUFFICIENT_HISTORY",sampleSize:snapshot.length};
+        if(!root.Worker)return{skipped:true,reason:"WEB_WORKERS_UNAVAILABLE"};
+        const result=await new Promise(resolve=>{
+          const worker=new root.Worker(workerUrl||"./engine/selection-worker.js"),id=++requestId;
+          const timeout=root.setTimeout(()=>{worker.terminate();resolve({error:"SELECTION_TIMEOUT"});},45000);
+          worker.onmessage=event=>{root.clearTimeout(timeout);worker.terminate();resolve(event.data||{});};
+          worker.onerror=()=>{root.clearTimeout(timeout);worker.terminate();resolve({error:"SELECTION_WORKER_ERROR"});};
+          worker.postMessage({id,type:"DAILY_EVALUATION",timeframe,market,history:snapshot,includeHoldout:!seal});
+        });
+        if(result.error||result.type!=="DAILY_EVALUATION")return{skipped:true,reason:result.error||"INVALID_SELECTION_RESULT"};
+        const writes=[];
+        if(!seal){
+          writes.push({id:sealId,agentId:"__seal__",timeframe,market,evaluationSet:"HOLDOUT_SEAL",status:"SEALED",
+            snapshotRecords:snapshot,signature:result.signature,cutoffs:result.cutoffs,counts:result.counts,
+            createdAt:new Date().toISOString(),selected:result.selected||[]});
+          (result.holdoutRows||[]).forEach(row=>writes.push({...row,id:"FINAL_HOLDOUT|"+scope+"|"+result.signature+"|"+row.agentId+"|"+row.period,
+            timeframe,market,action:"SHADOW",agentStatus:row.holdoutEligible?"ACTIVE":"NO_EDGE",
+            confidenceType:"MODEL_ESTIMATE_NOT_PROBABILITY_GUARANTEE",createdAt:new Date().toISOString(),settledAt:new Date().toISOString()}));
+        }else{
+          writes.push({...seal,selected:result.selected||[],lastSelectionAt:new Date().toISOString(),validationScores:result.validationScores||[]});
+        }
+        if(writes.length)await persistMany(writes);
+        try{root.localStorage.setItem(dayKey,day);}catch(_){}
+        emit({type:"DAILY_SELECTION_COMPLETE",timeframe,market,counts:result.counts,selected:result.selected||[],holdoutSealed:!seal});
+        return{skipped:false,holdoutSealed:!seal,counts:result.counts,selected:result.selected||[],holdoutScores:result.holdoutScores||[]};
+      }finally{
+        if(!workers.length)create("./agent-worker.js",workerCount);
       }
-      if(writes.length)await persistMany(writes);
-      try{root.localStorage.setItem(dayKey,day);}catch(_){}
-      emit({type:"DAILY_SELECTION_COMPLETE",timeframe,market,counts:result.counts,selected:result.selected||[],holdoutSealed:!seal});
-      return{skipped:false,holdoutSealed:!seal,counts:result.counts,selected:result.selected||[],holdoutScores:result.holdoutScores||[]};
     })();
     dailyEvaluationInFlight.set(scope,task);
     try{return await task;}finally{dailyEvaluationInFlight.delete(scope);}

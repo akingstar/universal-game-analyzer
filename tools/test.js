@@ -964,6 +964,11 @@ async function saveWingoHistory(tf, records) {
   const ensStart = ensSrc.indexOf("// STRATEGY ENSEMBLE + BEHAVIOUR MATRIX");
   assert.ok(ensStart !== -1, "Strategy Ensemble block missing in app.js");
   const ensSandbox = { Math, Array, Object, Number, String, Boolean, Proxy, Reflect, Map, Set, console };
+  ensSandbox.window = ensSandbox;
+  ensVm.runInNewContext(
+    fs.readFileSync(path.join(__dirname, "..", "strategy-algorithms.js"), "utf8"),
+    ensSandbox
+  );
   ensVm.runInNewContext(
     ensSrc.slice(ensStart) + "\nthis.STRATEGY_REGISTRY = STRATEGY_REGISTRY; this.runStrategyEnsembleAnalyzer = runStrategyEnsembleAnalyzer;",
     ensSandbox

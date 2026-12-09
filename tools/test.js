@@ -1208,7 +1208,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   const empty = sandbox.estimate([]);
   assert.ok(Number.isInteger(empty.number));
   assert.ok(Math.abs(empty.digitPct.reduce((a, b) => a + b, 0) - 100) < 1e-8);
-  assert.strictEqual(empty.source, "PRIOR EST.");
+  assert.strictEqual(empty.source, "NEUTRAL PRIOR · NO HISTORY");
   const cards = [];
   for (let i = 0; i < 40; i++) {
     cards.push({ label: "BIG / SMALL", next: i < 25 ? "BIG" : "SMALL" });

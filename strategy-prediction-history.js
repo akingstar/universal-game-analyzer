@@ -108,8 +108,8 @@
       const suppliedId = String(card.strategyId || card.id || "").trim();
       const strategyId = market + "|" + (suppliedId || strategyName.toLowerCase());
       const id = timeframe + "|" + period + "|" + encodeURIComponent(strategyId);
-      const sampleSize = Number(card.tested);
-      const hitRate = Number(card.rate);
+      const sampleSize = card.tested === null || card.tested === undefined || card.tested === "" ? NaN : Number(card.tested);
+      const hitRate = card.rate === null || card.rate === undefined || card.rate === "" ? NaN : Number(card.rate);
       const candidate = {
         id, timeframe, period, market, strategyId, strategyName,
         predicted, actual: null, actualNumber: null, status: "PENDING",
@@ -294,7 +294,13 @@
       if (filters.from && date < filters.from) return false;
       if (filters.to && date > filters.to) return false;
       return true;
-    }).sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt));
+    }).sort((a, b) => {
+      const at = Date.parse(a.createdAt || "");
+      const bt = Date.parse(b.createdAt || "");
+      if (Number.isFinite(at) && Number.isFinite(bt) && at !== bt) return bt - at;
+      if (Number.isFinite(at) !== Number.isFinite(bt)) return Number.isFinite(bt) ? 1 : -1;
+      return comparePeriod(b, a);
+    });
   }
 
   function rateText(value, tested) {

@@ -1108,9 +1108,13 @@ fs.rmSync(tmp, { recursive: true, force: true });
     "Firebase draw history remains an internal verification ledger, not a UI fallback");
   assert.match(worker, /CLOUD_HISTORY_VERIFIED/);
   assert.match(worker, /market !== "NUMBER"/);
+  assert.match(worker, /locked_bs\//);
+  assert.match(worker, /incoming\?\.lockedBS/);
+  assert.match(worker, /actualSize/);
   assert.match(worker, /accepted\.status/);
   assert.match(app, /cloudKnownPeriods/);
-  assert.match(app, /JSON\.stringify\(\{ locked: cloudCandidates \}\)/);
+  assert.match(app, /JSON\.stringify\(\{ locked: cloudCandidates, lockedBS: cloudBsCandidates \}\)/);
+  assert.match(app, /locked_bs\//);
   assert.match(app, /predictions\/sync\?game=/);
   assert.match(app, /payload && payload\.history/);
   assert.match(app, /cloud sync pending/);
@@ -1573,5 +1577,35 @@ fs.rmSync(tmp, { recursive: true, force: true });
   const pass = run(7);
   assert.ok(pass.history.some(x => x.period === "261" && x.status === "MATCH"),
     "A settled correct exact-number prediction must be PASS/MATCH");
+  assert.ok(miss.history.some(x => x.period === "262" && x.market === "BIG_SMALL" &&
+    x.status === "PENDING" && x.size === "SMALL"),
+    "Separate BIG_SMALL pending estimate must be created");
+  const bsSeed = { "30s": [
+    { period: "261", number: 7, market: "NUMBER", status: "PENDING", signalAllowed: false },
+    { period: "261", number: 7, size: "BIG", market: "BIG_SMALL", status: "PENDING",
+      signalAllowed: false, model: "history-v8-research", createdAt: new Date().toISOString() }
+  ] };
+  const bsStore = new Map([["wingo_locked_predictions_v1", JSON.stringify(bsSeed)]]);
+  const bsSandbox = {
+    Array, BigInt, Date, JSON, Map, Set, Number, String, Math, console,
+    localStorage: { getItem: k => bsStore.get(k) || null, setItem: (k,v) => bsStore.set(k,String(v)) },
+    window: {}, WINGO_LOCKED_PREDICTIONS_KEY: "wingo_locked_predictions_v1",
+    wingoSourceMetaByTimeframe: {},
+    wingoActualNumber: value => Number.isInteger(Number(value)) && Number(value) >= 0 && Number(value) <= 9 ? Number(value) : null,
+    wingoActualSize: value => Number(value) >= 5 ? "BIG" : "SMALL",
+    wingoActualColour: value => Number(value) === 0 ? "RED/VIOLET" : Number(value) === 5 ? "GREEN/VIOLET" : Number(value) % 2 === 0 ? "RED" : "GREEN",
+    selectWingoPredictionModel: () => ({ number: 2, top3: [2,3,4], method: "ensemble",
+      tested: 50, sizeAccuracy: 55, numberAccuracy: 12, top3Accuracy: 35,
+      trainingSizeAccuracy: 52, trainingTestCount: 100, modelStats: {},
+      confidence: "UNVERIFIED", confidenceReason: "test", validationScore: 45,
+      signalAllowed: false, signalFilterReason: "research only" })
+  };
+  vm.runInNewContext(fn + "\nthis.getLocked = getLockedWingoPrediction;", bsSandbox);
+  const bsResult = bsSandbox.getLocked("30s",
+    Array.from({length:260},(_,i)=>({period:String(260-i),number:(260-i)%10})),
+    [{period:"261",number:3}]);
+  assert.ok(bsResult.history.some(x => x.period === "261" &&
+    x.market === "BIG_SMALL" && x.status === "MISS" && x.actualSize === "SMALL"),
+    "BIG_SMALL settlement must compare size, not exact number");
 }
 console.log("ALL REGRESSION TESTS PASSED");

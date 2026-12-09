@@ -113,11 +113,14 @@
     const count=Math.max(0,Math.min(30,Math.floor(Number(limit)||25)));
     return (Array.isArray(candidates)?candidates:[]).filter(item=>item&&item.eligible===true).slice(0,count);
   }
-  function rolling(rows, windowSize=100, baseline=0.5) {
-    const valid=(Array.isArray(rows)?rows:[]).filter(x=>x&&typeof x.hit==="boolean");
-    return valid.slice(-Math.max(1,windowSize)).map((row,i,arr)=>{
-      const sample=arr.slice(0,i+1),hits=sample.filter(x=>x.hit).length;
-      return {index:i+1,hitRate:hits/sample.length,baseline};
+  function rolling(rows, limit=100, baseline=0.5, windowSize=20) {
+    const valid=(Array.isArray(rows)?rows:[]).filter(x=>x&&typeof x.hit==="boolean").slice(-Math.max(1,limit));
+    return valid.map((row,i,arr)=>{
+      const sample=arr.slice(Math.max(0,i-Math.max(1,windowSize)+1),i+1);
+      const hits=sample.filter(x=>x.hit).length;
+      const bases=sample.map(x=>Number(x.baseline)).filter(Number.isFinite);
+      const base=bases.length?bases.reduce((sum,value)=>sum+value,0)/bases.length:baseline;
+      return {index:i+1,hitRate:hits/sample.length,baseline:base};
     });
   }
   function agentWeight(metrics, baseline, now=Date.now()) {

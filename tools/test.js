@@ -1026,13 +1026,13 @@ async function saveWingoHistory(tf, records) {
 // Historical archive stays visible on live-feed failure, but cannot enable live signals.
 {
   const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
-  assert.match(source, /latestLiveWingoRecordsByTimeframe\\[tf\\] = liveRecords/);
-  assert.match(source, /latestWingoRecordsByTimeframe\\[tf\\] = analyticsRecords/);
-  assert.match(source, /latestLiveWingoRecordsByTimeframe\\[tf\\] = \[\]/);
-  assert.match(source, /const retainedHistory = Array\\.isArray\\(latestWingoRecordsByTimeframe\\[tf\\]\\)/);
-  assert.match(source, /window\\.__wingoLiveFeedOkByTimeframe\\[tf\\] = false/);
-  assert.match(source, /renderWingoHistory\\(retainedHistory\\)/);
-  assert.doesNotMatch(source, /saveWingoHistory\\(tf, trustedLiveRecords\\)/);
+  assert.match(source, /latestLiveWingoRecordsByTimeframe\[tf\] = liveRecords/);
+  assert.match(source, /latestWingoRecordsByTimeframe\[tf\] = analyticsRecords/);
+  assert.match(source, /latestLiveWingoRecordsByTimeframe\[tf\] = \[\]/);
+  assert.match(source, /const retainedHistory = Array\.isArray\(latestWingoRecordsByTimeframe\[tf\]\)/);
+  assert.match(source, /window\.__wingoLiveFeedOkByTimeframe\[tf\] = false/);
+  assert.match(source, /renderWingoHistory\(retainedHistory\)/);
+  assert.doesNotMatch(source, /saveWingoHistory\(tf, trustedLiveRecords\)/);
 }
 
 // Cached strategy metadata must not overwrite WAIT while the live feed is stale.
@@ -1403,7 +1403,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(source, /history\/wingo_" \+ tf \+ "\.json/);
   assert.match(source, /const analyticsRecords = mergeWingoRecords\(archivedRecords, liveRecords\)/);
   assert.match(source, /latestLiveWingoRecordsByTimeframe\[tf\] = liveRecords/);
-  assert.match(source, /latestWingoRecordsByTimeframe\\[tf\\] = analyticsRecords/);
+  assert.match(source, /latestWingoRecordsByTimeframe\[tf\] = analyticsRecords/);
   assert.match(source, /getLockedWingoPrediction\(tf, liveRecords, trustedLiveRecords\)/);
   assert.match(source, /const retainedHistory = Array\.isArray\(latestWingoRecordsByTimeframe\[tf\]\)/);
 }

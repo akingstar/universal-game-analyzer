@@ -1524,4 +1524,54 @@ fs.rmSync(tmp, { recursive: true, force: true });
  assert.strictEqual(sandbox.estimate([]).size,"BIG");
  assert.strictEqual(sandbox.estimate([]).sizePct,50);
 }
+// Locked prediction settlements must produce exact PASS/FAIL and keep research estimates separate from live approval.
+{
+  const vm = require("vm");
+  const app = fs.readFileSync(path.join(__dirname, "..", "app.js"), "utf8");
+  const start = app.indexOf("function getLockedWingoPrediction(");
+  const end = app.indexOf("\nwindow.__predHistoryFilter", start);
+  assert.ok(start >= 0 && end > start, "Locked prediction function not found");
+  const fn = app.slice(start, end);
+  const run = actual => {
+    const data = { "30s": [{
+      period: "261", number: 7, top3Numbers: [7, 8, 9],
+      status: "PENDING", signalAllowed: false, market: "NUMBER",
+      model: "history-v8-research", createdAt: new Date().toISOString()
+    }] };
+    const store = new Map([["wingo_locked_predictions_v1", JSON.stringify(data)]]);
+    const localStorage = {
+      getItem: key => store.has(key) ? store.get(key) : null,
+      setItem: (key, value) => store.set(key, String(value))
+    };
+    const sandbox = {
+      Array, BigInt, Date, JSON, Map, Set, Number, String, Math, console,
+      localStorage, window: {},
+      WINGO_LOCKED_PREDICTIONS_KEY: "wingo_locked_predictions_v1",
+      wingoSourceMetaByTimeframe: { "30s": { source: "upstream" } },
+      wingoActualNumber: value => Number.isInteger(Number(value)) && Number(value) >= 0 && Number(value) <= 9 ? Number(value) : null,
+      wingoActualSize: value => Number(value) >= 5 ? "BIG" : "SMALL",
+      wingoActualColour: value => Number(value) === 0 ? "RED/VIOLET" : Number(value) === 5 ? "GREEN/VIOLET" : Number(value) % 2 === 0 ? "RED" : "GREEN",
+      selectWingoPredictionModel: () => ({
+        number: 2, top3: [2, 3, 4], method: "ensemble", tested: 50,
+        sizeAccuracy: 55, numberAccuracy: 12, top3Accuracy: 35,
+        trainingSizeAccuracy: 52, trainingTestCount: 100, modelStats: {},
+        confidence: "UNVERIFIED", confidenceReason: "test", validationScore: 45,
+        signalAllowed: false, signalFilterReason: "WAIT: research only"
+      })
+    };
+    vm.runInNewContext(fn + "\nthis.getLocked = getLockedWingoPrediction;", sandbox);
+    const history = Array.from({ length: 260 }, (_, i) => ({
+      period: String(260 - i), number: (260 - i) % 10
+    }));
+    return sandbox.getLocked("30s", history, [{ period: "261", number: actual }]);
+  };
+  const miss = run(3);
+  assert.ok(miss.history.some(x => x.period === "261" && x.status === "MISS"),
+    "A settled incorrect exact-number prediction must be FAIL/MISS");
+  assert.ok(miss.history.some(x => x.period === "262" && x.status === "PENDING" && x.signalAllowed === false),
+    "Research-only estimate must still be recorded as pending without signal approval");
+  const pass = run(7);
+  assert.ok(pass.history.some(x => x.period === "261" && x.status === "MATCH"),
+    "A settled correct exact-number prediction must be PASS/MATCH");
+}
 console.log("ALL REGRESSION TESTS PASSED");

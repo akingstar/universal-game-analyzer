@@ -19,6 +19,9 @@ const now=Date.now(),metrics={frequency:{sampleSize:300,wilsonLower:.57,baseline
 const judge=models.judge([{agentId:"frequency",prediction:"BIG"},{agentId:"markov",prediction:"BIG"}],metrics,"BIG_SMALL",now);
 assert.equal(judge.action,"PREDICT");
 assert.equal(judge.prediction,"BIG");
+const lowWeight=models.predict({agentId:"frequency",timeframe:"30s",market:"NUMBER",period:"242",history,performance:{}});
+const highWeight=models.predict({agentId:"frequency",timeframe:"30s",market:"NUMBER",period:"242",history,performance:{frequency:{sampleSize:300,hitRate:.7,baseline:.1,lastSettledAt:Date.now()}}});
+assert.ok(highWeight.signals.learningWeight>lowWeight.signals.learningWeight);
 const noJudge=models.judge([{agentId:"frequency",prediction:"BIG"}],{},"BIG_SMALL",now);
 assert.equal(noJudge.action,"SKIP");
 const colourGap=models.predict({agentId:"gap",timeframe:"1m",market:"COLOUR",period:"242",history,performance:{}});

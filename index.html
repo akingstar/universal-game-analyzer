@@ -271,42 +271,10 @@
                     <p id="numberFrequencyTop" class="text-[9px] text-slate-500 mt-1">PRIOR EST. · 10.0% per digit · no valid sample</p>
                 </div>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 text-left">
-                <div class="bg-slate-950/70 rounded-xl p-3">
-                    <span class="text-[9px] uppercase text-slate-500 block">Current game</span>
-                    <strong id="currentGame" class="text-xs text-slate-200">WinGo 30 Seconds</strong>
-                </div>
-                <div class="bg-slate-950/70 rounded-xl p-3">
-                    <span class="text-[9px] uppercase text-slate-500 block">Current strategy</span>
-                    <strong id="currentStrategy" class="text-xs text-slate-200">Flat</strong>
-                </div>
-                <div class="bg-slate-950/70 rounded-xl p-3">
-                    <span class="text-[9px] uppercase text-slate-500 block">Configured next stake</span>
-                    <strong id="configuredStake" class="text-xs text-slate-200">10</strong>
-                </div>
-                <div class="bg-slate-950/70 rounded-xl p-3">
-                    <span class="text-[9px] uppercase text-slate-500 block">Recorded session win rate</span>
-                    <strong id="actualWinRate" class="text-xs text-slate-200">No tracked bets</strong>
-                </div>
-            </div>
-            <div class="mt-3 text-left bg-slate-950/70 rounded-xl p-3">
-                <span class="text-[9px] uppercase tracking-wide text-slate-500 block mb-2">Session settings</span>
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    <label class="text-[10px] text-slate-400">
-                        Base stake
-                        <select id="baseBetSetting" onchange="updateSettings()"
-                            class="mt-1 w-full rounded-lg bg-slate-800 text-slate-100 p-2">
-                            <option value="10">10</option>
-                            <option value="50">50</option>
-                            <option value="100">100</option>
-                            <option value="500">500</option>
-                        </select>
-                    </label>
-                    <div class="text-[10px] text-slate-400">
-                        Strategy
-                        <div class="mt-1 w-full rounded-lg bg-slate-800 text-emerald-300 p-2 font-bold">Flat · Locked</div>
-                    </div>
-                </div>
+            <div class="mt-3 text-left bg-slate-950/70 rounded-xl border border-cyan-900/40 p-3">
+                <span class="text-[10px] uppercase tracking-wide text-cyan-300 block font-extrabold">Research-only analysis mode</span>
+                <p class="text-xs text-slate-300 mt-1">Advanced Big/Small estimates, historical validation and PASS/FAIL tracking only. No wagering, stake configuration, orders or bet execution.</p>
+                <strong id="currentGame" class="text-[10px] text-slate-500 block mt-2">WinGo 30 Seconds · Read-only</strong>
             </div>
             <p id="backtestStats" aria-live="polite" class="text-xs leading-relaxed text-slate-300 mt-3 p-3 rounded-xl bg-slate-900/70 border border-slate-800 text-left">
                 Historical backtest calculating...
@@ -350,6 +318,6 @@
             </section>
     </main>
 
-    <script src="app.js?v=20261209-historypipe5"></script>
-<script src="/universal-game-analyzer/pwa.js?v=20261209-historypipe5" defer></script></body>
+    <script src="app.js?v=20261209-readonly-advanced1"></script>
+<script src="/universal-game-analyzer/pwa.js?v=20261209-readonly-advanced1" defer></script></body>
 </html>

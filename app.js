@@ -5298,6 +5298,23 @@ function renderDashboardNow() {
     latestLiveWingoRecordsByTimeframe[tf] = validLive;
     const liveFeedReady = isWingoLiveFeedReady(tf, validLive,
         wingoSourceMetaByTimeframe[tf], window.__wingoLiveFeedOkByTimeframe);
+    // Run the 3-way chronological split and validation selection once per day, serially.
+    if (window.WingoAgentOrchestrator && validHistory.length >= 100) {
+        window.__wingoDailyEvaluationRunning = window.__wingoDailyEvaluationRunning || {};
+        if (!window.__wingoDailyEvaluationRunning[tf]) {
+            window.__wingoDailyEvaluationRunning[tf] = true;
+            ["BIG_SMALL", "NUMBER", "COLOUR"].reduce((chain, market) =>
+                chain.then(() => window.WingoAgentOrchestrator.dailyEvaluate({
+                    timeframe: tf, market, history: validHistory.slice(-5000)
+                })).then(result => {
+                    if (result && result.reason && result.reason !== "ALREADY_SELECTED_TODAY") {
+                        console.info("Agent validation selection:", tf, market, result.reason);
+                    }
+                }), Promise.resolve()
+            ).catch(error => console.warn("Daily agent validation skipped:", error))
+             .finally(() => { window.__wingoDailyEvaluationRunning[tf] = false; });
+        }
+    }
 
     const trend = classifyTrend(validHistory);
     const estimatedPicks = estimateWingoHistoricalPicks(validHistory);

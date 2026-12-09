@@ -133,30 +133,46 @@ function saveState() {
     return true;
 }
 
-function resetSession() {
-    if (!confirm("Reset locally saved result history, predictions and statistics?"))
+async function resetSession() {
+    if (!confirm("Reset locally saved result history, predictions and statistics?")) {
         return;
+    }
 
     const keys = [
         "universal_terminal_v90",
         WINGO_LOCKED_PREDICTIONS_KEY,
-        "wingo_performance_history_v1"
+        "wingo_performance_history_v1",
+        WINGO_STATS_RESET_KEY
     ];
-
     const previous = {};
 
+    // Capture every value before changing storage; a failed read must not
+    // trigger rollback against values that were never captured.
     try {
         for (const key of keys) {
             previous[key] = localStorage.getItem(key);
         }
+    } catch (error) {
+        alert("Reset could not read the current session safely: " + error.message);
+        return;
+    }
 
+    try {
         for (const key of keys) {
             localStorage.removeItem(key);
         }
+        localStorage.setItem(WINGO_STATS_RESET_KEY, String(Date.now()));
+
+        if (!window.WingoStrategyHistory ||
+            typeof window.WingoStrategyHistory.clear !== "function") {
+            throw new Error("Strategy history reset is unavailable");
+        }
+
+        await window.WingoStrategyHistory.clear();
     } catch (error) {
         for (const key of keys) {
             try {
-                if (previous[key] === null || previous[key] === undefined) {
+                if (previous[key] === null) {
                     localStorage.removeItem(key);
                 } else {
                     localStorage.setItem(key, previous[key]);
@@ -166,7 +182,7 @@ function resetSession() {
             }
         }
 
-        alert("Reset failed. Previous data restoration was attempted: " + error.message);
+        alert("Reset failed. Previous local session was restored where storage allowed: " + error.message);
         return;
     }
 

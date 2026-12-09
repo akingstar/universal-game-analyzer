@@ -1238,10 +1238,16 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(app, /CLOUD AUTHORITATIVE/);
   assert.doesNotMatch(app, /const CLOUD_WRITES_ENABLED = true/);
   // Asset versions must change with dashboard code so clients cannot retain stale JS.
-  assert.match(html, /app\.js\?v=20261209-cloudsync2/);
-  assert.match(html, /pwa\.js\?v=20261209-cloudsync2/);
-  assert.ok(pwa.includes('sw.js?v=20261209-cloudsync2'), "PWA must register the versioned service worker");
-  assert.match(sw, /quantterminal-v41-nonblocking-sync-20261209/);
+  assert.ok(html.includes("strategy-prediction-history.js?v=20261209-reset1"),
+    "Strategy history module must receive a fresh asset version");
+  assert.ok(html.includes("app.js?v=20261209-reset1"),
+    "Dashboard code must receive a fresh asset version");
+  assert.ok(html.includes("pwa.js?v=20261209-reset1"),
+    "PWA registration code must receive a fresh asset version");
+  assert.ok(pwa.includes("sw.js?v=20261209-reset1"),
+    "PWA must register the versioned service worker");
+  assert.ok(sw.includes("quantterminal-v42-reset-idb-20261209"),
+    "Service worker cache must advance for the reset release");
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
 
@@ -1870,7 +1876,8 @@ async function testIndexedDbStrategyHistory() {
             return value.id;
           }),
           put: value => request(() => { state.data.set(value.id, clone(value)); return value.id; }),
-          delete: key => request(() => state.data.delete(key))
+          delete: key => request(() => state.data.delete(key)),
+          clear: () => request(() => { state.data.clear(); return undefined; })
         };
         tx.objectStore = () => store;
         return tx;
@@ -2024,12 +2031,34 @@ async function testIndexedDbStrategyHistory() {
   assert.strictEqual(fake.state.data.has("seed|pending"), true, "Pending predictions must never be deleted");
   assert.strictEqual(fake.state.data.has("seed|expired"), true, "Expired rows are not HIT/MISS settlements and must not be trimmed");
   assert.strictEqual([...fake.state.data.values()].filter(row => row.timeframe === "1m" && (row.status === "HIT" || row.status === "MISS")).length, 5000);
+
+  // Full session reset must clear the separate IndexedDB strategy ledger.
+  assert.strictEqual(typeof api.clear, "function",
+    "Strategy history API must expose a reset operation");
+  const cleared = await api.clear();
+  assert.strictEqual(cleared, true);
+  assert.strictEqual((await api.refresh()).length, 0,
+    "Reset must remove pending, settled, and expired strategy rows");
+  assert.strictEqual(fake.state.data.size, 0,
+    "IndexedDB object store must be empty after reset");
 }
 
 // App wiring must only create strategy calls from verified live data and must not fabricate old records.
 {
   const app = fs.readFileSync(path.join(root, "app.js"), "utf8");
   assert.match(app, /window\.WingoStrategyHistory\.process\([\s\S]*?liveFeedReady\s*\)/);
+  assert.match(app, /async function resetSession\(\)/,
+    "Reset must await asynchronous strategy-history cleanup");
+  assert.match(app, /await window\.WingoStrategyHistory\.clear\(\)/,
+    "Reset must clear IndexedDB strategy history before reload");
+  const resetStart = app.indexOf("async function resetSession()");
+  const resetEnd = app.indexOf(String.fromCharCode(10) + "function exportState()", resetStart);
+  assert.ok(resetStart >= 0 && resetEnd > resetStart, "Reset function boundaries must be testable");
+  const resetBlock = app.slice(resetStart, resetEnd);
+  assert.ok(resetBlock.includes("WINGO_STATS_RESET_KEY"),
+    "Full reset must include the statistics reset marker in its rollback snapshot");
+  assert.ok(resetBlock.includes("localStorage.setItem(WINGO_STATS_RESET_KEY, String(Date.now()))"),
+    "Full reset must restart the displayed statistics window");
   assert.match(app, /migrateLegacyFromLocalStorage\(\)/);
   assert.match(app, /__wingoStrategyPredictionCandidates = allCards\.filter/);
   assert.doesNotMatch(app, /__wingoStrategyPredictionCandidates = allCards\.filter\([\s\S]{0,300}card\.tested\s*\|\|\s*0\)\s*>=\s*50/);
@@ -2040,7 +2069,7 @@ async function testIndexedDbStrategyHistory() {
   assert.match(html, /strategy-prediction-history\.js/);
   assert.match(html, /strategyHistoryExportCsv/);
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
-  assert.match(sw, /quantterminal-v41-nonblocking-sync-20261209/);
+  assert.match(sw, /quantterminal-v42-reset-idb-20261209/);
   assert.match(sw, /strategy-prediction-history\.js/);
 }
 

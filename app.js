@@ -1668,10 +1668,10 @@ async function syncWingoPredictionCloud(tf) {
         // no-store cloud snapshot already fetched above.
         const cloudSnapshot = cloudCandidates.length
             ? await Promise.all([
-                readRemote(lockedPath),
-                readRemote(lockedPath + "/byPeriod"),
-                readRemote(performancePath),
-                readRemote(performancePath + "/byPeriod")
+                readRemote(lockedPath, 500),
+                readRemote(lockedPath + "/byPeriod", 500),
+                readRemote(performancePath, 2000),
+                readRemote(performancePath + "/byPeriod", 2000)
             ])
             : [legacyLocked, indexedLocked, legacyPerformance, indexedPerformance];
         const [cloudLegacyLocked, cloudIndexedLocked, cloudLegacyPerformance, cloudIndexedPerformance] =

@@ -3,7 +3,7 @@
 const registry=root.WingoAgentRegistry;
 const alg=root.WingoStrategyAlgorithms||{};
 const ids=["frequency","markov","pattern-echo","streak","indicator","regime","gap","ml","period-math"];
-const classesFor=market=>market==="NUMBER"?Array.from({length:10},(_,i)=>String(i)):market==="BIG_SMALL"?["BIG","SMALL"]:["RED","GREEN","VIOLET"];
+const classesFor=market=>market==="NUMBER"?Array.from({length:10},(_,i)=>String(i)):market==="BIG_SMALL"?["BIG","SMALL"]:["RED","GREEN","VIOLET","RED/VIOLET","GREEN/VIOLET"];
 function normalize(history){return root.WingoDataContract?root.WingoDataContract.normalizeRecords(history):[];}
 function label(n,market){return root.WingoDataContract?root.WingoDataContract.actualLabel(n,market):null;}
 function hit(pred,n,market){return root.WingoDataContract?root.WingoDataContract.predictionHit(pred,n,market):false;}
@@ -12,7 +12,7 @@ function ranked(scores){return Object.entries(scores).filter(([,v])=>Number.isFi
 function choose(scores){const x=ranked(scores);if(!x.length)return null;const total=x.reduce((s,v)=>s+v[1],0);return {prediction:x[0][0],confidence:total?x[0][1]/total:0,distribution:Object.fromEntries(x)};}
 function weightedCounts(rows,market,decay=.985){
  const classes=classesFor(market),out=Object.fromEntries(classes.map(c=>[c,0]));
- rows.forEach((r,i)=>{const age=rows.length-1-i,w=Math.pow(decay,age),l=label(r.number,market);out[l]+=w;if(market==="COLOUR"&&(r.number===0||r.number===5))out.VIOLET+=w;});
+ rows.forEach((r,i)=>{const age=rows.length-1-i,w=Math.pow(decay,age),l=label(r.number,market);if(l in out)out[l]+=w;if(market==="COLOUR"){if(r.number===0){out.RED+=w;out.VIOLET+=w;}else if(r.number===5){out.GREEN+=w;out.VIOLET+=w;}}});
  return out;
 }
 function frequency(rows,market){
@@ -36,19 +36,19 @@ function markov(rows,market){
  return {...choose(scores),support,orderUsed:Math.min(5,seq.length-2)};
 }
 function patternEcho(rows,market){
- const seq=rows.map(r=>label(r.number,market));let votes={},exact=0,fuzzy=0,bestN=0;
+ if(!root.WingoPatternMatch||typeof root.WingoPatternMatch.analyze!=="function")return null;
+ const votes={};let exact=0,fuzzy=0,support=0,bestN=0;
  for(let n=3;n<=8;n++){
-  if(seq.length<n+2)continue;
-  const target=seq.slice(-n);
-  for(let i=0;i+n<seq.length-n;i++){
-   const candidate=seq.slice(i,i+n);let dist=0;
-   for(let j=0;j<n;j++)if(candidate[j]!==target[j])dist++;
-   if(dist===0){exact++;const next=seq[i+n];votes[next]=(votes[next]||0)+1;bestN=n;}
-   else if(dist===1){fuzzy++;const next=seq[i+n];votes[next]=(votes[next]||0)+.35;}
-  }
+  const result=root.WingoPatternMatch.analyze(rows,market,n);
+  if(!result||!result.sampleSize)continue;
+  const weight=result.exactCount>0?1:.35;
+  Object.entries(result.breakdown||{}).forEach(([value,count])=>{votes[value]=(votes[value]||0)+count*weight;});
+  exact+=result.exactCount||0;fuzzy+=result.fuzzyCount||0;support+=result.sampleSize;
+  if(result.exactCount>0)bestN=n;
  }
- const result=choose(votes);if(!result)return {prediction:null,confidence:null,badge:"NAYA",exactCount:0,fuzzyCount:fuzzy,support:0};
- return {...result,badge:exact?"PURANA":"NAYA",exactCount:exact,fuzzyCount:fuzzy,patternLength:bestN,support:exact+fuzzy};
+ const chosen=choose(votes);
+ if(!chosen)return{prediction:null,confidence:null,badge:"NAYA",exactCount:0,fuzzyCount:0,support:0};
+ return {...chosen,badge:exact>0?"PURANA":"NAYA",exactCount:exact,fuzzyCount:fuzzy,patternLength:bestN,support};
 }
 function streak(rows,market){
  const seq=rows.map(r=>label(r.number,market));if(seq.length<5)return null;

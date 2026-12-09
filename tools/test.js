@@ -1138,7 +1138,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   // Asset versions must change with dashboard code so clients cannot retain stale JS.
   assert.match(html, /app\.js\?v=20261209-cloudsync2/);
   assert.match(html, /pwa\.js\?v=20261209-cloudsync2/);
-  assert.ok(pwa.includes('sw.js?v=20261209-pattern1'), "PWA must register the versioned service worker");
+  assert.ok(pwa.includes('sw.js?v=20261209-cloudsync2'), "PWA must register the versioned service worker");
   assert.match(sw, /quantterminal-v38-cloud-sync-20261209/);
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }

@@ -1857,6 +1857,31 @@ async function testIndexedDbStrategyHistory() {
   assert.ok(!legacyRows.some(row => row.period === "703"),
     "Conflicting legacy predictions must not be imported");
 
+
+  // A conflicting actual result for one period must not settle any prediction.
+  await api.record("30s", "503", [cards[0]]);
+  const conflict = await api.settle("30s", [
+    { period: "503", number: 2 },
+    { period: "00503", number: 3 }
+  ]);
+  assert.strictEqual(conflict.settled, 0, "Conflicting actuals must be rejected");
+  rows = await api.refresh();
+  assert.strictEqual(rows.find(row => row.period === "503").status, "PENDING");
+  const exact = await api.settle("30s", [{ period: "00503", number: 2 }]);
+  assert.strictEqual(exact.settled, 1, "Canonical exact period may settle after conflict is removed");
+  rows = await api.refresh();
+  assert.strictEqual(rows.find(row => row.period === "503").status, "MISS");
+
+  // The live freshness gate is mandatory for both recording and settlement.
+  const beforeUnverified = rows.length;
+  await api.process("30s", [{ period: "503", number: 2 }], "504", [cards[0]], false);
+  rows = await api.refresh();
+  assert.strictEqual(rows.length, beforeUnverified, "Unverified feeds must not create live predictions");
+  await api.process("30s", [{ period: "503", number: 2 }], "504", [cards[0]], true);
+  rows = await api.refresh();
+  assert.ok(rows.some(row => row.period === "504" && row.status === "PENDING"),
+    "Verified live period advance should create a next-period prediction");
+
   const exported = api.csv(rows);
   assert.match(exported, /^timeframe,period,market/);
   assert.match(api.csv([{ ...rows[0], strategyName: 'Name, "quoted"' }]), /"Name, ""quoted"""/);

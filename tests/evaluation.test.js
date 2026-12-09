@@ -17,6 +17,8 @@ assert.ok(e.wilson(70,100).lower<0.7);
 assert.ok(e.wilson(70,100).upper>0.7);
 assert.equal(e.holmAdjust([{p:0.001},{p:0.02},{p:0.03}]).length,3);
 assert.ok(e.holmAdjust([{p:0.001}],200)[0]>=0.2-1e-9);
+const qualified=e.selectQualified([{id:"a",eligible:false},{id:"b",eligible:true},{id:"c",eligible:true}],1);
+assert.deepEqual(qualified.map(x=>x.id),["b"]);
 assert.ok(e.binomialTail(70,100,0.5)<0.001);
 assert.equal(e.binomialTail(40,100,0.5),1);
 const scored=e.score([{predicted:"A",actual:"A"},{predicted:"A",actual:"B"}],0.5);

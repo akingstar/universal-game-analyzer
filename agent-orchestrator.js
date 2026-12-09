@@ -46,7 +46,7 @@
     const rows=(await readAll()).filter(r=>r.timeframe===tf&&r.market===market&&r.evaluationSet==="LIVE_OOS"&&(r.status==="HIT"||r.status==="MISS"));
     const metrics=AGENT_IDS.map(agentId=>{
       const own=rows.filter(r=>r.agentId===agentId).slice(-1200);
-      const scored=root.WingoEvaluation?root.WingoEvaluation.score(own.map(r=>({predicted:r.hit?"H":"M",actual:"H",baseline:r.baseline})),own.map(r=>r.baseline)):null;
+      const scored=root.WingoEvaluation?root.WingoEvaluation.score(own.map(r=>({predicted:r.hit?"H":"M",actual:"H",baseline:r.baseline})),(own.length?own.map(r=>r.baseline):(market==="NUMBER"?.1:.5))):null;
       return {agentId,...(scored||{sampleSize:0,wilsonLower:null,baseline:market==="NUMBER"?.1:.5,pValue:1}),lastSettledAt:own.reduce((m,r)=>Math.max(m,Date.parse(r.settledAt)||0),0)};
     });
     const adjusted=root.WingoEvaluation?root.WingoEvaluation.holmAdjust(metrics.map(m=>({p:m.pValue==null?1:m.pValue})),200):metrics.map(()=>1);

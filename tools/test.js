@@ -2104,7 +2104,7 @@ function testCloudAndBigSmallDisplayRules() {
 function testLiveFeedFreshness() {
   const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
   const start = source.indexOf("function isWingoLiveFeedReady(");
-  const end = source.indexOf("\\nfunction renderDashboardNow", start);
+  const end = source.indexOf("\nfunction renderDashboardNow", start);
   assert.notStrictEqual(start, -1, "Live-feed freshness helper missing");
   assert.notStrictEqual(end, -1, "Live-feed freshness helper boundary missing");
   const now = Date.UTC(2026, 11, 10, 0, 0, 0);
@@ -2113,7 +2113,7 @@ function testLiveFeedFreshness() {
   }
   const sandbox = { Date: FixedDate, Array, Number, String };
   vm.runInNewContext(source.slice(start, end) +
-    "\\nthis.isWingoLiveFeedReady = isWingoLiveFeedReady;", sandbox);
+    "\nthis.isWingoLiveFeedReady = isWingoLiveFeedReady;", sandbox);
   const meta = {
     ageMinutes: 0.1,
     receivedAt: new Date(now - 30000).toISOString(),

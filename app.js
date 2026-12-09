@@ -6237,8 +6237,7 @@ function renderWingoHistory(records) {
         ["B/S PASS", bsWins, "text-emerald-400"],
         ["B/S FAIL", bsLosses, "text-rose-400"],
         ["B/S ACCURACY", bsPercent + "%", "text-amber-300"],
-        ["B/S PENDING", bsWaiting, "text-amber-300"],
-        ["B/S NO CALL", bsNoCall, "text-slate-400"]
+        ["B/S PENDING", bsWaiting, "text-amber-300"]
     ].forEach(([label, value, color]) => {
         const cell = document.createElement("div");
         cell.className = "rounded-lg bg-slate-900 px-2 py-2 text-center";

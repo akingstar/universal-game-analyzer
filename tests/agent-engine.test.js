@@ -11,6 +11,7 @@ for(const agentId of ["frequency","markov","pattern-echo","streak","indicator","
  assert.equal(result.agentId,agentId);
  assert.equal(result.action,"SKIP","No statistically eligible OOS evidence must never predict");
  assert.equal(result.status,"NO_EDGE");
+ if(agentId==="frequency"&&result.signals.posterior)assert.ok(["BETA","DIRICHLET","BETA+EVENT_BETA"].includes(result.signals.posterior.type));
  assert.ok(result.prediction===null||/^[0-9]$/.test(result.prediction));
  assert.ok(result.confidence===null||Number.isFinite(result.confidence));
 }
@@ -20,4 +21,6 @@ assert.equal(judge.action,"PREDICT");
 assert.equal(judge.prediction,"BIG");
 const noJudge=models.judge([{agentId:"frequency",prediction:"BIG"}],{},"BIG_SMALL",now);
 assert.equal(noJudge.action,"SKIP");
+const colourGap=models.predict({agentId:"gap",timeframe:"1m",market:"COLOUR",period:"242",history,performance:{}});
+assert.ok(colourGap.prediction===null||["RED","GREEN","VIOLET","RED/VIOLET","GREEN/VIOLET"].includes(colourGap.prediction));
 console.log("TEN AGENT ENGINE TESTS PASSED");

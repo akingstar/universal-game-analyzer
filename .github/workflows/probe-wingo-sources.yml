@@ -36,6 +36,18 @@ jobs:
               console.log(JSON.stringify({kind:"feed",url,status:r.status,type:r.headers.get("content-type"),bytes:body.length,latest:rows[0]?.issueNumber||null,number:rows[0]?.number||null,current:json?.current||null,meta:json?.meta||null,stats:json?.stats||null,sample:body.slice(0,450)}));
             } catch(e) { console.log(JSON.stringify({kind:"feed",url,error:String(e.message||e)})); }
           }
+          for (const tf of ["30s","1m"]) {
+            try {
+              const {r,body,json}=await get("https://fuck-u-1fd9c-default-rtdb.firebaseio.com/universal-game-analyzer/history/wingo_"+tf+".json");
+              const count=json&&typeof json==="object"&&!Array.isArray(json)?Object.keys(json).length:Array.isArray(json)?json.length:0;
+              console.log(JSON.stringify({kind:"archive",tf,status:r.status,bytes:body.length,records:count,first:count?Object.values(json)[0]:null}));
+            } catch(e) { console.log(JSON.stringify({kind:"archive",tf,error:String(e.message||e)})); }
+          }
+          for (const tf of ["30S","1M"]) {
+            for (const query of ["?pageNo=1&pageSize=100","?pageNo=2&pageSize=100","?page=1&limit=100","?page=2&limit=100"]) {
+              await probe("https://draw.ar-lottery06.com/WinGo/WinGo_"+tf+"/GetHistoryIssuePage.json"+query);
+            }
+          }
           await probe("https://quant-wingo-proxy.akingstar205.workers.dev/?game=30s");
           await probe("https://quant-wingo-proxy.akingstar205.workers.dev/?game=1m");
           for (const host of ["draw.ar-lottery01.com","draw.ar-lottery06.com"]) for (const tf of ["30S","1M"]) await probe(`https://${host}/WinGo/WinGo_${tf}/GetHistoryIssuePage.json`);

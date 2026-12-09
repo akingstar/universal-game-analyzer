@@ -1238,10 +1238,11 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(app, /CLOUD AUTHORITATIVE/);
   assert.doesNotMatch(app, /const CLOUD_WRITES_ENABLED = true/);
   // Asset versions must change with dashboard code so clients cannot retain stale JS.
-  assert.match(html, /app\.js\?v=20261209-cloudsync2/);
-  assert.match(html, /pwa\.js\?v=20261209-cloudsync2/);
-  assert.ok(pwa.includes('sw.js?v=20261209-cloudsync2'), "PWA must register the versioned service worker");
-  assert.match(sw, /quantterminal-v41-nonblocking-sync-20261209/);
+  assert.match(html, /strategy-prediction-history\\.js\\?v=20261209-reset1/);
+  assert.match(html, /app\\.js\\?v=20261209-reset1/);
+  assert.match(html, /pwa\\.js\\?v=20261209-reset1/);
+  assert.ok(pwa.includes('sw.js?v=20261209-reset1'), "PWA must register the versioned service worker");
+  assert.match(sw, /quantterminal-v42-reset-idb-20261209/);
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
 
@@ -2055,7 +2056,7 @@ async function testIndexedDbStrategyHistory() {
   assert.match(html, /strategy-prediction-history\.js/);
   assert.match(html, /strategyHistoryExportCsv/);
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
-  assert.match(sw, /quantterminal-v41-nonblocking-sync-20261209/);
+  assert.match(sw, /quantterminal-v42-reset-idb-20261209/);
   assert.match(sw, /strategy-prediction-history\.js/);
 }
 

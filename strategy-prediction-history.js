@@ -380,6 +380,108 @@
     });
   }
 
+  let cloudSyncInFlight = null;
+  let lastCloudSyncAt = 0;
+  let cloudSyncStatus = { ok: false, error: "Not synced yet", count: 0 };
+
+  async function restoreCloudRows(rows) {
+    const incoming = Array.isArray(rows) ? rows : [];
+    if (!incoming.length) return 0;
+    const database = await openDb();
+    return new Promise((resolve, reject) => {
+      const transaction = database.transaction(STORE, "readwrite");
+      const store = transaction.objectStore(STORE);
+      const request = store.getAll();
+      let changed = 0;
+      request.onsuccess = () => {
+        const existing = new Map((request.result || []).filter(row => row && row.id).map(row => [row.id, row]));
+        incoming.forEach(row => {
+          if (!row || typeof row !== "object" || !row.id ||
+              !["30s", "1m"].includes(row.timeframe) ||
+              !canonicalPeriod(row.period) ||
+              !["NUMBER", "BIG_SMALL", "COLOUR"].includes(row.market) ||
+              !normalizeSignal(row.market, row.predicted)) return;
+          const old = existing.get(row.id);
+          if (!old) {
+            store.put(row);
+            existing.set(row.id, row);
+            changed++;
+            return;
+          }
+          const oldFinal = ["HIT", "MISS"].includes(String(old.status || "").toUpperCase());
+          const cloudFinal = ["HIT", "MISS"].includes(String(row.status || "").toUpperCase());
+          if (!oldFinal && cloudFinal) {
+            store.put(row);
+            existing.set(row.id, row);
+            changed++;
+          }
+        });
+      };
+      transaction.oncomplete = () => resolve(changed);
+      transaction.onerror = () => reject(transaction.error || new Error("Could not restore cloud strategy rows"));
+      transaction.onabort = () => reject(transaction.error || new Error("Cloud strategy restore aborted"));
+    });
+  }
+
+  async function syncCloud(force = false) {
+    if (cloudSyncInFlight) return cloudSyncInFlight;
+    if (!force && Date.now() - lastCloudSyncAt < 30000) return cloudSyncStatus;
+    cloudSyncInFlight = (async () => {
+      try {
+        const localRows = (await readAll()).filter(row => row && ["30s", "1m"].includes(row.timeframe));
+        let uploaded = 0;
+        for (const timeframe of ["30s", "1m"]) {
+          const rows = localRows.filter(row => row.timeframe === timeframe);
+          for (let offset = 0; offset < rows.length; offset += 100) {
+            const controller = new AbortController();
+            const timer = setTimeout(() => controller.abort(), 20000);
+            let response;
+            try {
+              response = await root.fetch("https://quant-wingo-proxy.akingstar205.workers.dev/strategy-history/sync?game=" +
+                encodeURIComponent(timeframe), {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json", "Accept": "application/json" },
+                  body: JSON.stringify({ rows: rows.slice(offset, offset + 100) }),
+                  cache: "no-store",
+                  signal: controller.signal
+                });
+            } finally { clearTimeout(timer); }
+            const body = await response.json().catch(() => ({}));
+            if (!response.ok || body.ok !== true)
+              throw new Error(body.error || "Cloud strategy upload HTTP " + response.status);
+            uploaded += Number(body.accepted) || 0;
+          }
+          const snapshotController = new AbortController();
+          const snapshotTimer = setTimeout(() => snapshotController.abort(), 20000);
+          let snapshotResponse;
+          try {
+            snapshotResponse = await root.fetch("https://quant-wingo-proxy.akingstar205.workers.dev/strategy-history/snapshot?game=" +
+              encodeURIComponent(timeframe), {
+                headers: { "Accept": "application/json" }, cache: "no-store",
+                signal: snapshotController.signal
+              });
+          } finally { clearTimeout(snapshotTimer); }
+          const snapshot = await snapshotResponse.json().catch(() => ({}));
+          if (!snapshotResponse.ok || snapshot.ok !== true || !Array.isArray(snapshot.rows))
+            throw new Error(snapshot.error || "Cloud strategy snapshot HTTP " + snapshotResponse.status);
+          await restoreCloudRows(snapshot.rows);
+        }
+        cloudSyncStatus = { ok: true, error: "", count: (await readAll()).length, uploaded };
+        lastCloudSyncAt = Date.now();
+        await refresh();
+        return cloudSyncStatus;
+      } catch (error) {
+        cloudSyncStatus = { ok: false, error: String(error && error.message || error), count: (await readAll().catch(() => [])).length };
+        lastCloudSyncAt = Date.now() - 15000;
+        const status = root.document && root.document.getElementById("strategyPredictionStatus");
+        if (status) status.textContent = cloudSyncStatus.count + " saved predictions · local safe · cloud backup pending: " + cloudSyncStatus.error.slice(0, 120);
+        if (root.console && root.console.warn) root.console.warn("Strategy cloud backup:", cloudSyncStatus.error);
+        return cloudSyncStatus;
+      }
+    })().finally(() => { cloudSyncInFlight = null; });
+    return cloudSyncInFlight;
+  }
+
   async function process(timeframe, liveRecords, targetPeriod, cards, liveFeedReady) {
     if (!["30s", "1m"].includes(timeframe) || liveFeedReady !== true) return;
     try {
@@ -410,6 +512,7 @@
         await trim();
         await refresh();
       }
+      if (changed || Date.now() - lastCloudSyncAt >= 30000) await syncCloud();
     } catch (error) {
       const status = root.document && root.document.getElementById("strategyPredictionStatus");
       if (status) status.textContent = "Strategy history sync error: " + error.message;
@@ -590,7 +693,10 @@
     });
     const exportButton = root.document.getElementById("strategyHistoryExportCsv");
     if (exportButton) exportButton.addEventListener("click", exportCsv);
-    migrateLegacyFromLocalStorage().then(() => refresh()).catch(error => {
+    migrateLegacyFromLocalStorage().then(async () => {
+      await refresh();
+      await syncCloud(true);
+    }).catch(error => {
       if (root.console && root.console.warn) root.console.warn("Legacy prediction migration:", error);
       refresh();
     });
@@ -598,7 +704,7 @@
 
   root.WingoStrategyHistory = {
     canonicalPeriod, normalizeMarket, normalizeSignal, outcomeFor,
-    buildScoreboard, csv, record, settle, trim, clear, refresh, process,
+    buildScoreboard, csv, record, settle, trim, clear, refresh, process, syncCloud, restoreCloudRows,
     migrateLegacyFromLocalStorage, init
   };
   if (root.document) {

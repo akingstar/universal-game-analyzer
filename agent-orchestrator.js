@@ -1,149 +1,150 @@
 (function (root) {
   "use strict";
+  const DB_NAME="ak-wingo-agent-ledger",DB_VERSION=1,STORE="predictions",MAX_WORKERS=2,MAX_QUEUE=24;
+  const AGENT_IDS=["frequency","markov","pattern-echo","streak","indicator","regime","gap","ml","period-math"];
+  let dbPromise=null,workers=[],queue=[],paused=true,requestId=0;
+  const batches=new Map();
 
-  const DB_NAME = "ak-wingo-agent-ledger";
-  const DB_VERSION = 1;
-  const STORE = "predictions";
-  const MAX_WORKERS = 2;
-  const MAX_QUEUE = 24;
-  let dbPromise = null;
-  let workers = [];
-  let queue = [];
-  let paused = true;
-  let requestId = 0;
-
-  function openDb() {
-    if (dbPromise) return dbPromise;
-    dbPromise = new Promise((resolve, reject) => {
-      if (!root.indexedDB) return reject(new Error("IndexedDB unavailable"));
-      const request = root.indexedDB.open(DB_NAME, DB_VERSION);
-      request.onupgradeneeded = () => {
-        const db = request.result;
-        if (!db.objectStoreNames.contains(STORE)) {
-          const store = db.createObjectStore(STORE, { keyPath: "id" });
-          store.createIndex("scope", ["timeframe", "market"], { unique: false });
-          store.createIndex("agentId", "agentId", { unique: false });
-          store.createIndex("period", "period", { unique: false });
-          store.createIndex("status", "status", { unique: false });
+  function openDb(){
+    if(dbPromise)return dbPromise;
+    dbPromise=new Promise((resolve,reject)=>{
+      if(!root.indexedDB)return reject(new Error("IndexedDB unavailable"));
+      const req=root.indexedDB.open(DB_NAME,DB_VERSION);
+      req.onupgradeneeded=()=>{
+        const db=req.result;
+        if(!db.objectStoreNames.contains(STORE)){
+          const store=db.createObjectStore(STORE,{keyPath:"id"});
+          store.createIndex("scope",["timeframe","market"],{unique:false});
+          store.createIndex("agentId","agentId",{unique:false});
+          store.createIndex("period","period",{unique:false});
+          store.createIndex("status","status",{unique:false});
         }
       };
-      request.onsuccess = () => { request.result.onversionchange = () => request.result.close(); resolve(request.result); };
-      request.onerror = () => reject(request.error || new Error("Agent ledger open failed"));
-      request.onblocked = () => reject(new Error("Agent ledger upgrade blocked"));
+      req.onsuccess=()=>{req.result.onversionchange=()=>req.result.close();resolve(req.result);};
+      req.onerror=()=>reject(req.error||new Error("Agent ledger open failed"));
+      req.onblocked=()=>reject(new Error("Agent ledger upgrade blocked"));
     });
-    dbPromise.catch(() => { dbPromise = null; });
-    return dbPromise;
+    dbPromise.catch(()=>{dbPromise=null;});return dbPromise;
   }
-
-  function persist(row) {
-    return openDb().then(db => new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, "readwrite");
-      tx.objectStore(STORE).put(row);
-      tx.oncomplete = () => resolve(row);
-      tx.onerror = () => reject(tx.error || new Error("Agent ledger write failed"));
-      tx.onabort = () => reject(tx.error || new Error("Agent ledger write aborted"));
+  function transaction(mode,work){
+    return openDb().then(db=>new Promise((resolve,reject)=>{
+      const tx=db.transaction(STORE,mode),store=tx.objectStore(STORE);
+      let value;
+      try{value=work(store);}catch(error){reject(error);return;}
+      tx.oncomplete=()=>resolve(value);
+      tx.onerror=()=>reject(tx.error||new Error("Agent ledger transaction failed"));
+      tx.onabort=()=>reject(tx.error||new Error("Agent ledger transaction aborted"));
     }));
   }
-
-  function canonicalPeriod(value) {
-    const s = String(value == null ? "" : value).trim();
-    if (!/^\d+$/.test(s)) return "";
-    try { return BigInt(s).toString(); } catch (_) { return ""; }
+  function persist(row){return transaction("readwrite",store=>store.put(row)).then(()=>row);}
+  function readAll(){return transaction("readonly",store=>{const req=store.getAll();return new Promise((resolve,reject)=>{req.onsuccess=()=>resolve(req.result||[]);req.onerror=()=>reject(req.error);});});}
+  function canonicalPeriod(value){const s=String(value==null?"":value).trim();if(!/^\d+$/.test(s))return"";try{return BigInt(s).toString();}catch(_){return"";}}
+  function scopeKey(tf,market,period){return [tf,market,period].join("|");}
+  function emit(data){if(typeof root.dispatchEvent==="function"&&typeof root.CustomEvent==="function")root.dispatchEvent(new root.CustomEvent("wingo-agent-result",{detail:data}));}
+  async function buildPerformance(tf,market){
+    const rows=(await readAll()).filter(r=>r.timeframe===tf&&r.market===market&&r.evaluationSet==="LIVE_OOS"&&(r.status==="HIT"||r.status==="MISS"));
+    const metrics=AGENT_IDS.map(agentId=>{
+      const own=rows.filter(r=>r.agentId===agentId).slice(-1200);
+      const scored=root.WingoEvaluation?root.WingoEvaluation.score(own.map(r=>({predicted:r.predicted,actual:r.actual,baseline:r.baseline})),own.map(r=>r.baseline)):null;
+      return {agentId,...(scored||{sampleSize:0,wilsonLower:null,baseline:market==="NUMBER"?.1:.5,pValue:1}),lastSettledAt:own.reduce((m,r)=>Math.max(m,Date.parse(r.settledAt)||0),0)};
+    });
+    const adjusted=root.WingoEvaluation?root.WingoEvaluation.holmAdjust(metrics.map(m=>({p:m.pValue==null?1:m.pValue}))):metrics.map(()=>1);
+    metrics.forEach((m,i)=>{m.adjustedP=adjusted[i];});
+    return Object.fromEntries(metrics.map(m=>[m.agentId,m]));
   }
-
-  function stopWorkers() {
-    workers.forEach(slot => { try { slot.worker.terminate(); } catch (_) {} });
-    workers = [];
+  async function saveResult(result,job){
+    const prediction=result&&result.prediction!=null?String(result.prediction):null;
+    const row={id:job.timeframe+"|"+job.market+"|"+job.period+"|"+job.agentId,
+      timeframe:job.timeframe,market:job.market,period:job.period,agentId:job.agentId,
+      predicted:prediction,confidence:Number.isFinite(result.confidence)?result.confidence:null,
+      confidenceType:result.confidenceType||"MODEL_ESTIMATE",baseline:prediction&&root.WingoAgentModels?root.WingoAgentModels.baseline(prediction,job.market):null,
+      action:result.action||"SKIP",agentStatus:result.status||"NO_EDGE",reason:result.reason||"",
+      signals:result.signals||[],patternBadge:result.patternBadge||null,
+      status:prediction?"PENDING":"SKIP",evaluationSet:"LIVE_OOS",
+      createdAt:new Date().toISOString(),settledAt:null};
+    await persist(row);return row;
   }
-
-  function pump() {
-    if (paused || root.document && root.document.hidden) return;
-    for (const slot of workers) {
-      if (slot.busy || !queue.length) continue;
-      const job = queue.shift();
-      slot.busy = true;
-      slot.worker.postMessage(job);
-    }
+  async function finishBatch(key){
+    const batch=batches.get(key);if(!batch||batch.results.size<AGENT_IDS.length)return;
+    batches.delete(key);
+    const performance=await buildPerformance(batch.timeframe,batch.market);
+    const votes=[...batch.results.values()];
+    const master=root.WingoAgentModels?root.WingoAgentModels.judge(votes,performance,batch.market,Date.now()):
+      {agentId:"master",prediction:null,confidence:null,status:"NO_EDGE",action:"SKIP",reason:"JUDGE_UNAVAILABLE"};
+    const row={id:key+"|master",timeframe:batch.timeframe,market:batch.market,period:batch.period,agentId:"master",
+      predicted:master.prediction,confidence:master.confidence,confidenceType:"OOS_WEIGHTED_VOTE",
+      baseline:master.prediction&&root.WingoAgentModels?root.WingoAgentModels.baseline(master.prediction,batch.market):null,
+      action:master.action,status:master.prediction?"PENDING":"SKIP",agentStatus:master.status,
+      reason:master.reason,signals:{votes,weights:master.weights||{}},evaluationSet:"LIVE_OOS",createdAt:new Date().toISOString(),settledAt:null};
+    await persist(row);emit({...master,timeframe:batch.timeframe,market:batch.market,period:batch.period,performance});
   }
-
-  function create(workerUrl, count = MAX_WORKERS) {
-    stopWorkers();
-    if (!root.Worker || !workerUrl) return { ok:false, reason:"WEB_WORKERS_UNAVAILABLE" };
-    const size = Math.max(1, Math.min(MAX_WORKERS, Math.floor(count) || 1));
-    try {
-      workers = Array.from({ length:size }, () => {
-        const worker = new root.Worker(workerUrl);
-        const slot = { worker, busy:false };
-        worker.onmessage = event => {
-          slot.busy = false;
-          const data = event.data || {};
-          if (typeof root.dispatchEvent === "function" && typeof root.CustomEvent === "function")
-            root.dispatchEvent(new root.CustomEvent("wingo-agent-result", { detail:data }));
-          pump();
+  function pump(){
+    if(paused||root.document&&root.document.hidden)return;
+    for(const slot of workers){if(slot.busy||!queue.length)continue;const job=queue.shift();slot.busy=true;slot.worker.postMessage(job);}
+  }
+  function stopWorkers(){workers.forEach(s=>{try{s.worker.terminate();}catch(_){}});workers=[];queue=[];batches.clear();}
+  function create(workerUrl,count=MAX_WORKERS){
+    stopWorkers();if(!root.Worker||!workerUrl)return{ok:false,reason:"WEB_WORKERS_UNAVAILABLE"};
+    try{
+      workers=Array.from({length:Math.max(1,Math.min(MAX_WORKERS,Math.floor(count)||1))},()=>{
+        const worker=new root.Worker(workerUrl),slot={worker,busy:false};
+        worker.onmessage=event=>{
+          slot.busy=false;const data=event.data||{};
+          const job=queue.find(x=>x.id===data.id)||null;
+          const key=data.timeframe&&data.market&&data.period?scopeKey(data.timeframe,data.market,data.period):"";
+          if(key&&AGENT_IDS.includes(data.agentId)){
+            const batch=batches.get(key);
+            if(batch)batch.results.set(data.agentId,data);
+            const pending= batch && batch.jobs.get(data.agentId);
+            if(pending)saveResult(data,pending).then(()=>finishBatch(key)).catch(error=>emit({status:"ERROR",reason:String(error)}));
+          }
+          emit(data);pump();
         };
-        worker.onerror = () => { slot.busy = false; pump(); };
+        worker.onerror=error=>{slot.busy=false;emit({status:"ERROR",reason:String(error.message||"Worker error")});pump();};
         return slot;
       });
-      paused = Boolean(root.document && root.document.hidden);
-      pump();
-      return { ok:true, workers:workers.length };
-    } catch (error) {
-      stopWorkers();
-      return { ok:false, reason:String(error && error.message || error) };
-    }
+      paused=Boolean(root.document&&root.document.hidden);pump();return{ok:true,workers:workers.length};
+    }catch(error){stopWorkers();return{ok:false,reason:String(error&&error.message||error)};}
   }
-
-  async function enqueue({ timeframe, market, period, history, trustedAdvance }) {
-    const registry = root.WingoAgentRegistry;
-    const target = canonicalPeriod(period);
-    if (!registry || !registry.validScope(market, timeframe) || !target || trustedAdvance !== true)
-      return { queued:0, skipped:true, reason:"UNVERIFIED_SCOPE_OR_PERIOD" };
-    if (root.document && root.document.hidden) return { queued:0, skipped:true, reason:"TAB_HIDDEN" };
-    const safeHistory = Array.isArray(history) ? history.slice(0, 5000) : [];
-    const jobs = registry.AGENTS.filter(agent => agent.id !== "master").map(agent => ({
-      id:++requestId, type:"PREDICT", agentId:agent.id, timeframe, market,
-      period:target, history:safeHistory
-    }));
-    if (queue.length + jobs.length > MAX_QUEUE) return { queued:0, skipped:true, reason:"QUEUE_LIMIT" };
-    queue.push(...jobs);
-    pump();
-    return { queued:jobs.length, skipped:false };
+  async function enqueue({timeframe,market,period,history,trustedAdvance}){
+    const target=canonicalPeriod(period),registry=root.WingoAgentRegistry;
+    if(!registry||!registry.validScope(market,timeframe)||!target||trustedAdvance!==true)return{queued:0,skipped:true,reason:"UNVERIFIED_SCOPE_OR_PERIOD"};
+    if(root.document&&root.document.hidden)return{queued:0,skipped:true,reason:"TAB_HIDDEN"};
+    const key=scopeKey(timeframe,market,target);
+    if(batches.has(key))return{queued:0,skipped:true,reason:"DUPLICATE_PERIOD"};
+    const performance=await buildPerformance(timeframe,market);
+    const rows=root.WingoAgentModels?root.WingoAgentModels.normalize(history):[];
+    const batch={timeframe,market,period:target,results:new Map(),jobs:new Map()};
+    const jobs=AGENT_IDS.map(agentId=>({id:++requestId,type:"PREDICT",agentId,timeframe,market,period:target,history:rows,performance}));
+    jobs.forEach(job=>batch.jobs.set(job.agentId,job));
+    if(queue.length+jobs.length>MAX_QUEUE)return{queued:0,skipped:true,reason:"QUEUE_LIMIT"};
+    batches.set(key,batch);queue.push(...jobs);pump();return{queued:jobs.length,skipped:false};
   }
-
-  async function settle({ timeframe, market, period, actualNumber, verified }) {
-    if (verified !== true || !["30s","1m"].includes(timeframe) ||
-        !["BIG_SMALL","NUMBER","COLOUR"].includes(market) ||
-        !Number.isInteger(actualNumber) || actualNumber < 0 || actualNumber > 9) {
-      return { settled:0, skipped:true, reason:"UNVERIFIED_RESULT" };
+  async function settle({timeframe,market,period,actualNumber,verified}){
+    if(verified!==true||!["30s","1m"].includes(timeframe)||!["BIG_SMALL","NUMBER","COLOUR"].includes(market)||!Number.isInteger(actualNumber)||actualNumber<0||actualNumber>9)return{settled:0,skipped:true,reason:"UNVERIFIED_RESULT"};
+    const target=canonicalPeriod(period);if(!target)return{settled:0,skipped:true,reason:"INVALID_PERIOD"};
+    const all=await readAll(),matches=all.filter(r=>r.timeframe===timeframe&&r.market===market&&r.period===target&&r.status==="PENDING");
+    for(const row of matches){
+      const hit=root.WingoAgentModels?root.WingoAgentModels.hit(row.predicted,actualNumber,market):
+        (market==="NUMBER"?Number(row.predicted)===actualNumber:market==="BIG_SMALL"?row.predicted===(actualNumber>=5?"BIG":"SMALL"):row.predicted==="VIOLET"?(actualNumber===0||actualNumber===5):row.predicted==="RED"?actualNumber%2===0:actualNumber%2===1);
+      const actual=market==="NUMBER"?String(actualNumber):market==="BIG_SMALL"?(actualNumber>=5?"BIG":"SMALL"):actualNumber%2===0?"RED":"GREEN";
+      await persist({...row,actual,actualNumber,hit,status:hit?"HIT":"MISS",settledAt:new Date().toISOString()});
     }
-    const target = canonicalPeriod(period);
-    if (!target) return { settled:0, skipped:true, reason:"INVALID_PERIOD" };
-    const db = await openDb();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction(STORE, "readwrite");
-      const store = tx.objectStore(STORE);
-      const request = store.getAll();
-      let settled = 0;
-      request.onsuccess = () => (request.result || []).forEach(row => {
-        if (row.timeframe !== timeframe || row.market !== market || row.period !== target || row.status !== "PENDING") return;
-        const expected = market === "NUMBER" ? String(actualNumber) :
-          market === "BIG_SMALL" ? (actualNumber >= 5 ? "BIG" : "SMALL") :
-          (actualNumber === 0 ? "RED/VIOLET" : actualNumber === 5 ? "GREEN/VIOLET" : actualNumber % 2 === 0 ? "RED" : "GREEN");
-        const hit = market === "COLOUR" && row.predicted === "VIOLET"
-          ? actualNumber === 0 || actualNumber === 5 : row.predicted === expected;
-        store.put({ ...row, actualNumber, actual:expected, status:hit ? "HIT" : "MISS", settledAt:new Date().toISOString() });
-        settled++;
-      });
-      tx.oncomplete = () => resolve({ settled, skipped:false });
-      tx.onerror = () => reject(tx.error || new Error("Agent settlement failed"));
-      tx.onabort = () => reject(tx.error || new Error("Agent settlement aborted"));
+    return{settled:matches.length,skipped:false};
+  }
+  async function dailySelect(payload,workerUrl){
+    const day=new Date().toISOString().slice(0,10),key="wingo_strategy_selection_day_v1";
+    try{if(root.localStorage.getItem(key)===day)return{skipped:true,reason:"ALREADY_SELECTED_TODAY"};}catch(_){}
+    if(!root.Worker)return{skipped:true,reason:"WEB_WORKERS_UNAVAILABLE"};
+    return new Promise(resolve=>{
+      const worker=new root.Worker(workerUrl||"./engine/selection-worker.js"),id=++requestId;
+      const timeout=root.setTimeout(()=>{worker.terminate();resolve({skipped:true,reason:"SELECTION_TIMEOUT"});},30000);
+      worker.onmessage=event=>{root.clearTimeout(timeout);worker.terminate();const data=event.data||{};if(!data.error){try{root.localStorage.setItem(key,day);}catch(_){} }resolve(data);};
+      worker.onerror=()=>{root.clearTimeout(timeout);worker.terminate();resolve({skipped:true,reason:"SELECTION_WORKER_ERROR"});};
+      worker.postMessage({...payload,id,type:"SELECT_STRATEGIES"});
     });
   }
-
-  function setPaused(value) { paused = Boolean(value); if (!paused) pump(); }
-  if (root.document) {
-    root.document.addEventListener("visibilitychange", () => setPaused(root.document.hidden));
-    root.addEventListener("pagehide", stopWorkers);
-  }
-  root.WingoAgentOrchestrator = Object.freeze({ create, enqueue, settle, persist, setPaused, stop:stopWorkers, maxWorkers:MAX_WORKERS });
-})(typeof window !== "undefined" ? window : globalThis);
+  function setPaused(value){paused=Boolean(value);if(!paused)pump();}
+  if(root.document){root.document.addEventListener("visibilitychange",()=>setPaused(root.document.hidden));root.addEventListener("pagehide",stopWorkers);}
+  root.WingoAgentOrchestrator=Object.freeze({create,enqueue,settle,persist,readAll,buildPerformance,dailySelect,setPaused,stop:stopWorkers,maxWorkers:MAX_WORKERS});
+})(typeof window!=="undefined"?window:globalThis);

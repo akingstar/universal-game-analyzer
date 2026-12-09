@@ -2295,6 +2295,10 @@ function testStrategyCloudHistory() {
   assert.match(worker, /strategy-history\/snapshot/);
   assert.match(worker, /strategy-history\/sync/);
   assert.match(worker, /If-Match/);
+  assert.match(worker, /FIREBASE_SERVICE_ACCOUNT_JSON/,
+    "Firebase cloud writes must use a private service-account secret, never public write rules");
+  assert.match(worker, /firebaseEnvironment = env/,
+    "Every Worker Firebase request must receive the authenticated runtime environment");
 }
 
 testIndexedDbStrategyHistory().then(() => {

@@ -170,7 +170,7 @@
         notes.push("Regime label changed from "+prior.signals.regime+" to "+signals.regime+" between predictions.");
       notes.push("Observed outcome "+(hit?"matched":"did not match")+" the candidate; this is a factual result, not a causal claim.");
       const postMortem={prediction:row.predicted,actual,actualNumber,outcome:hit?"HIT":"MISS",signals,notes,
-        summary:notes.join(" "),learningSummary:"One fresh out-of-sample observation recorded; Master weights update only through accumulated baseline-adjusted evidence."};
+        summary:notes.join(" "),learningSummary:"One fresh out-of-sample observation recorded; agent reliability and Master vote weights adapt only through accumulated baseline-adjusted evidence."};
       await persist({...row,actual,actualNumber,hit,status:hit?"HIT":"MISS",postMortem,settledAt:new Date().toISOString()});
     }
     emit({type:"SETTLED",timeframe,market,period:target,settled:matches.length});return{settled:matches.length,skipped:false};

@@ -78,7 +78,7 @@
     const valid=(Array.isArray(rows)?rows:[]).filter(x=>x&&(typeof x.hit==="boolean"||(x.predicted!==null&&x.predicted!==undefined&&x.actual!==null&&x.actual!==undefined)));
     const wins=valid.reduce((n,x)=>n+((typeof x.hit==="boolean"?x.hit:String(x.predicted)===String(x.actual))?1:0),0),n=valid.length;
     const interval=wilson(wins,n);
-    const baselineValues=valid.map((row,i)=>Number.isFinite(Number(row.baseline))?Number(row.baseline):(Array.isArray(baseline)?Number(baseline[i]):Number(baseline)));
+    const baselineValues=valid.map((row,i)=>row.baseline!==null&&row.baseline!==undefined&&Number.isFinite(Number(row.baseline))?Number(row.baseline):(Array.isArray(baseline)?Number(baseline[i]):Number(baseline)));
     const baselineMean=baselineValues.length?baselineValues.reduce((s,p)=>s+Math.max(0,Math.min(1,p)),0)/baselineValues.length:Number(baseline);
     const prior=cfg.priorStrength, shrunk=n?(wins+prior*baselineMean)/(n+prior):baselineMean;
     return {sampleSize:n,wins,losses:n-wins,hitRate:n?wins/n:null,shrunkHitRate:shrunk,
@@ -92,8 +92,8 @@
       const priors=rows.some(x=>Number.isFinite(Number(x.baseline)))?rows.map(x=>x.baseline):baseline;
       return {id:String(candidate.id),...score(rows,priors,options)};
     });
-    const adjusted=holmAdjust(scored.map(x=>({p:x.pValue==null?1:x.pValue})),options.familySize||cfg.familySize);
-    scored.forEach((x,i)=>{x.adjustedP=adjusted[i];x.eligible=x.sampleSize>=(options.minSignals||DEFAULTS.minSignals)&&x.wilsonLower!==null&&x.wilsonLower>baseline&&x.adjustedP<(options.alpha||DEFAULTS.alpha);});
+    const adjusted=holmAdjust(scored.map(x=>({p:x.pValue==null?1:x.pValue})),options.familySize||DEFAULTS.familySize);
+    scored.forEach((x,i)=>{x.adjustedP=adjusted[i];x.eligible=x.sampleSize>=(options.minSignals||DEFAULTS.minSignals)&&x.wilsonLower!==null&&x.wilsonLower>x.baseline&&x.adjustedP<(options.alpha||DEFAULTS.alpha);});
     return scored.sort((a,b)=>(Number(b.eligible)-Number(a.eligible))||((b.wilsonLower??-1)-(a.wilsonLower??-1))||((b.shrunkHitRate??0)-(a.shrunkHitRate??0)));
   }
   function evaluateFinalHoldout(selected, holdoutPredictions, actualByPeriod, baseline, options={}) {
@@ -106,7 +106,7 @@
     result.holdoutStart=rows[0]?.period||null;
     result.holdoutEnd=rows[rows.length-1]?.period||null;
     result.multipleTestingCorrected=selected&&Number.isFinite(selected.adjustedP)?selected.adjustedP:null;
-    result.eligible=result.sampleSize>=(options.minSignals||DEFAULTS.minSignals)&&result.wilsonLower!==null&&result.wilsonLower>baseline&&result.multipleTestingCorrected!==null&&result.multipleTestingCorrected<(options.alpha||DEFAULTS.alpha);
+    result.eligible=result.sampleSize>=(options.minSignals||DEFAULTS.minSignals)&&result.wilsonLower!==null&&result.wilsonLower>result.baseline&&result.multipleTestingCorrected!==null&&result.multipleTestingCorrected<(options.alpha||DEFAULTS.alpha);
     return result;
   }
   function rolling(rows, windowSize=100, baseline=0.5) {

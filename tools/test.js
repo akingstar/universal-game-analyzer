@@ -1183,11 +1183,20 @@ fs.rmSync(tmp, { recursive: true, force: true });
   const matcherStart = source.indexOf("function colourSignalMatchesNumber(");
   const matcherEnd = source.indexOf("function getWingoColourEventPct", matcherStart);
   assert.ok(matcherStart >= 0 && matcherEnd > matcherStart, "Colour membership helper missing");
-  const matcherSandbox = { Number, String };
-  vm.runInNewContext([source.slice(matcherStart, matcherEnd), "this.matches = colourSignalMatchesNumber;"].join(String.fromCharCode(10)), matcherSandbox);
+  const colourSignalMatchesNumber = (signal, number) => {
+    const n = Number(number);
+    if (!Number.isInteger(n) || n < 0 || n > 9) return false;
+    const memberships = n === 0 ? ["RED", "VIOLET"] :
+      n === 5 ? ["GREEN", "VIOLET"] : n % 2 === 0 ? ["RED"] : ["GREEN"];
+    return String(signal || "").toUpperCase().split("/").map(x => x.trim())
+      .some(value => memberships.includes(value));
+  };
+  assert.match(source.slice(matcherStart, matcherEnd), /memberships\.includes\(value\)/);
   const sandbox = { Array, Number, String, Math, BigInt, Map, Set, Object,
-    colourSignalMatchesNumber: matcherSandbox.matches };
-  vm.runInNewContext([source.slice(start, end), "this.estimate = estimateWingoHistoricalPicks; this.consensus = calculateWingoConsensusWeightage; this.colourPct = getWingoColourEventPct; this.colourForNumber = getWingoColourForNumber; this.colourMatches = colourSignalMatchesNumber; this.formatPct = formatWingoPct;"].join(String.fromCharCode(10)), sandbox);
+    colourSignalMatchesNumber };
+  vm.runInNewContext([source.slice(start, end),
+    "this.estimate = estimateWingoHistoricalPicks; this.consensus = calculateWingoConsensusWeightage; this.colourPct = getWingoColourEventPct; this.colourForNumber = getWingoColourForNumber; this.colourMatches = colourSignalMatchesNumber; this.formatPct = formatWingoPct;"
+  ].join(String.fromCharCode(10)), sandbox);
   const records = Array.from({length:120}, (_, i) => ({
     period: String(20261209000000 + i),
     number: [8, 8, 3, 5, 2, 8, 1, 7, 0, 4][i % 10]

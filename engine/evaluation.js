@@ -75,10 +75,10 @@
   }
   function score(rows, baseline, options={}) {
     const cfg={...DEFAULTS,...options};
-    const valid=(Array.isArray(rows)?rows:[]).filter(x=>x&&x.predicted!==null&&x.predicted!==undefined&&x.actual!==null&&x.actual!==undefined);
-    const wins=valid.reduce((n,x)=>n+(String(x.predicted)===String(x.actual)?1:0),0),n=valid.length;
+    const valid=(Array.isArray(rows)?rows:[]).filter(x=>x&&(typeof x.hit==="boolean"||(x.predicted!==null&&x.predicted!==undefined&&x.actual!==null&&x.actual!==undefined)));
+    const wins=valid.reduce((n,x)=>n+((typeof x.hit==="boolean"?x.hit:String(x.predicted)===String(x.actual))?1:0),0),n=valid.length;
     const interval=wilson(wins,n);
-    const baselineValues=Array.isArray(baseline)?baseline.slice(0,n).map(Number):valid.map(row=>Number.isFinite(Number(row.baseline))?Number(row.baseline):Number(baseline));
+    const baselineValues=valid.map((row,i)=>Number.isFinite(Number(row.baseline))?Number(row.baseline):(Array.isArray(baseline)?Number(baseline[i]):Number(baseline)));
     const baselineMean=baselineValues.length?baselineValues.reduce((s,p)=>s+Math.max(0,Math.min(1,p)),0)/baselineValues.length:Number(baseline);
     const prior=cfg.priorStrength, shrunk=n?(wins+prior*baselineMean)/(n+prior):baselineMean;
     return {sampleSize:n,wins,losses:n-wins,hitRate:n?wins/n:null,shrunkHitRate:shrunk,
@@ -88,8 +88,9 @@
   function scoreValidationCandidates(candidates, actualByPeriod, baseline, options={}) {
     const actual=actualByPeriod instanceof Map?actualByPeriod:new Map(Object.entries(actualByPeriod||{}));
     const scored=(Array.isArray(candidates)?candidates:[]).map(candidate=>{
-      const rows=(Array.isArray(candidate.predictions)?candidate.predictions:[]).map(p=>({predicted:p.predicted,actual:actual.get(String(p.period))})).filter(x=>x.actual!==undefined);
-      return {id:String(candidate.id),...score(rows,baseline,options)};
+      const rows=(Array.isArray(candidate.predictions)?candidate.predictions:[]).map(p=>({predicted:p.predicted,actual:actual.get(String(p.period)),hit:p.hit,baseline:p.baseline})).filter(x=>x.actual!==undefined);
+      const priors=rows.some(x=>Number.isFinite(Number(x.baseline)))?rows.map(x=>x.baseline):baseline;
+      return {id:String(candidate.id),...score(rows,priors,options)};
     });
     const adjusted=holmAdjust(scored.map(x=>({p:x.pValue==null?1:x.pValue})));
     scored.forEach((x,i)=>{x.adjustedP=adjusted[i];x.eligible=x.sampleSize>=(options.minSignals||DEFAULTS.minSignals)&&x.wilsonLower!==null&&x.wilsonLower>baseline&&x.adjustedP<(options.alpha||DEFAULTS.alpha);});
@@ -98,8 +99,8 @@
   function evaluateFinalHoldout(selected, holdoutPredictions, actualByPeriod, baseline, options={}) {
     const actual=actualByPeriod instanceof Map?actualByPeriod:new Map(Object.entries(actualByPeriod||{}));
     const predictions=Array.isArray(holdoutPredictions)?holdoutPredictions:[];
-    const rows=predictions.map(p=>({predicted:p.predicted,actual:actual.get(String(p.period)),period:String(p.period)})).filter(x=>x.actual!==undefined);
-    const result=score(rows,baseline,options);
+    const rows=predictions.map(p=>({predicted:p.predicted,actual:actual.get(String(p.period)),hit:p.hit,baseline:p.baseline,period:String(p.period)})).filter(x=>x.actual!==undefined);
+    const result=score(rows,rows.some(x=>Number.isFinite(Number(x.baseline)))?rows.map(x=>x.baseline):baseline,options);
     result.dataset="FINAL_HOLDOUT";
     result.strategyId=String(selected&&selected.id||"");
     result.holdoutStart=rows[0]?.period||null;

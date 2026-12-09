@@ -3332,8 +3332,9 @@ function renderStrategyHistory(records, baseBet) {
             const x = BigInt(a.period), y = BigInt(b.period);
             return x > y ? -1 : x < y ? 1 : 0;
         })
-        .reverse()
-        .slice(-(tfKey === "1m" ? 1440 : 2880));
+        .reverse();
+    // Analyze the entire append-only archived history; do not silently cap
+    // strategy training/evaluation at the latest 1,440/2,880 rounds.
 
     const estimatedPicks = estimateWingoHistoricalPicks(valid);
     const strategyLiveReady = Boolean(window.__wingoLiveFeedOkByTimeframe &&
@@ -6216,10 +6217,22 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             window.__wingoLiveFeedOkByTimeframe[tf] = false;
         }
 
-        // Preserve archived analytics on feed failure, but disable live signals.
-        // Cached history is never promoted into the trusted live-result array.
-        const retainedHistory = Array.isArray(latestWingoRecordsByTimeframe[tf])
-            ? latestWingoRecordsByTimeframe[tf] : [];
+        // Always recover the complete append-only Firebase archive for analysis,
+        // even when the upstream is stale/unavailable on a fresh page load.
+        // Archived rows remain analytics-only and can never authorize live signals.
+        let archivedOnFailure = [];
+        try {
+            archivedOnFailure = await settleWithin(
+                fetchWingoArchivedHistory(tf), 9000, []
+            );
+        } catch (archiveError) {
+            console.warn(tf + " archived history recovery failed:", archiveError);
+        }
+        const retainedHistory = mergeWingoRecords(
+            archivedOnFailure,
+            Array.isArray(latestWingoRecordsByTimeframe[tf])
+                ? latestWingoRecordsByTimeframe[tf] : []
+        );
         latestWingoRecordsByTimeframe[tf] = retainedHistory;
         latestLiveWingoRecordsByTimeframe[tf] = [];
         if (isActive()) {

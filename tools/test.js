@@ -1124,10 +1124,10 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(app, /CLOUD AUTHORITATIVE/);
   assert.doesNotMatch(app, /const CLOUD_WRITES_ENABLED = true/);
   // Asset versions must change with dashboard code so clients cannot retain stale JS.
-  assert.match(html, /app\.js\?v=20261209-independent-bs-ledger1/);
-  assert.match(html, /pwa\.js\?v=20261209-independent-bs-ledger1/);
-  assert.match(pwa, /sw\.js\?v=20261209-independent-bs-ledger1/);
-  assert.match(sw, /quantterminal-v32-independent-bs-ledger-20261209/);
+  assert.match(html, /app\.js\?v=20261209-time-analysis2/);
+  assert.match(html, /pwa\.js\?v=20261209-time-analysis2/);
+  assert.match(pwa, /sw\.js\?v=20261209-time-analysis2/);
+  assert.match(sw, /quantterminal-v33-time-analysis-20261209/);
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
 
@@ -1291,7 +1291,9 @@ fs.rmSync(tmp, { recursive: true, force: true });
   const hs=source.indexOf("function isUpstreamSnapshotMergeable("), he=source.indexOf("async function readCachedHistoryPayload",hs);
   assert.ok(ns>=0&&ne>ns&&hs>=0&&he>hs);
   const sandbox={Array,BigInt,Date,Map,Math,Number,Object,String};
-  vm.runInNewContext([source.slice(ns,ne),source.slice(hs,he),"this.build=buildCachedHistoryPayload;this.mergeable=isUpstreamSnapshotMergeable"].join(String.fromCharCode(10)),sandbox);
+  const ts=source.indexOf("function normalizeWingoTimestamp(");
+  assert.ok(ts>=0&&ts<ns,"Worker timestamp normalizer missing from cache test");
+  vm.runInNewContext([source.slice(ts,ne),source.slice(hs,he),"this.build=buildCachedHistoryPayload;this.mergeable=isUpstreamSnapshotMergeable"].join(String.fromCharCode(10)),sandbox);
   const cached=sandbox.build("30s",{
     "20261209100000002":{number:"2"},"20261209100000001":{number:"8"}
   },{confirmed:true,lastAdvancedAt:1765248000000},"origin timeout",1765248120000);
@@ -1630,4 +1632,37 @@ console.log("ALL REGRESSION TESTS PASSED");
   assert.match(source, /takeLabel\("COLOUR", 10\)/);
   assert.match(source, /takeLabel\("NUMBER \(0–9\)", 10\)/);
   assert.match(source, /row\.timestamp \?\? row\.drawTime/);
+}
+
+
+// Real draw timestamps must be explicit, plausible dates or epoch values;
+// countdown-like strings and short numeric period fragments are rejected.
+{
+  const source = fs.readFileSync(path.join(root, "app.js"), "utf8");
+  const start = source.indexOf("function normalizeWingoTimestamp(rawTime)");
+  const end = source.indexOf("\nfunction normalizeWingoRecord", start);
+  assert.ok(start >= 0 && end > start, "client timestamp normalizer missing");
+  const sandbox = { Date, Number, String };
+  vm.runInNewContext(source.slice(start, end) +
+    "\nthis.normalizeWingoTimestamp = normalizeWingoTimestamp;", sandbox);
+  assert.strictEqual(sandbox.normalizeWingoTimestamp("30"), null);
+  assert.strictEqual(sandbox.normalizeWingoTimestamp("2026"), null);
+  assert.strictEqual(sandbox.normalizeWingoTimestamp("00:30"), null);
+  assert.strictEqual(sandbox.normalizeWingoTimestamp("2026-12-09T10:30:00Z"),
+    Date.parse("2026-12-09T10:30:00Z"));
+  assert.strictEqual(sandbox.normalizeWingoTimestamp(1796812200), 1796812200000);
+  assert.strictEqual(sandbox.normalizeWingoTimestamp("2001-01-01T00:00:00Z"), null);
+  assert.match(source, /const side = bigRate >= 0\.5 \? "BIG" : "SMALL"/);
+  assert.match(source, /best\.side/);
+  assert.match(source, /either BIG or SMALL/);
+  const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
+  const workerStart = worker.indexOf("function normalizeWingoTimestamp(rawTime)");
+  const workerEnd = worker.indexOf("\nfunction normalize(row)", workerStart);
+  assert.ok(workerStart >= 0 && workerEnd > workerStart, "Worker timestamp normalizer missing");
+  const workerSandbox = { Date, Number, String };
+  vm.runInNewContext(worker.slice(workerStart, workerEnd) +
+    "\nthis.normalizeWingoTimestamp = normalizeWingoTimestamp;", workerSandbox);
+  assert.strictEqual(workerSandbox.normalizeWingoTimestamp("30"), null);
+  assert.strictEqual(workerSandbox.normalizeWingoTimestamp("2026-12-09 10:30:00"),
+    Date.parse("2026-12-09 10:30:00"));
 }

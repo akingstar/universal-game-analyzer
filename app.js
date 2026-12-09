@@ -3234,24 +3234,27 @@ function renderWingoTimeAnalysis(records, timeframe) {
     }
     const eligible = buckets.map((bucket, hour) => {
         if (bucket.n < 30) return null;
-        const p = bucket.big / bucket.n, z = 3.08, den = 1 + z*z/bucket.n;
+        const bigRate = bucket.big / bucket.n;
+        const side = bigRate >= 0.5 ? "BIG" : "SMALL";
+        const wins = side === "BIG" ? bucket.big : bucket.small;
+        const p = wins / bucket.n, z = 3.08, den = 1 + z*z/bucket.n;
         const centre = p + z*z/(2*bucket.n);
         const margin = z*Math.sqrt((p*(1-p)+z*z/(4*bucket.n))/bucket.n);
-        return { hour, ...bucket, rate: p*100, lower: (centre-margin)/den*100 };
+        return { hour, ...bucket, side, wins, rate: p*100, lower: (centre-margin)/den*100 };
     }).filter(Boolean).filter(item => item.lower > 50).sort((x,y) => y.lower-x.lower);
     const fmtHour = hour => String(hour).padStart(2,"0") + ":00–" + String((hour+1)%24).padStart(2,"0") + ":00";
     const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate()+1);
     const tomorrowLabel = tomorrow.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"});
     if (days.size < 3 || rows.length < 300) {
-        panel.innerHTML = '<strong class="text-xs text-cyan-300">HISTORICAL TIME-OF-DAY CHECK</strong><p class="text-[10px] text-amber-300 mt-2">Tomorrow (' + tomorrowLabel + '): insufficient timestamp data. Timestamped results: ' + rows.length + ' · Dates: ' + days.size + ' · ' + timezone + ' · ' + timeframe + '.</p><p class="text-[9px] text-slate-500 mt-1">WinGo issue IDs are not timestamps. No best-play hour will be invented; historical patterns do not guarantee better odds.</p>';
+        panel.innerHTML = '<strong class="text-xs text-cyan-300">HISTORICAL TIME-OF-DAY CHECK</strong><p class="text-[10px] text-amber-300 mt-2">Tomorrow (' + tomorrowLabel + '): insufficient timestamp data. Timestamped results: ' + rows.length + ' · Dates: ' + days.size + ' · ' + timezone + ' · ' + timeframe + '.</p><p class="text-[9px] text-slate-500 mt-1">Only genuine draw timestamps count; issue IDs and countdown text are not timestamps. No best-play hour will be invented.</p>';
         return;
     }
     if (!eligible.length) {
-        panel.innerHTML = '<strong class="text-xs text-cyan-300">HISTORICAL TIME-OF-DAY CHECK</strong><p class="text-[10px] text-amber-300 mt-2">Tomorrow (' + tomorrowLabel + '): no hour passed the Bonferroni-adjusted 99.79% Wilson lower-bound check above 50%. No statistically supported best-play time.</p><p class="text-[9px] text-slate-500 mt-1">' + rows.length + ' timestamped results · ' + days.size + ' dates · ' + timezone + ' · descriptive research only.</p>';
+        panel.innerHTML = '<strong class="text-xs text-cyan-300">HISTORICAL TIME-OF-DAY CHECK</strong><p class="text-[10px] text-amber-300 mt-2">Tomorrow (' + tomorrowLabel + '): no hour passed the Bonferroni-adjusted 99.79% Wilson lower-bound check above 50% for either BIG or SMALL. No statistically supported best-play time.</p><p class="text-[9px] text-slate-500 mt-1">' + rows.length + ' timestamped results · ' + days.size + ' dates · ' + timezone + ' · descriptive history only.</p>';
         return;
     }
     const best = eligible[0];
-    panel.innerHTML = '<strong class="text-xs text-cyan-300">HISTORICAL TIME-OF-DAY CHECK</strong><p class="text-[11px] text-slate-200 mt-2">Tomorrow (' + tomorrowLabel + ') strongest historical comparison: <b>' + fmtHour(best.hour) + '</b> · BIG ' + best.rate.toFixed(1) + '% (' + best.big + '/' + best.n + ').</p><p class="text-[9px] text-slate-500 mt-1">Bonferroni-adjusted 99.79% Wilson lower bound ' + best.lower.toFixed(1) + '% · ' + rows.length + ' timestamped results · ' + days.size + ' dates · ' + timezone + '. Past variation can be noise; this is not a future guarantee or bet signal.</p>';
+    panel.innerHTML = '<strong class="text-xs text-cyan-300">HISTORICAL TIME-OF-DAY CHECK</strong><p class="text-[11px] text-slate-200 mt-2">Tomorrow (' + tomorrowLabel + ') strongest historical comparison: <b>' + fmtHour(best.hour) + '</b> · ' + best.side + ' ' + best.rate.toFixed(1) + '% (' + best.wins + '/' + best.n + ').</p><p class="text-[9px] text-slate-500 mt-1">Bonferroni-adjusted 99.79% Wilson lower bound ' + best.lower.toFixed(1) + '% · ' + rows.length + ' timestamped results · ' + days.size + ' dates · ' + timezone + '. Past variation can be noise; this is not a future guarantee or bet signal.</p>';
 }
 
 function renderStrategyHistory(records, baseBet) {
@@ -5713,6 +5716,36 @@ function extractWingoRows(payload) {
     return [];
 }
 
+function normalizeWingoTimestamp(rawTime) {
+    if (typeof rawTime === "number" && Number.isFinite(rawTime)) {
+        if (!Number.isSafeInteger(Math.round(rawTime))) return null;
+        const value = rawTime < 1e12 ? Math.round(rawTime * 1000) : Math.round(rawTime);
+        const date = new Date(value);
+        return Number.isFinite(date.getTime()) &&
+            date.getUTCFullYear() >= 2020 && date.getUTCFullYear() <= 2100
+            ? value : null;
+    }
+    if (typeof rawTime !== "string" || !rawTime.trim()) return null;
+    const valueText = rawTime.trim();
+    if (/^\d+$/.test(valueText)) {
+        if (!/^\d{10}(?:\d{3})?$/.test(valueText)) return null;
+        const numeric = Number(valueText);
+        const value = numeric < 1e12 ? Math.round(numeric * 1000) : Math.round(numeric);
+        const date = new Date(value);
+        return Number.isFinite(date.getTime()) &&
+            date.getUTCFullYear() >= 2020 && date.getUTCFullYear() <= 2100
+            ? value : null;
+    }
+    // Accept explicit calendar dates / ISO timestamps, not arbitrary strings
+    // such as "30", "2026", or timer/countdown text.
+    if (!/^\d{4}[-/]\d{2}[-/]\d{2}(?:[T\s].*)?$/.test(valueText)) return null;
+    const parsed = Date.parse(valueText);
+    if (!Number.isFinite(parsed)) return null;
+    const date = new Date(parsed);
+    return date.getUTCFullYear() >= 2020 && date.getUTCFullYear() <= 2100
+        ? parsed : null;
+}
+
 function normalizeWingoRecord(row) {
     if (!row || typeof row !== "object") return null;
 
@@ -5737,18 +5770,7 @@ function normalizeWingoRecord(row) {
 
     const rawTime = row.timestamp ?? row.drawTime ?? row.openTime ?? row.createTime ??
         row.time ?? row.date ?? row.open_time ?? row.create_time;
-    let timestamp = null;
-    if (typeof rawTime === "number" && Number.isFinite(rawTime)) {
-        timestamp = rawTime < 1e12 ? Math.round(rawTime * 1000) : Math.round(rawTime);
-    } else if (typeof rawTime === "string" && rawTime.trim()) {
-        const numeric = Number(rawTime);
-        if (/^\d{10,13}$/.test(rawTime.trim()) && Number.isFinite(numeric)) {
-            timestamp = numeric < 1e12 ? Math.round(numeric * 1000) : Math.round(numeric);
-        } else {
-            const parsed = Date.parse(rawTime);
-            if (Number.isFinite(parsed)) timestamp = parsed;
-        }
-    }
+    const timestamp = normalizeWingoTimestamp(rawTime);
     return {
         period: normalizedPeriod, number,
         ...(timestamp !== null ? { timestamp } : {}),

@@ -5968,7 +5968,8 @@ function normalizeWingoRecord(row) {
     return {
         period: normalizedPeriod, number,
         ...(timestamp !== null ? { timestamp } : {}),
-        size: number >= 5 ? "BIG" : "SMALL",
+        size: ["BIG", "SMALL"].includes(String(row.size || "").trim().toUpperCase())
+            ? String(row.size).trim().toUpperCase() : number >= 5 ? "BIG" : "SMALL",
         color: number === 0 ? "RED/VIOLET" : number === 5
             ? "GREEN/VIOLET"
             : number % 2 === 0 ? "RED" : "GREEN"

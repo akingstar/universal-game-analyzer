@@ -61,7 +61,7 @@
     const patternRows = trusted.slice(-size);
     const pattern = patternRows.map(item => item.value);
     const exact = [], fuzzy = [];
-    for (let i = 0; i + size < trusted.length; i++) {
+    for (let i = 0; i + size < trusted.length - size; i++) {
       const window = trusted.slice(i, i + size);
       let distance = 0;
       for (let j = 0; j < size; j++) if (window[j].value !== pattern[j]) distance++;

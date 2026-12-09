@@ -853,14 +853,15 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /market: "NUMBER"/);
   assert.match(source, /VALIDATED NUMBER LEDGER/);
   assert.match(source, /RESEARCH ONLY · NOT SIGNAL-APPROVED/);
-  assert.match(source, /NUMBER PASS \\${numPass} · FAIL \\${numFail}/);
-  assert.match(source, /TOP-3 PASS \\${t3Pass} · FAIL \\${t3Fail}/);
+  assert.match(source, /NUMBER PASS \${numPass} · FAIL \${numFail}/);
+  assert.match(source, /TOP-3 PASS \${t3Pass} · FAIL \${t3Fail}/);
   assert.match(source, /assertFreshWingoClientRecords\(tf, liveRecords, sourceMeta\)/);
   assert.match(source, /freshnessStatus !== "rounds-advancing"/);
   assert.match(source, /__wingoRefreshQueuedByTimeframe/);
   const worker = fs.readFileSync(path.join(__dirname, "..", "wingo-worker.js"), "utf8");
-  assert.doesNotMatch(worker, /lockPatch\[nextPeriod\]\s*=/,
-    "Research-only Worker model must not create locked user predictions");
+  assert.match(worker, /raw\.experimental !== true/,
+    "Only explicitly marked experimental history estimates may sync as pending records");
+  assert.match(source, /getLockedWingoPrediction\(tf, analyticsRecords, trustedLiveRecords\)/);
 }
 // Strategy card sanitization and paginated history rendering.
 {

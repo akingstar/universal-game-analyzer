@@ -2240,7 +2240,7 @@ function testStrategyCloudHistory() {
   const end = worker.indexOf("\nasync function syncPredictionLedgerOnce(", start);
   assert.ok(start >= 0 && end > start,
     "Worker must expose isolated strategy-history validation and merge helpers");
-  const sandbox = { Number, String, Array, Object, Date, BigInt, Set, Map, Math, encodeURIComponent, workerActualDigit: value => /^\\d$/.test(String(value)) ? Number(value) : null };
+  const sandbox = { Number, String, Array, Object, Date, BigInt, Set, Map, Math, encodeURIComponent, workerActualDigit: value => /^\d$/.test(String(value)) ? Number(value) : null };
   vm.runInNewContext(worker.slice(start, end) +
     "\nthis.normalizeStrategyHistoryRow = normalizeStrategyHistoryRow;" +
     "\nthis.mergeStrategyHistorySnapshot = mergeStrategyHistorySnapshot;", sandbox);
@@ -2284,16 +2284,16 @@ function testStrategyCloudHistory() {
     "The original cloud prediction must remain immutable");
 
   const moduleSource = fs.readFileSync(path.join(root, "strategy-prediction-history.js"), "utf8");
-  assert.match(moduleSource, /async function syncCloud\\(/,
+  assert.match(moduleSource, /async function syncCloud\(/,
     "IndexedDB strategy ledger must have a cloud sync and restore path");
-  assert.match(moduleSource, /syncCloud\\(timeframe\\)/,
+  assert.match(moduleSource, /syncCloud\(timeframe\)/,
     "New and settled strategy rows must be queued for cloud backup");
-  assert.match(moduleSource, /strategy-history\\/snapshot\\?game=/,
+  assert.match(moduleSource, /strategy-history\/snapshot\?game=/,
     "Strategy ledger must restore from the Worker snapshot endpoint");
-  assert.match(moduleSource, /strategy-history\\/sync\\?game=/,
+  assert.match(moduleSource, /strategy-history\/sync\?game=/,
     "Strategy ledger must upload through the Worker sync endpoint");
-  assert.match(worker, /strategy-history\\/snapshot/);
-  assert.match(worker, /strategy-history\\/sync/);
+  assert.match(worker, /strategy-history\/snapshot/);
+  assert.match(worker, /strategy-history\/sync/);
   assert.match(worker, /If-Match/);
 }
 

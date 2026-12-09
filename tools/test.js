@@ -1604,7 +1604,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   const vm = require("vm");
   const sandbox = { Array, Number };
   vm.runInNewContext(source.slice(start, end + 2) + String.fromCharCode(10) + "this.ready = isWingoLiveFeedReady;", sandbox);
-  const meta = { stale:false, live:true, signalAllowed:true, freshnessSource:"firebase-period-advance-monitor", freshnessStatus:"rounds-advancing", ageMinutes:0.2 };
+  const meta = { stale:false, live:true, signalAllowed:true, freshnessSource:"firebase-period-advance-monitor", freshnessStatus:"rounds-advancing", ageMinutes:0.2, receivedAt:new Date().toISOString() };
   const records = [{ period:"1", number:7 }];
   assert.strictEqual(sandbox.ready("30s", records, meta, { "30s":true }), true);
   assert.strictEqual(sandbox.ready("1m", records, meta, { "1m":true }), true);

@@ -3208,11 +3208,58 @@ function turnStratPage(uid, delta) {
     if (lbl) lbl.textContent = `Page ${info.cur + 1}/${info.totalPages} (${info.start}-${info.end})`;
 }
 
+function renderWingoTimeAnalysis(records, timeframe) {
+    const host = document.getElementById("strategyHistory");
+    if (!host || !host.parentNode) return;
+    let panel = document.getElementById("wingoTimeAnalysisPanel");
+    if (!panel) {
+        panel = document.createElement("section");
+        panel.id = "wingoTimeAnalysisPanel";
+        panel.className = "rounded-xl border border-cyan-900/60 bg-slate-950/80 p-3 mb-3 text-left";
+        host.parentNode.insertBefore(panel, host);
+    }
+    const rows = (Array.isArray(records) ? records : []).filter(row =>
+        row && Number.isFinite(Number(row.timestamp)) && Number(row.timestamp) > 0 &&
+        Number.isInteger(Number(row.number)) && Number(row.number) >= 0 && Number(row.number) <= 9);
+    const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || "device local time";
+    const days = new Set();
+    const buckets = Array.from({ length: 24 }, () => ({ n: 0, big: 0, small: 0 }));
+    for (const row of rows) {
+        const date = new Date(Number(row.timestamp));
+        if (!Number.isFinite(date.getTime())) continue;
+        days.add(date.getFullYear() + "-" + String(date.getMonth()+1).padStart(2,"0") + "-" + String(date.getDate()).padStart(2,"0"));
+        const bucket = buckets[date.getHours()];
+        bucket.n++;
+        if (Number(row.number) >= 5) bucket.big++; else bucket.small++;
+    }
+    const eligible = buckets.map((bucket, hour) => {
+        if (bucket.n < 30) return null;
+        const p = bucket.big / bucket.n, z = 3.08, den = 1 + z*z/bucket.n;
+        const centre = p + z*z/(2*bucket.n);
+        const margin = z*Math.sqrt((p*(1-p)+z*z/(4*bucket.n))/bucket.n);
+        return { hour, ...bucket, rate: p*100, lower: (centre-margin)/den*100 };
+    }).filter(Boolean).filter(item => item.lower > 50).sort((x,y) => y.lower-x.lower);
+    const fmtHour = hour => String(hour).padStart(2,"0") + ":00–" + String((hour+1)%24).padStart(2,"0") + ":00";
+    const tomorrow = new Date(); tomorrow.setDate(tomorrow.getDate()+1);
+    const tomorrowLabel = tomorrow.toLocaleDateString(undefined,{weekday:"short",day:"numeric",month:"short"});
+    if (days.size < 3 || rows.length < 300) {
+        panel.innerHTML = '<strong class="text-xs text-cyan-300">HISTORICAL TIME-OF-DAY CHECK</strong><p class="text-[10px] text-amber-300 mt-2">Tomorrow (' + tomorrowLabel + '): insufficient timestamp data. Timestamped results: ' + rows.length + ' · Dates: ' + days.size + ' · ' + timezone + ' · ' + timeframe + '.</p><p class="text-[9px] text-slate-500 mt-1">WinGo issue IDs are not timestamps. No best-play hour will be invented; historical patterns do not guarantee better odds.</p>';
+        return;
+    }
+    if (!eligible.length) {
+        panel.innerHTML = '<strong class="text-xs text-cyan-300">HISTORICAL TIME-OF-DAY CHECK</strong><p class="text-[10px] text-amber-300 mt-2">Tomorrow (' + tomorrowLabel + '): no hour passed the Bonferroni-adjusted 99.79% Wilson lower-bound check above 50%. No statistically supported best-play time.</p><p class="text-[9px] text-slate-500 mt-1">' + rows.length + ' timestamped results · ' + days.size + ' dates · ' + timezone + ' · descriptive research only.</p>';
+        return;
+    }
+    const best = eligible[0];
+    panel.innerHTML = '<strong class="text-xs text-cyan-300">HISTORICAL TIME-OF-DAY CHECK</strong><p class="text-[11px] text-slate-200 mt-2">Tomorrow (' + tomorrowLabel + ') strongest historical comparison: <b>' + fmtHour(best.hour) + '</b> · BIG ' + best.rate.toFixed(1) + '% (' + best.big + '/' + best.n + ').</p><p class="text-[9px] text-slate-500 mt-1">Bonferroni-adjusted 99.79% Wilson lower bound ' + best.lower.toFixed(1) + '% · ' + rows.length + ' timestamped results · ' + days.size + ' dates · ' + timezone + '. Past variation can be noise; this is not a future guarantee or bet signal.</p>';
+}
+
 function renderStrategyHistory(records, baseBet) {
     const host = document.getElementById("strategyHistory");
     if (!host) return;
     window.__wingoLastCards = [];
     const tfKey = globalState?.activeTimeframe || "30s";
+    renderWingoTimeAnalysis(records, tfKey);
     const cacheKey = makeStrategyHistoryCacheKey(records, tfKey);
     if (window.__strategyHtmlCache[cacheKey]) {
         if (host.innerHTML !== window.__strategyHtmlCache[cacheKey]) {
@@ -4342,12 +4389,14 @@ function renderStrategyHistory(records, baseBet) {
             let wins = 0;
             const recent = [];
             const passSeq = [];
+            const signalSeq = [];
 
             const startI = Math.max(20, sequence.length - 300);
             for (let i = startI; i < sequence.length; i++) {
                 const past = sequence.slice(Math.max(0, i - 120), i);
                 const signal = predictor(past, i);
                 const actual = sequence[i];
+                signalSeq.push(signal == null ? null : String(signal));
                 if (signal == null) { passSeq.push(null); continue; }
 
                 tested++;
@@ -4397,7 +4446,8 @@ function renderStrategyHistory(records, baseBet) {
                 losses: tested - wins,
                 rate,
                 recent,
-                passSeq
+                passSeq,
+                signalSeq
             };
         });
     }
@@ -4506,9 +4556,12 @@ function renderStrategyHistory(records, baseBet) {
                 estimatePct: estimatedPicks.numberPct, estimateSource: estimatedPicks.source, estimateOnly: true, recent: [] }
         );
     }
+    // Deduplicate by the full walk-forward signal stream, not coincidental totals.
     const seenSig = new Set();
     const uniqueCards = allCards.filter(c => {
-        const sig = `${c.label}|${c.wins}|${c.losses}|${c.next}|${c.recentWins}`;
+        const predictions = Array.isArray(c.signalSeq)
+            ? c.signalSeq.map(v => v == null ? "-" : String(v)).join(",") : "";
+        const sig = [c.label, c.next, predictions].join("|");
         if (seenSig.has(sig)) return false;
         seenSig.add(sig);
         return true;
@@ -4523,20 +4576,31 @@ function renderStrategyHistory(records, baseBet) {
         (parseFloat(b.rate) || 0) - (parseFloat(a.rate) || 0)
     );
     const fallbackPool = filteredCards.length ? filteredCards : allCards;
-    const activeDisplayCards = fallbackPool
-        .map(__sanitizeCardMetrics)
-        .map(card => {
-            const baseline = /NUMBER/i.test(card.label) ? estimatedPicks.numberPct :
-                /COLOUR/i.test(card.label) ? estimatedPicks.colourPct : estimatedPicks.sizePct;
-            const next = card.hasModelPick && card.next && card.next !== "WAIT" ? card.next :
-                /NUMBER/i.test(card.label) ? String(estimatedPicks.number) :
-                /COLOUR/i.test(card.label) ? estimatedPicks.colour : estimatedPicks.size;
-            const estimatePct = card.hasModelPick && Number.isFinite(Number(card.estimatePct))
-                ? card.estimatePct : baseline;
-            return { ...card, next, estimatePct,
-                estimateSource: card.estimateSource || (valid.length ? "CACHED EST." : "PRIOR EST."),
-                estimateOnly: card.estimateOnly === true || card.hasModelPick !== true };
-        }).slice(0, 40);
+    const normalizedDisplayPool = allCards.map(__sanitizeCardMetrics).map(card => {
+        const baseline = /NUMBER/i.test(card.label) ? estimatedPicks.numberPct :
+            /COLOUR/i.test(card.label) ? estimatedPicks.colourPct : estimatedPicks.sizePct;
+        const next = card.hasModelPick && card.next && card.next !== "WAIT" ? card.next :
+            /NUMBER/i.test(card.label) ? String(estimatedPicks.number) :
+            /COLOUR/i.test(card.label) ? estimatedPicks.colour : estimatedPicks.size;
+        const estimatePct = card.hasModelPick && Number.isFinite(Number(card.estimatePct))
+            ? card.estimatePct : baseline;
+        return { ...card, next, estimatePct,
+            estimateSource: card.estimateSource || (valid.length ? "CACHED EST." : "PRIOR EST."),
+            estimateOnly: card.estimateOnly === true || card.hasModelPick !== true };
+    });
+    const takeLabel = (label, limit) => {
+        const group = normalizedDisplayPool.filter(card => card.label === label);
+        const validated = group.filter(card =>
+            (card.tested || 0) >= 50 &&
+            Number.isFinite(Number(card.rate)) &&
+            Number(card.rate) >= (MIN_RATE[label] ?? 52));
+        return (validated.length ? validated : group).slice(0, limit);
+    };
+    const activeDisplayCards = [
+        ...takeLabel("BIG / SMALL", 40),
+        ...takeLabel("COLOUR", 10),
+        ...takeLabel("NUMBER (0–9)", 10)
+    ];
     const waitingDisplayCards = [];
     const cards = activeDisplayCards;
     window.__wingoLastCards = cards.map(__sanitizeCardMetrics);
@@ -5671,9 +5735,23 @@ function normalizeWingoRecord(row) {
 
     const normalizedPeriod = BigInt(period).toString();
 
+    const rawTime = row.timestamp ?? row.drawTime ?? row.openTime ?? row.createTime ??
+        row.time ?? row.date ?? row.open_time ?? row.create_time;
+    let timestamp = null;
+    if (typeof rawTime === "number" && Number.isFinite(rawTime)) {
+        timestamp = rawTime < 1e12 ? Math.round(rawTime * 1000) : Math.round(rawTime);
+    } else if (typeof rawTime === "string" && rawTime.trim()) {
+        const numeric = Number(rawTime);
+        if (/^\d{10,13}$/.test(rawTime.trim()) && Number.isFinite(numeric)) {
+            timestamp = numeric < 1e12 ? Math.round(numeric * 1000) : Math.round(numeric);
+        } else {
+            const parsed = Date.parse(rawTime);
+            if (Number.isFinite(parsed)) timestamp = parsed;
+        }
+    }
     return {
-        period: normalizedPeriod,
-        number,
+        period: normalizedPeriod, number,
+        ...(timestamp !== null ? { timestamp } : {}),
         size: number >= 5 ? "BIG" : "SMALL",
         color: number === 0 ? "RED/VIOLET" : number === 5
             ? "GREEN/VIOLET"

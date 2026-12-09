@@ -36,27 +36,28 @@ function extractRows(data) {
 
 function normalize(row) {
   if (!row || typeof row !== "object") return null;
-
-  const period = String(
-    row.issueNumber ?? row.issue ?? row.period ??
-    row.issue_no ?? row.periodNumber ?? ""
-  );
-
-  const raw = row.number ?? row.openNumber ??
-    row.result ?? row.lotteryNumber ?? row.open_num;
-
+  const period = String(row.issueNumber ?? row.issue ?? row.period ?? row.issue_no ?? row.periodNumber ?? "");
+  const raw = row.number ?? row.openNumber ?? row.result ?? row.lotteryNumber ?? row.open_num;
   const numberText = String(raw ?? "").split(",")[0].trim();
-
-  if (!/^\d+$/.test(period) ||
-      !/^[0-9]$/.test(numberText)) return null;
-
+  if (!/^\d+$/.test(period) || !/^[0-9]$/.test(numberText)) return null;
   const number = Number(numberText);
   const normalizedPeriod = BigInt(period).toString();
-
-  return {
-    issueNumber: normalizedPeriod,
-    number: String(number)
-  };
+  const rawTime = row.timestamp ?? row.drawTime ?? row.openTime ?? row.createTime ??
+    row.time ?? row.date ?? row.open_time ?? row.create_time;
+  let timestamp = null;
+  if (typeof rawTime === "number" && Number.isFinite(rawTime)) {
+    timestamp = rawTime < 1e12 ? Math.round(rawTime * 1000) : Math.round(rawTime);
+  } else if (typeof rawTime === "string" && rawTime.trim()) {
+    const numeric = Number(rawTime);
+    if (/^\d{10,13}$/.test(rawTime.trim()) && Number.isFinite(numeric)) {
+      timestamp = numeric < 1e12 ? Math.round(numeric * 1000) : Math.round(numeric);
+    } else {
+      const parsed = Date.parse(rawTime);
+      if (Number.isFinite(parsed)) timestamp = parsed;
+    }
+  }
+  return { issueNumber: normalizedPeriod, number: String(number),
+    ...(timestamp !== null ? { timestamp } : {}) };
 }
 
 // Freshness uses observed round advancement, never issue-ID wall-clock parsing.

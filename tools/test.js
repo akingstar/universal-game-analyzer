@@ -1045,8 +1045,10 @@ async function saveWingoHistory(tf, records) {
   assert.match(source, /const retainedHistory = Array\.isArray\(latestWingoRecordsByTimeframe\[tf\]\)/);
   assert.match(source, /st\.n - st\.hits/);
   assert.match(source, /<th class="px-2 py-1">Losses<\/th>/);
-  assert.match(source, /orderBy=%22%24key%22&limitToLast=/);
-  assert.match(source, /readRemote\(performancePath \+ "\/byPeriod", 2000\)/);
+  const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
+  assert.match(worker, /orderBy=%22%24key%22&limitToLast=/);
+  assert.match(source, /readCloudSnapshot/);
+  assert.match(source, /predictions\/snapshot\?game=/);
   assert.match(source, /window\.__wingoLiveFeedOkByTimeframe\[tf\] = false/);
   assert.match(source, /renderWingoHistory\(retainedHistory\)/);
   assert.doesNotMatch(source, /saveWingoHistory\(tf, trustedLiveRecords\)/);

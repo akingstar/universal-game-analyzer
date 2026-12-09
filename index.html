@@ -202,6 +202,21 @@
             </div>
         </header>
 
+
+        <nav id="appNavigation" class="grid grid-cols-3 gap-2 mb-3" aria-label="Main screens">
+            <button type="button" data-screen="home" class="app-nav-button rounded-lg border border-emerald-500 bg-emerald-500/15 p-2 text-[10px] font-extrabold text-emerald-300">HOME</button>
+            <button type="button" data-screen="agents" class="app-nav-button rounded-lg border border-slate-800 bg-slate-950 p-2 text-[10px] font-extrabold text-slate-400">AGENTS</button>
+            <button type="button" data-screen="history" class="app-nav-button rounded-lg border border-slate-800 bg-slate-950 p-2 text-[10px] font-extrabold text-slate-400">HISTORY</button>
+        </nav>
+        <section id="homeScreen" data-app-screen="home">
+            <p class="mb-3 rounded-lg border border-amber-900/50 bg-amber-950/20 p-2 text-[9px] text-amber-200">Result random hota hai, ye sirf statistical analysis hai.</p>
+            <section class="mb-3 rounded-xl border border-cyan-900/70 bg-slate-950 p-3">
+                <div class="flex items-center justify-between gap-2"><span class="text-[10px] font-extrabold tracking-widest text-cyan-300">MASTER AGENT · FINAL SIGNAL</span><span id="masterAgentAction" class="text-[10px] font-extrabold text-amber-300">SKIP</span></div>
+                <div id="masterAgentPrediction" class="mt-2 text-xl font-black text-emerald-300">NO VERIFIED EDGE</div>
+                <div class="mt-2 flex flex-wrap items-center gap-2 text-[9px] text-slate-400"><span id="masterAgentConfidence">Confidence: —</span><span id="agentPatternBadge" class="rounded border border-slate-700 px-2 py-1 text-slate-300">PATTERN: —</span></div>
+                <p class="mt-2 text-[9px] text-slate-500">Top 3 holdout-qualified agents: <span id="agentTopThree" class="text-slate-300">No statistically verified holdout edge yet</span></p>
+            </section>
+
         <!-- Active live timeframes only -->
         <div id="timeframeTabs" role="group" aria-label="Select WinGo timeframe" class="grid grid-cols-2 gap-2 mb-4 bg-slate-900/80 p-1.5 rounded-2xl border border-slate-800/80 text-xs font-bold text-center shadow-inner">
             <button onclick="switchTimeframe('30s')" id="tab30s" class="py-2.5 rounded-xl bg-emerald-500 text-slate-950 transition-all cursor-pointer shadow-lg shadow-emerald-500/20 font-extrabold">30 Sec</button>
@@ -360,6 +375,9 @@
             </div>
         </div>
 
+        </section>
+        <section id="historyScreen" data-app-screen="history" hidden>
+            <h2 class="mb-3 text-xs font-extrabold tracking-widest text-cyan-300">HISTORY · SETTLED PREDICTIONS & PATTERNS</h2>
         <!-- Strategy history is visible on initial load; the inner card groups remain collapsible. -->
             <section class="mt-3 rounded-xl border border-slate-800 bg-slate-950/80 p-3 text-left">
                 <details open>
@@ -371,12 +389,17 @@
                 </details>
             </section>
 
+        </section>
+        <section id="agentsScreen" data-app-screen="agents" hidden>
+            <h2 class="mb-3 text-xs font-extrabold tracking-widest text-emerald-300">INDEPENDENT AGENTS</h2>
             <section id="agentCommandDeck" class="mt-4 rounded-xl border border-emerald-800/70 bg-black p-3 text-left font-mono">
-                <div class="flex flex-wrap items-center justify-between gap-2"><div><h2 class="text-sm font-extrabold tracking-widest text-emerald-300">10-AGENT COMMAND DECK</h2><p class="text-[9px] text-slate-500 mt-1">Independent agent registry · per-market / per-timeframe · honest NO EDGE until validated</p></div><span id="agentSystemStatus" class="text-[10px] text-amber-300">FOUNDATION · ADAPTERS PENDING</span></div>
+                <div class="flex flex-wrap items-center justify-between gap-2"><div><h2 class="text-sm font-extrabold tracking-widest text-emerald-300">10-AGENT COMMAND DECK</h2><p class="text-[9px] text-slate-500 mt-1">Independent algorithms · no paid AI · holdout-only accuracy</p></div><span id="agentSystemStatus" class="text-[10px] text-amber-300">NO EDGE UNTIL PROVEN</span></div>
+                <div class="mt-3 grid grid-cols-2 sm:grid-cols-4 gap-2"><select id="agentTimeframe" class="rounded border border-slate-700 bg-slate-900 p-2 text-[10px] text-slate-200"><option value="30s">30 SEC</option><option value="1m">1 MIN</option></select><select id="agentMarket" class="rounded border border-slate-700 bg-slate-900 p-2 text-[10px] text-slate-200"><option value="BIG_SMALL">BIG / SMALL</option><option value="NUMBER">NUMBER</option><option value="COLOUR">COLOUR</option></select><button id="agentExportCsv" type="button" class="rounded border border-cyan-800 bg-cyan-950/50 p-2 text-[10px] font-bold text-cyan-300">EXPORT CSV</button><span class="rounded border border-slate-800 bg-slate-950 p-2 text-[9px] text-slate-500">Worker pool: 2 max</span></div>
                 <div id="agentLeaderboard" class="grid grid-cols-2 sm:grid-cols-5 gap-2 mt-3"></div>
                 <div id="agentDetail" class="mt-3 rounded-lg border border-slate-800 bg-slate-950 p-3"><p class="text-[10px] text-slate-400">Select an agent to inspect its registered methods and implementation status.</p></div>
                 <div id="agentLog" class="mt-3 max-h-28 overflow-auto rounded-lg bg-slate-950 p-2 text-[9px] text-cyan-300" aria-live="polite">[SYSTEM] Registry loaded when agent modules initialize.</div>
             </section>
+        </section>
     </main>
 
     <script src="strategy-prediction-history.js?v=20261209-indexeddb1"></script>

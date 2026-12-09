@@ -2014,9 +2014,9 @@ function testCloudAndBigSmallDisplayRules() {
 
 function testWorkerFetchHandler() {
   const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
-  assert.match(worker, /export default\\s*\\{\\s*async fetch\\(/,
+  assert.match(worker, /export default\s*\{\s*async fetch\(/,
     "Cloudflare Module Worker must expose the required fetch handler");
-  assert.doesNotMatch(worker, /export default\\s*\\{\\s*async fetchNoStore\\(/,
+  assert.doesNotMatch(worker, /export default\s*\{\s*async fetchNoStore\(/,
     "A helper name must not replace the Cloudflare fetch entry point");
 }
 

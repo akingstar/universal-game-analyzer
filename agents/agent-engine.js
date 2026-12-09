@@ -52,6 +52,7 @@ function markov(rows,market){
  return {...choose(scores),support,orderUsed:Math.min(5,seq.length-2),reused:["markovOrder","variableOrderMarkov","ppmContext"]};
 }
 function patternEcho(rows,market){
+ const seq=rows.map(r=>label(r.number,market));
  if(!root.WingoPatternMatch||typeof root.WingoPatternMatch.analyze!=="function")return null;
  const votes={};let exact=0,fuzzy=0,support=0,bestN=0;
  for(let n=3;n<=8;n++){

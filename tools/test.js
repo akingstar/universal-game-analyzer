@@ -2237,7 +2237,7 @@ function testStrategyAlgorithms() {
 function testStrategyCloudHistory() {
   const worker = fs.readFileSync(path.join(root, "wingo-worker.js"), "utf8");
   const start = worker.indexOf("function normalizeStrategyHistoryRow(");
-  const end = worker.indexOf("\nasync function syncStrategyHistoryOnce(", start);
+  const end = worker.indexOf("\nasync function syncPredictionLedgerOnce(", start);
   assert.ok(start >= 0 && end > start,
     "Worker must expose isolated strategy-history validation and merge helpers");
   const sandbox = { Number, String, Array, Object, Date, BigInt, Set, Map, Math, encodeURIComponent };

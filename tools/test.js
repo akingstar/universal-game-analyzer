@@ -1113,10 +1113,10 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(app, /CLOUD AUTHORITATIVE/);
   assert.doesNotMatch(app, /const CLOUD_WRITES_ENABLED = true/);
   // Asset versions must change with dashboard code so clients cannot retain stale JS.
-  assert.match(html, /app\.js\?v=20261209-readonly-advanced1/);
-  assert.match(html, /pwa\.js\?v=20261209-readonly-advanced1/);
-  assert.match(pwa, /sw\.js\?v=20261209-readonly-advanced1/);
-  assert.match(sw, /quantterminal-v28-readonly-advanced-20261209/);
+  assert.match(html, /app\.js\?v=20261209-fullhistory-estimate2/);
+  assert.match(html, /pwa\.js\?v=20261209-fullhistory-estimate2/);
+  assert.match(pwa, /sw\.js\?v=20261209-fullhistory-estimate2/);
+  assert.match(sw, /quantterminal-v29-fullhistory-estimate-20261209/);
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
 
@@ -1433,4 +1433,22 @@ console.log("ALL REGRESSION TESTS PASSED");
   assert.doesNotMatch(app, /Stake: ₹|Active call:/);
   assert.match(app, /Analysis estimate:/);
   assert.match(html, /Research-only analysis mode/);
+}
+
+
+// Full-history estimate uses the retained archive and always returns BIG or SMALL.
+{
+ const vm=require("vm"), source=fs.readFileSync(path.join(__dirname,"..","app.js"),"utf8");
+ const start=source.indexOf("function estimateWingoHistoricalPicks(records) {");
+ const end=source.indexOf("\\n\\nfunction formatWingoPct",start);
+ assert.ok(start>=0&&end>start,"Full-history estimate function missing");
+ const sandbox={Array,BigInt,Math,Number,Object,String};
+ vm.runInNewContext(source.slice(start,end)+"\\nthis.estimate=estimateWingoHistoricalPicks;",sandbox);
+ const rows=Array.from({length:600},(_,i)=>({period:String(600-i),number:i<300?8:1}));
+ const estimate=sandbox.estimate(rows);
+ assert.strictEqual(estimate.sampleSize,600);
+ assert.ok(["BIG","SMALL"].includes(estimate.size));
+ assert.ok(estimate.sizePct>=50&&estimate.sizePct<=100);
+ assert.strictEqual(sandbox.estimate([]).size,"BIG");
+ assert.strictEqual(sandbox.estimate([]).sizePct,50);
 }

@@ -1932,7 +1932,7 @@ async function testIndexedDbStrategyHistory() {
   assert.match(html, /strategy-prediction-history\.js/);
   assert.match(html, /strategyHistoryExportCsv/);
   const sw = fs.readFileSync(path.join(root, "sw.js"), "utf8");
-  assert.match(sw, /v35-indexeddb-strategy-history/);
+  assert.match(sw, /quantterminal-v37-pattern-match-20261209/);
   assert.match(sw, /strategy-prediction-history\.js/);
 }
 

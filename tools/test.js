@@ -1144,6 +1144,16 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(worker, /predictions\/sync/);
   assert.match(worker, /predictions\/snapshot/);
   assert.match(worker, /readPredictionSnapshot/);
+  assert.match(worker, /function noStoreRequestOptions\(/,
+    "Worker fetches must use the portable no-store request wrapper");
+  assert.match(worker, /headers\.set\("Cache-Control", "no-cache, no-store"\)/);
+  assert.match(worker, /headers\.set\("Pragma", "no-cache"\)/);
+  assert.match(worker, /delete requestOptions\.cf/);
+  assert.doesNotMatch(worker, /cf\s*:\s*\{/,
+    "Cloudflare-specific fetch cache extensions must not be used");
+  assert.match(worker, /"Cache-Control": "no-store"/,
+    "Every Worker response must prevent storage by intermediaries");
+  assert.match(worker, /Access-Control-Allow-Headers.*X-Firebase-ETag.*If-Match/);
   assert.match(worker, /fetchFirebaseReadWithRetry/);
   assert.match(app, /async function fetchWithRetry/);
   assert.match(worker, /Origin not allowed/);

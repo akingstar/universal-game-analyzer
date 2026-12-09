@@ -13,11 +13,26 @@ const FALLBACK_ENDPOINTS = {
   "1m": "https://draw.ar-lottery06.com/WinGo/WinGo_1M/GetHistoryIssuePage.json"
 };
 
+
+// Force fresh upstream/Firebase reads without Cloudflare-specific cache extensions.
+function noStoreRequestOptions(options = {}) {
+  const headers = new Headers(options.headers || {});
+  headers.set("Cache-Control", "no-cache, no-store");
+  headers.set("Pragma", "no-cache");
+  const requestOptions = { ...options, headers, cache: "no-store" };
+  delete requestOptions.cf;
+  return requestOptions;
+}
+
+async function fetchNoStore(url, options = {}) {
+  return fetch(url, noStoreRequestOptions(options));
+}
+
 function responseHeaders() {
   return {
     "Access-Control-Allow-Origin": ALLOWED,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "Content-Type",
+    "Access-Control-Allow-Headers": "Content-Type, Cache-Control, Pragma, X-Firebase-ETag, If-Match, Authorization",
     "Cache-Control": "no-store"
   };
 }
@@ -29,7 +44,7 @@ async function fetchFirebaseReadWithRetry(url, options = {}, maxAttempts = 3) {
   let lastError = null;
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
     try {
-      const response = await fetch(url, options);
+      const response = await fetchNoStore(url, options);
       if (!FIREBASE_RETRYABLE.has(response.status) || attempt === maxAttempts)
         return response;
       lastError = new Error("Firebase read HTTP " + response.status);
@@ -48,8 +63,7 @@ async function readPredictionSnapshot(game) {
   const readRows = async (path, limit) => {
     const url = base + path + ".json?orderBy=%22%24key%22&limitToLast=" + limit;
     const response = await fetchFirebaseReadWithRetry(url, {
-      headers: { "Accept": "application/json" },
-      cf: { cacheTtl: 0, cacheEverything: false }
+      headers: { "Accept": "application/json" }
     });
     if (!response.ok) throw new Error("Firebase snapshot " + path + " HTTP " + response.status);
     const value = await response.json();
@@ -147,9 +161,8 @@ async function confirmWingoFreshness(game, validation) {
   }
 
   for (let attempt = 1; attempt <= 3; attempt++) {
-    const read = await fetch(url, {
-      headers: { "Accept": "application/json", "X-Firebase-ETag": "true" },
-      cf: { cacheTtl: 0, cacheEverything: false }
+    const read = await fetchNoStore(url, {
+      headers: { "Accept": "application/json", "X-Firebase-ETag": "true" }
     });
     if (!read.ok) throw new Error(game + " feed monitor read HTTP " + read.status);
     const etag = read.headers.get("ETag");
@@ -195,11 +208,10 @@ async function confirmWingoFreshness(game, validation) {
       next.confirmations !== state.confirmations ||
       next.confirmed !== state.confirmed
     )) {
-      const write = await fetch(url, {
+      const write = await fetchNoStore(url, {
         method: "PUT",
         headers: { "Content-Type": "application/json", "If-Match": etag },
-        body: JSON.stringify(next),
-        cf: { cacheTtl: 0, cacheEverything: false }
+        body: JSON.stringify(next)
       });
       if (write.status === 412) continue;
       if (!write.ok) throw new Error(game + " feed monitor write HTTP " + write.status);
@@ -313,7 +325,7 @@ async function fetchUpstreamWithRetry(game, env = {}) {
       };
       const targetUrl = buildCacheBustedUrl(target.url, Date.now());
       try {
-        const response = await fetch(targetUrl, {
+        const response = await fetchNoStore(targetUrl, {
           headers, redirect: "follow", cache: "no-store"
         });
 
@@ -424,11 +436,11 @@ function buildCachedHistoryPayload(game, stored, monitor, upstreamError, now=Dat
 async function readCachedHistoryPayload(game,upstreamError) {
   const historyUrl=FIREBASE+"/universal-game-analyzer/history/wingo_"+game+".json";
   const monitorUrl=FIREBASE+"/universal-game-analyzer/feed_monitor/"+game+".json";
-  const response=await fetch(historyUrl,{headers:{"Accept":"application/json"},cf:{cacheTtl:0,cacheEverything:false}});
+  const response=await fetchNoStore(historyUrl,{headers:{"Accept":"application/json"}});
   if(!response.ok)return null;
   const stored=await response.json();
   let monitor=null;
-  try{const r=await fetch(monitorUrl,{headers:{"Accept":"application/json"},cf:{cacheTtl:0,cacheEverything:false}});if(r.ok)monitor=await r.json();}catch(_){}
+  try{const r=await fetchNoStore(monitorUrl,{headers:{"Accept":"application/json"}});if(r.ok)monitor=await r.json();}catch(_){}
   return buildCachedHistoryPayload(game,stored,monitor,upstreamError);
 }
 
@@ -484,12 +496,11 @@ async function collectGame(game, suppliedData = null, env = {}, validationOverri
   const maxAttempts = 3;
 
   for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-    const existingResponse = await fetch(historyUrl, {
+    const existingResponse = await fetchNoStore(historyUrl, {
       headers: {
         "Accept": "application/json",
         "X-Firebase-ETag": "true"
-      },
-      cf: { cacheTtl: 0, cacheEverything: false }
+      }
     });
 
     if (!existingResponse.ok)
@@ -569,14 +580,13 @@ async function collectGame(game, suppliedData = null, env = {}, validationOverri
     // Preserve complete Firebase history; append new periods only.
     const merged = { ...existing, ...additions };
 
-    const save = await fetch(historyUrl, {
+    const save = await fetchNoStore(historyUrl, {
       method: "PUT",
       headers: {
         "Content-Type": "application/json",
         "If-Match": etag
       },
-      body: JSON.stringify(merged),
-      cf: { cacheTtl: 0, cacheEverything: false }
+      body: JSON.stringify(merged)
     });
 
     if (save.status === 412) {
@@ -611,11 +621,10 @@ async function writeCronStatus(summary) {
   const url =
     FIREBASE + "/universal-game-analyzer/worker_status.json";
 
-  const response = await fetch(url, {
+  const response = await fetchNoStore(url, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(summary),
-    cf: { cacheTtl: 0, cacheEverything: false }
+    body: JSON.stringify(summary)
   });
 
   if (!response.ok) {
@@ -780,10 +789,10 @@ async function autoPredictAndSettle(game) {
   const bsLockUrl = FIREBASE + "/universal-game-analyzer/predictions/locked_bs/" + game + "/byPeriod.json";
   const perfUrl = FIREBASE + "/universal-game-analyzer/predictions/performance/" + game + "/byPeriod.json";
   const [histRes, lockRes, bsLockRes, perfRes] = await Promise.all([
-    fetch(FIREBASE + "/universal-game-analyzer/history/wingo_" + game + ".json"),
-    fetch(lockUrl, { headers: { "X-Firebase-ETag": "true" } }),
-    fetch(bsLockUrl, { headers: { "X-Firebase-ETag": "true" } }),
-    fetch(perfUrl, { headers: { "X-Firebase-ETag": "true" } })
+    fetchNoStore(FIREBASE + "/universal-game-analyzer/history/wingo_" + game + ".json"),
+    fetchNoStore(lockUrl, { headers: { "X-Firebase-ETag": "true" } }),
+    fetchNoStore(bsLockUrl, { headers: { "X-Firebase-ETag": "true" } }),
+    fetchNoStore(perfUrl, { headers: { "X-Firebase-ETag": "true" } })
   ]);
   if (!histRes.ok) throw new Error("Firebase history GET HTTP " + histRes.status);
   if (!lockRes.ok) throw new Error("Firebase locked GET HTTP " + lockRes.status);
@@ -1002,7 +1011,7 @@ async function autoPredictAndSettle(game) {
   // user-facing PENDING predictions from them. Existing locked records remain
   // immutable and continue through the settlement/recovery logic above.
   if (Object.keys(bsLockPatch).length) {
-    const write = await fetch(bsLockUrl, {
+    const write = await fetchNoStore(bsLockUrl, {
       method: "PUT", headers: { "Content-Type": "application/json", "If-Match": bsLockEtag },
       body: JSON.stringify({ ...bsLockObj, ...bsLockPatch })
     });
@@ -1010,7 +1019,7 @@ async function autoPredictAndSettle(game) {
     if (!write.ok) throw new Error("Firebase BIG_SMALL conditional PUT HTTP " + write.status);
   }
   if (Object.keys(lockPatch).length) {
-    const write = await fetch(lockUrl, {
+    const write = await fetchNoStore(lockUrl, {
       method: "PUT",
       headers: { "Content-Type": "application/json", "If-Match": lockEtag },
       body: JSON.stringify({ ...lockObj, ...lockPatch })
@@ -1020,7 +1029,7 @@ async function autoPredictAndSettle(game) {
     if (!write.ok) throw new Error("Firebase lock conditional PUT HTTP " + write.status);
   }
   if (Object.keys(perfPatch).length) {
-    const write = await fetch(perfUrl, {
+    const write = await fetchNoStore(perfUrl, {
       method: "PUT",
       headers: { "Content-Type": "application/json", "If-Match": perfEtag },
       body: JSON.stringify({ ...perfObj, ...perfPatch })
@@ -1045,10 +1054,10 @@ async function syncPredictionLedger(game, incoming) {
   const bsLockUrl = base + "predictions/locked_bs/" + game + "/byPeriod.json";
   const perfUrl = base + "predictions/performance/" + game + "/byPeriod.json";
   const [historyResponse, lockResponse, bsLockResponse, perfResponse] = await Promise.all([
-    fetchFirebaseReadWithRetry(historyUrl, { headers: { "Accept": "application/json" }, cf: { cacheTtl: 0 } }),
-    fetchFirebaseReadWithRetry(lockUrl, { headers: { "X-Firebase-ETag": "true" }, cf: { cacheTtl: 0 } }),
-    fetchFirebaseReadWithRetry(bsLockUrl, { headers: { "X-Firebase-ETag": "true" }, cf: { cacheTtl: 0 } }),
-    fetchFirebaseReadWithRetry(perfUrl, { headers: { "X-Firebase-ETag": "true" }, cf: { cacheTtl: 0 } })
+    fetchFirebaseReadWithRetry(historyUrl, { headers: { "Accept": "application/json" } }),
+    fetchFirebaseReadWithRetry(lockUrl, { headers: { "X-Firebase-ETag": "true" } }),
+    fetchFirebaseReadWithRetry(bsLockUrl, { headers: { "X-Firebase-ETag": "true" } }),
+    fetchFirebaseReadWithRetry(perfUrl, { headers: { "X-Firebase-ETag": "true" } })
   ]);
   if (!historyResponse.ok || !lockResponse.ok || !bsLockResponse.ok || !perfResponse.ok)
     throw new Error("Firebase cloud ledger read failed: " +
@@ -1193,7 +1202,7 @@ async function syncPredictionLedger(game, incoming) {
   if (Object.keys(bsLockPatch).length) {
     const saved = await fetchFirebaseReadWithRetry(bsLockUrl, {
       method: "PUT", headers: { "Content-Type": "application/json", "If-Match": bsLockEtag },
-      body: JSON.stringify({ ...bsLockObject, ...bsLockPatch }), cf: { cacheTtl: 0 }
+      body: JSON.stringify({ ...bsLockObject, ...bsLockPatch })
     });
     if (saved.status === 412) throw new Error("Cloud BIG_SMALL ledger changed concurrently; retry");
     if (!saved.ok) throw new Error("Cloud BIG_SMALL ledger write HTTP " + saved.status);
@@ -1201,7 +1210,7 @@ async function syncPredictionLedger(game, incoming) {
   if (Object.keys(lockPatch).length) {
     const saved = await fetchFirebaseReadWithRetry(lockUrl, {
       method: "PUT", headers: { "Content-Type": "application/json", "If-Match": lockEtag },
-      body: JSON.stringify({ ...lockObject, ...lockPatch }), cf: { cacheTtl: 0 }
+      body: JSON.stringify({ ...lockObject, ...lockPatch })
     });
     if (saved.status === 412) throw new Error("Cloud locked ledger changed concurrently; retry");
     if (!saved.ok) throw new Error("Cloud locked ledger write HTTP " + saved.status);
@@ -1209,16 +1218,16 @@ async function syncPredictionLedger(game, incoming) {
   if (Object.keys(perfPatch).length) {
     const saved = await fetchFirebaseReadWithRetry(perfUrl, {
       method: "PUT", headers: { "Content-Type": "application/json", "If-Match": perfEtag },
-      body: JSON.stringify({ ...perfObject, ...perfPatch }), cf: { cacheTtl: 0 }
+      body: JSON.stringify({ ...perfObject, ...perfPatch })
     });
     if (saved.status === 412) throw new Error("Cloud performance ledger changed concurrently; retry");
     if (!saved.ok) throw new Error("Cloud performance ledger write HTTP " + saved.status);
   }
   if (Object.keys(lockPatch).length || Object.keys(bsLockPatch).length || Object.keys(perfPatch).length) {
     const [verifyLockResponse, verifyBsLockResponse, verifyPerfResponse] = await Promise.all([
-      fetchFirebaseReadWithRetry(lockUrl, { cache: "no-store", cf: { cacheTtl: 0 } }),
-      fetchFirebaseReadWithRetry(bsLockUrl, { cache: "no-store", cf: { cacheTtl: 0 } }),
-      fetchFirebaseReadWithRetry(perfUrl, { cache: "no-store", cf: { cacheTtl: 0 } })
+      fetchFirebaseReadWithRetry(lockUrl, { cache: "no-store" }),
+      fetchFirebaseReadWithRetry(bsLockUrl, { cache: "no-store" }),
+      fetchFirebaseReadWithRetry(perfUrl, { cache: "no-store" })
     ]);
     if (!verifyLockResponse.ok || !verifyBsLockResponse.ok || !verifyPerfResponse.ok)
       throw new Error("Cloud write verification read failed");
@@ -1305,7 +1314,7 @@ async function collectBoth(env = {}) {
 }
 
 export default {
-  async fetch(request, env, ctx) {
+  async fetchNoStore(request, env, ctx) {
     const headers = responseHeaders();
 
     if (request.method === "OPTIONS")
@@ -1347,11 +1356,10 @@ export default {
 
     if (requestUrl.searchParams.get("status") === "1") {
       try {
-        const statusResponse = await fetch(
+        const statusResponse = await fetchNoStore(
           FIREBASE + "/universal-game-analyzer/worker_status.json",
           {
-            headers: { "Accept": "application/json" },
-            cf: { cacheTtl: 0, cacheEverything: false }
+            headers: { "Accept": "application/json" }
           }
         );
         if (!statusResponse.ok) throw new Error("Worker status HTTP " + statusResponse.status);

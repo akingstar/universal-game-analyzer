@@ -4,3 +4,4 @@ compatibility_date = "2026-12-02"
 
 [triggers]
 crons = ["* * * * *"]
+# Trigger verified deployment after the main-branch release.

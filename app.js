@@ -1720,6 +1720,13 @@ async function syncWingoPredictionCloud(tf) {
             performanceKey,
             JSON.stringify([...otherTimeframes, ...cloudPerformance])
         );
+        // Cloud rows are now merged into localStorage; import only verifiable
+        // legacy model records into IndexedDB without relabelling them as strategies.
+        if (window.WingoStrategyHistory &&
+            typeof window.WingoStrategyHistory.migrateLegacyFromLocalStorage === "function") {
+            try { await window.WingoStrategyHistory.migrateLegacyFromLocalStorage(); }
+            catch (migrationError) { console.warn("Cloud history migration deferred:", migrationError); }
+        }
         const result = {
             ok: true, local: false, timeframe: tf,
             locked: cloudLocked.length, performance: cloudPerformance.length,
@@ -4575,9 +4582,9 @@ function renderStrategyHistory(records, baseBet) {
     // This pool is used only for verified live next-period predictions.
     window.__wingoStrategyPredictionCandidates = allCards.filter(card =>
         ["BIG / SMALL", "COLOUR", "NUMBER (0–9)"].includes(card.label) &&
-        (card.tested || 0) >= 50 &&
-        Number.isFinite(Number(card.rate)) &&
-        Number(card.rate) >= (MIN_RATE[card.label] ?? 50)
+        card.hasModelPick === true && card.estimateOnly !== true &&
+        card.next !== null && card.next !== undefined &&
+        String(card.next).trim() !== "" && String(card.next).toUpperCase() !== "WAIT"
     ).map(__sanitizeCardMetrics);
     const filteredCards = uniqueCards.filter(c =>
         (c.tested || 0) >= 50 &&

@@ -31,7 +31,7 @@ Requires Node.js 20 or newer.
 
 ```sh
 node --check app.js
-node --check strategy-prediction-history.js
+node --check data/strategy-prediction-history.js
 node --check wingo-worker.js
 node --check tools/test.js
 node tools/test.js

@@ -1,5 +1,21 @@
-const CACHE = "quantterminal-v44-baseline-chart-20261209";
-const CORE = ["/universal-game-analyzer/", "/universal-game-analyzer/index.html", "/universal-game-analyzer/data/strategy-prediction-history.js", "/universal-game-analyzer/engine/strategy-algorithms.js", "/universal-game-analyzer/agents/pattern-match.js", "/universal-game-analyzer/agent-registry.js", "/universal-game-analyzer/agent-orchestrator.js", "/universal-game-analyzer/agent-worker.js", "/universal-game-analyzer/data/wingo-data-contract.js", "/universal-game-analyzer/engine/evaluation.js", "/universal-game-analyzer/engine/selection-worker.js", "/universal-game-analyzer/agents/agent-engine.js", "/universal-game-analyzer/ui/agent-dashboard.js", "/universal-game-analyzer/ui/app-shell.js"];
+const CACHE = "quantterminal-v38-agent-research-20261209";
+const CORE = [
+  "/universal-game-analyzer/",
+  "/universal-game-analyzer/index.html",
+  "/universal-game-analyzer/data/strategy-prediction-history.js",
+  "/universal-game-analyzer/data/wingo-data-contract.js",
+  "/universal-game-analyzer/engine/strategy-algorithms.js",
+  "/universal-game-analyzer/engine/evaluation.js",
+  "/universal-game-analyzer/engine/selection-worker.js",
+  "/universal-game-analyzer/agents/pattern-match.js",
+  "/universal-game-analyzer/agents/agent-engine.js",
+  "/universal-game-analyzer/agent-registry.js",
+  "/universal-game-analyzer/agent-worker.js",
+  "/universal-game-analyzer/agent-orchestrator.js",
+  "/universal-game-analyzer/ui/agent-dashboard.js",
+  "/universal-game-analyzer/ui/app-shell.js",
+  "/universal-game-analyzer/pwa.js"
+];
 
 self.addEventListener("install", event => {
   event.waitUntil(

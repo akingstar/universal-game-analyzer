@@ -1109,10 +1109,10 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(app, /CLOUD AUTHORITATIVE/);
   assert.doesNotMatch(app, /const CLOUD_WRITES_ENABLED = true/);
   // Asset versions must change with dashboard code so clients cannot retain stale JS.
-  assert.match(html, /app\.js\?v=20261209-historypipe1/);
-  assert.match(html, /pwa\.js\?v=20261209-historypipe1/);
-  assert.match(pwa, /sw\.js\?v=20261209-historypipe1/);
-  assert.match(sw, /quantterminal-v23-historypipe-20261209/);
+  assert.match(html, /app\.js\?v=20261209-historypipe2/);
+  assert.match(html, /pwa\.js\?v=20261209-historypipe2/);
+  assert.match(pwa, /sw\.js\?v=20261209-historypipe2/);
+  assert.match(sw, /quantterminal-v24-historypipe-20261209/);
   assert.match(sw, /fetch\(request, \{ cache: "no-store" \}\)/);
 }
 

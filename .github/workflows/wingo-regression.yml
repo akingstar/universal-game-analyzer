@@ -23,6 +23,7 @@ jobs:
         run: |
           node --check app.js
           node --check strategy-prediction-history.js
+          node --check strategy-algorithms.js
           node --check pwa.js
           node --check sw.js
           node --check wingo-worker.js

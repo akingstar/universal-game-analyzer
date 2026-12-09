@@ -3270,6 +3270,7 @@ function renderStrategyHistory(records, baseBet) {
         }
         window.__wingoLastCards = (window.__strategyCardsCache[cacheKey] || [])
             .map(__sanitizeCardMetrics);
+        window.__wingoStrategyPredictionCandidates = window.__wingoLastCards.slice();
         renderWingoConsensusPanel(window.__wingoLastCards, records,
             Boolean(window.__wingoLiveFeedOkByTimeframe &&
                 window.__wingoLiveFeedOkByTimeframe[tfKey] === true));
@@ -5539,7 +5540,7 @@ function renderDashboardNow() {
     }
     // Save and settle per-strategy predictions only against a verified live feed.
     try {
-        const latestLivePeriod = validLive[0] && canonicalWingoPeriod(validLive[0].period);
+        const latestLivePeriod = validLive[0] ? String(validLive[0].period || "").trim() : "";
         const targetPeriod = latestLivePeriod
             ? (BigInt(latestLivePeriod) + 1n).toString().padStart(latestLivePeriod.length, "0")
             : "";

@@ -341,8 +341,8 @@
       '</tbody></table></div><p class="px-2 py-2 text-[9px] text-slate-500">Showing ' + shown.length + ' of ' + visible.length + ' matching records. CSV exports all filtered records.</p>' :
       '<p class="p-3 text-xs text-slate-500">No saved strategy predictions match these filters yet.</p>';
     if (statusHost) statusHost.textContent = rows.length
-      ? rows.length + " saved predictions · " + rows.filter(row => row.status === "PENDING").length + " awaiting actual result · IndexedDB local storage"
-      : "Ready · New verified live strategy signals will be tracked from now on.";
+      ? rows.length + " saved predictions · " + rows.filter(row => row.status === "PENDING").length + " awaiting actual result · " + (cloudSyncStatus.ok ? "IndexedDB + cloud backup synced" : "IndexedDB local · cloud backup pending")
+      : (cloudSyncStatus.ok ? "Cloud backup connected · waiting for verified live strategy signals." : "Ready · Local history safe · cloud backup pending.");
   }
 
   async function refresh() {

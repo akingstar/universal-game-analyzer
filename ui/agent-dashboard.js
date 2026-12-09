@@ -34,8 +34,8 @@ function rollingChart(rows,baseline){
  if(!data.length)return '<div class="py-8 text-center text-[10px] text-slate-500">FINAL HOLDOUT NOT SCORED · NEED 100+ SETTLED SAMPLES</div>';
  const width=600,height=150,pad=12;
  const points=data.map((d,i)=>(pad+i*(width-2*pad)/Math.max(1,data.length-1))+","+(height-pad-d.hitRate*(height-2*pad))).join(" ");
- const y=height-pad-baseline*(height-2*pad);
- return '<svg viewBox="0 0 '+width+' '+height+'" role="img" aria-label="Rolling final holdout hit rate and random baseline" class="h-36 w-full"><line x1="'+pad+'" y1="'+y+'" x2="'+(width-pad)+'" y2="'+y+'" stroke="#f59e0b" stroke-dasharray="5 4" stroke-width="2"/><polyline fill="none" stroke="#34d399" stroke-width="2.5" points="'+points+'"/><text x="'+pad+'" y="12" fill="#94a3b8" font-size="10">FINAL HOLDOUT · LAST '+data.length+'</text><text x="'+(width-pad)+'" y="'+(y-5)+'" text-anchor="end" fill="#fbbf24" font-size="10">BASELINE '+(baseline*100).toFixed(1)+'%</text></svg>';
+ const baselinePoints=data.map((d,i)=>(pad+i*(width-2*pad)/Math.max(1,data.length-1))+","+(height-pad-d.baseline*(height-2*pad))).join(" ");
+ return '<svg viewBox="0 0 '+width+' '+height+'" role="img" aria-label="Rolling final holdout hit rate and per-window random baseline" class="h-36 w-full"><polyline fill="none" stroke="#f59e0b" stroke-dasharray="5 4" stroke-width="2" points="'+baselinePoints+'"/><polyline fill="none" stroke="#34d399" stroke-width="2.5" points="'+points+'"/><text x="'+pad+'" y="12" fill="#94a3b8" font-size="10">FINAL HOLDOUT · LAST '+data.length+'</text><text x="'+(width-pad)+'" y="12" text-anchor="end" fill="#fbbf24" font-size="10">BASELINE '+(baseline*100).toFixed(1)+'% AVG</text></svg>';
 }
 function renderLeaderboard(live){
  const host=$("agentLeaderboard");if(!host)return;host.replaceChildren();

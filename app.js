@@ -5008,6 +5008,8 @@ function renderDashboard() {
 function isWingoLiveFeedReady(tf, records, sourceMeta, feedFlags) {
     if (!["30s", "1m"].includes(tf) || !Array.isArray(records) || records.length === 0 ||
         !sourceMeta || typeof sourceMeta !== "object" || !feedFlags || feedFlags[tf] !== true) return false;
+    if (sourceMeta.ageMinutes === null || sourceMeta.ageMinutes === undefined ||
+        String(sourceMeta.ageMinutes).trim() === "") return false;
     const maxAgeMs = tf === "30s" ? 90000 : 180000;
     const ageMinutes = Number(sourceMeta.ageMinutes);
     return sourceMeta.stale === false && sourceMeta.live === true && sourceMeta.signalAllowed === true &&

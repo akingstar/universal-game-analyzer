@@ -1483,6 +1483,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.strictEqual(sandbox.ready("30s", records, { ...meta, stale:true }, { "30s":true }), false);
   assert.strictEqual(sandbox.ready("30s", records, { ...meta, signalAllowed:false }, { "30s":true }), false);
   assert.strictEqual(sandbox.ready("30s", records, { ...meta, ageMinutes:2 }, { "30s":true }), false);
+  assert.strictEqual(sandbox.ready("30s", records, { ...meta, ageMinutes:null }, { "30s":true }), false);
   assert.strictEqual(sandbox.ready("30s", records, meta, { "30s":false }), false);
   const dashboard = source.slice(source.indexOf("function renderDashboardNow()"));
   assert.match(dashboard, /const liveFeedReady = isWingoLiveFeedReady/);

@@ -129,7 +129,10 @@
     for (let i = lag; i < binary.length; i++) covariance += (binary[i] - mean) * (binary[i - lag] - mean);
     const correlation = variance ? covariance / variance : 0;
     if (correlation > 0.05) return current;
-    if (correlation < -0.05) return majority(sequence.filter(value => value !== current).slice(-20)) || current;
+    if (correlation < -0.05) {
+      const alternative = majority(sequence.filter(value => value !== current).slice(-20));
+      return alternative == null ? current : alternative;
+    }
     return majority(sequence.slice(-10));
   }
 

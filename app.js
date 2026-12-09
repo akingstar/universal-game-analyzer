@@ -2774,14 +2774,16 @@ function estimateWingoHistoricalPicksUncached(records) {
     };
 }
 
-const __wingoEstimateCache = new WeakMap();
 function estimateWingoHistoricalPicks(records) {
+    // Function-owned cache keeps this helper self-contained for browser and test harnesses.
+    const cache = estimateWingoHistoricalPicks._cache ||
+        (estimateWingoHistoricalPicks._cache = new WeakMap());
     if (Array.isArray(records)) {
-        const cached = __wingoEstimateCache.get(records);
+        const cached = cache.get(records);
         if (cached) return cached;
     }
     const result = estimateWingoHistoricalPicksUncached(records);
-    if (Array.isArray(records)) __wingoEstimateCache.set(records, result);
+    if (Array.isArray(records)) cache.set(records, result);
     return result;
 }
 

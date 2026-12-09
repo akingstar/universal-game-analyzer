@@ -1126,7 +1126,7 @@ fs.rmSync(tmp, { recursive: true, force: true });
   assert.match(worker, /accepted\.status/);
   assert.match(app, /cloudKnownPeriods/);
   assert.match(app, /JSON\.stringify\(\{ locked: cloudCandidates, lockedBS: cloudBsCandidates \}\)/);
-  assert.match(app, /locked_bs\//);
+  assert.match(app, /snapshot\.bigSmallLocked/);
   assert.match(app, /predictions\/sync\?game=/);
   assert.match(app, /payload && payload\.history/);
   assert.match(app, /cloud sync pending/);

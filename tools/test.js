@@ -1909,7 +1909,7 @@ async function testIndexedDbStrategyHistory() {
   assert.strictEqual(trimmed, 2, "Only resolved rows beyond the per-timeframe cap are trimmed");
   assert.strictEqual(fake.state.data.has("seed|pending"), true, "Pending predictions must never be deleted");
   assert.strictEqual(fake.state.data.has("seed|expired"), true, "Expired rows are not HIT/MISS settlements and must not be trimmed");
-  assert.strictEqual([...fake.state.data.values()].filter(row => row.timeframe === "1m" && row.status !== "PENDING").length, 5000);
+  assert.strictEqual([...fake.state.data.values()].filter(row => row.timeframe === "1m" && (row.status === "HIT" || row.status === "MISS")).length, 5000);
 }
 
 // App wiring must only create strategy calls from verified live data and must not fabricate old records.

@@ -46,20 +46,15 @@ function readInitialGlobalState() {
 
 let globalState = readInitialGlobalState() || {
     activeTimeframe: '30s',
-    baseBet: 10,
-    strategy: 'flat',
     reverseMode: false,
     timeframes: {
-        '30s': { total: 0, wins: 0, losses: 0, profit: 0, history: [], recoveryLevel: 0, aiWeights: { bigWeight: 50, smallWeight: 50 } },
+        '30s': { total: 0, wins: 0, losses: 0, history: [], aiWeights: { bigWeight: 50, smallWeight: 50 } },
         '1m':  { total: 0, wins: 0, losses: 0, profit: 0, history: [], recoveryLevel: 0, aiWeights: { bigWeight: 50, smallWeight: 50 } },
         '3m':  { total: 0, wins: 0, losses: 0, profit: 0, history: [], recoveryLevel: 0, aiWeights: { bigWeight: 50, smallWeight: 50 } },
         '5m':  { total: 0, wins: 0, losses: 0, profit: 0, history: [], recoveryLevel: 0, aiWeights: { bigWeight: 50, smallWeight: 50 } }
     }
 };
 
-
-// Risk policy: no Martingale or loss-recovery progression.
-globalState.strategy = 'flat';
 
 function switchTimeframe(tf) {
     globalState.activeTimeframe = tf;
@@ -308,11 +303,6 @@ function importState(input) {
 
         if (!tfs.includes(data.activeTimeframe))
             data.activeTimeframe = "30s";
-        if (![10, 50, 100, 500].includes(data.baseBet))
-            data.baseBet = 10;
-        // Imported configurations cannot enable loss-doubling.
-        data.strategy = "flat";
-
         data.reverseMode = Boolean(data.reverseMode);
 
         if (!confirm("Restore this backup? Current local session will be replaced."))
@@ -2457,7 +2447,7 @@ function setPredHistoryFilter(mode) {
     if (typeof renderDashboard === "function") renderDashboard();
 }
 
-function renderPredictionHistory(history, baseBet, strategy) {
+function renderPredictionHistory(history) {
     const host = document.getElementById("predictionHistory");
     if (!host) return;
 
@@ -2875,86 +2865,6 @@ function __sanitizeCardMetrics(card) {
         hasModelPick: typeof source.hasModelPick === "boolean" ? source.hasModelPick : hasModelPick };
 }
 
-let martingaleSimulationCache = null;
-
-function renderMartingaleStrategyCard() {
-    if (!martingaleSimulationCache) {
-        const simulations = 2000;
-        const rounds = 500;
-        const startingBalance = 1000;
-        const baseBet = 10;
-
-        let totalBalance = 0;
-        let profitable = 0;
-        let below100 = 0;
-
-        for (let simulation = 0; simulation < simulations; simulation++) {
-            let balance = startingBalance;
-            let bet = baseBet;
-
-            for (let round = 0; round < rounds; round++) {
-                if (bet > balance) break;
-
-                balance -= bet;
-                const result = Math.floor(Math.random() * 10);
-
-                if ([1, 3, 7, 9].includes(result)) {
-                    balance += bet * 2;
-                    bet = baseBet;
-                } else if (result === 5) {
-                    balance += bet * 1.5;
-                    bet = baseBet;
-                } else {
-                    bet *= 2;
-                }
-            }
-
-            totalBalance += balance;
-            if (balance > startingBalance) profitable++;
-            if (balance < 100) below100++;
-        }
-
-        martingaleSimulationCache = {
-            average: totalBalance / simulations,
-            profitRate: profitable / simulations * 100,
-            below100Rate: below100 / simulations * 100
-        };
-    }
-
-    const result = martingaleSimulationCache;
-    const money = value => "₹" + value.toFixed(1);
-    const percent = value => value.toFixed(1) + "%";
-
-    return `
-        <div class="col-span-1 sm:col-span-2 rounded-lg border border-amber-800 bg-slate-950 p-3">
-            <div class="flex items-center justify-between gap-2 flex-wrap">
-                <strong class="text-sm text-amber-300">25TH STRATEGY · MARTINGALE</strong>
-                <span class="text-[10px] text-slate-400">BANKROLL SIMULATOR</span>
-            </div>
-            <p class="text-[10px] text-slate-400 mt-1">
-                10,000 simulations · 500 rounds · Starting ₹1,000 · Base bet ₹10
-            </p>
-            <div class="grid grid-cols-1 sm:grid-cols-3 gap-2 mt-3">
-                <div class="rounded-lg bg-slate-900 p-3">
-                    <div class="text-[10px] text-slate-400">AVERAGE FINAL BALANCE</div>
-                    <strong class="text-lg text-white">${money(result.average)}</strong>
-                </div>
-                <div class="rounded-lg bg-slate-900 p-3">
-                    <div class="text-[10px] text-slate-400">BALANCE ABOVE ₹1,000</div>
-                    <strong class="text-lg text-white">${percent(result.profitRate)}</strong>
-                </div>
-                <div class="rounded-lg bg-slate-900 p-3">
-                    <div class="text-[10px] text-slate-400">BALANCE BELOW ₹100</div>
-                    <strong class="text-lg text-white">${percent(result.below100Rate)}</strong>
-                </div>
-            </div>
-            <p class="text-[9px] text-slate-500 mt-3">
-                Wins reset bet to ₹10; losses double the next bet. Simulation stops when
-                the next bet exceeds available balance. Random simulation, not a future prediction.
-            </p>
-        </div>`;
-}
-
 window.__strategyHtmlCache = window.__strategyHtmlCache || {};
 window.__strategyMetaCache = window.__strategyMetaCache || {};
 window.__strategyCardsCache = window.__strategyCardsCache || {};
@@ -3157,7 +3067,7 @@ function applyStrategyMeta(meta) {
         // Preserve the separately labeled cached estimate already rendered by
         // the dashboard; metadata must not replace it with a dead-end WAIT.
         window.__wingoSignalStrength = "UNVERIFIED";
-        window.__wingoActionHint = "ESTIMATE ONLY · LIVE ACTION DISABLED";
+        window.__wingoActionHint = "SKIP · NO VERIFIED EDGE";
         return;
     }
     const sigEl = document.getElementById("signalBox");
@@ -3270,7 +3180,7 @@ function renderWingoTimeAnalysis(records, timeframe) {
     panel.innerHTML = '<strong class="text-xs text-cyan-300">HISTORICAL TIME-OF-DAY CHECK</strong><p class="text-[11px] text-slate-200 mt-2">Tomorrow (' + tomorrowLabel + ') strongest historical comparison: <b>' + fmtHour(best.hour) + '</b> · ' + best.side + ' ' + best.rate.toFixed(1) + '% (' + best.wins + '/' + best.n + ').</p><p class="text-[9px] text-slate-500 mt-1">Bonferroni-adjusted 99.90% Wilson lower bound ' + best.lower.toFixed(1) + '% · ' + rows.length + ' timestamped results · ' + days.size + ' dates · ' + timezone + '. Past variation can be noise; this is not a future guarantee or bet signal.</p>';
 }
 
-function renderStrategyHistory(records, baseBet) {
+function renderStrategyHistory(records) {
     const host = document.getElementById("strategyHistory");
     if (!host) return;
     window.__wingoLastCards = [];
@@ -5238,7 +5148,7 @@ function renderStrategyHistory(records, baseBet) {
                 : `MIXED · ${agreePct.toFixed(1)}% strategy share`)
         : `CACHED EST. · ${effectiveAgreement.toFixed(1)}% historical share`;
     window.__wingoActionHint = strategyLiveReady && bsVotesAll.length && agreePct >= 60
-        ? "HISTORICAL AGREEMENT · FLAT STAKE POLICY"
+        ? "HISTORICAL AGREEMENT · MODEL CONSENSUS"
         : "ESTIMATE ONLY · LIVE ACTION DISABLED";
     window.__strategyHtmlCache[cacheKey] = host.innerHTML;
     window.__strategyCardsCache[cacheKey] = window.__wingoLastCards.map(__sanitizeCardMetrics);
@@ -5443,8 +5353,8 @@ function renderDashboardNow() {
         const aiEl = document.getElementById("aiSignalBanner");
         const actionEl = document.getElementById("simpleActionLine");
         if (masterEl) masterEl.textContent = "LIVE ANALYSIS PAUSED · FEED STALE";
-        if (aiEl) aiEl.textContent = "CACHED ESTIMATES · Fresh live results required before live betting.";
-        if (actionEl) actionEl.textContent = "Action: ESTIMATE ONLY · Live feed stale/offline · NO LIVE BET";
+        if (aiEl) aiEl.textContent = "LIVE FEED NOT VERIFIED · PREDICTIONS PAUSED.";
+        if (actionEl) actionEl.textContent = "Action: SKIP · Live feed stale/offline";
     }
     const upcomingPrediction = predictionState.prediction;
     if (predictionState.storageSaved) {
@@ -5632,7 +5542,6 @@ function renderDashboardNow() {
             value === undefined || value === null ? "—" : String(value);
     };
     setText("currentGame", (gameNames[tf] || "WinGo " + tf) + " · Read-only");
-    setText("moneyFlowStatus", "No wagering or order execution is available. Crowd figures are model votes or historical sample shares, not real wager amounts.");
 
     setText("statTotal", String(validHistory.length));
     setText("statBig", String(big) + " · " + formatWingoPct(recentTen.length ? big / recentTen.length * 100 : estimatedPicks.bigPct));
@@ -6637,7 +6546,7 @@ function updateWingoTimers() {
             ? '<div style="font-size:11px;font-weight:800;color:#fbbf24">FEED STALE · CACHED ESTIMATES · LIVE CALL DISABLED</div>'
             : isLast5
                 ? '<div style="font-size:11px;font-weight:800;color:#fbbf24">LAST ' + remaining + 's · FINAL CALL: ' + escapeHtml(sigText) + ' · #' + escapeHtml(numText) + ' (' + escapeHtml(colText) + ')</div>'
-                : '<div style="font-size:10px;color:#94a3b8">Analysis estimate: <b style="color:#e2e8f0">' + escapeHtml(sigText) + ' · #' + escapeHtml(numText) + '</b> · No betting action</div>';
+                : '<div style="font-size:10px;color:#94a3b8">Analysis estimate: <b style="color:#e2e8f0">' + escapeHtml(sigText) + ' · #' + escapeHtml(numText) + '</b> · No prediction action</div>';
 
         const recentDots = (typeof latestWingoRecordsByTimeframe !== "undefined" && Array.isArray(latestWingoRecordsByTimeframe[tf])
             ? latestWingoRecordsByTimeframe[tf].slice(0, 10) : [])
@@ -6699,13 +6608,6 @@ document.addEventListener("visibilitychange", () => {
 
 window.addEventListener("pageshow", refreshWingoFeedsOnResume);
 window.addEventListener("online", refreshWingoFeedsOnResume);
-
-
-// Safety override: disable Martingale simulation and loss-recovery progression.
-function renderMartingaleStrategyCard() {
-    martingaleSimulationCache = null;
-    return;
-}
 
 
 window.__wingoSoundEnabled = localStorage.getItem("wingo_sound_alert") === "1";
@@ -6774,7 +6676,7 @@ async function copyCurrentSignal() {
 // timing wrappers (debug)
 ["selectWingoPredictionModel", "calculateHistoricalBacktest", "recordWingoPerformance",
  "getLockedWingoPrediction", "renderWingoPerformanceDashboard", "renderPredictionHistory",
- "renderStrategyHistory", "renderTimeframeComparison", "renderMartingaleStrategyCard"].forEach(name => {
+ "renderStrategyHistory", "renderTimeframeComparison"].forEach(name => {
     const f = window[name];
     if (typeof f !== "function") return;
     window[name] = function () {

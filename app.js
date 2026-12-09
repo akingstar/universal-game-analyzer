@@ -1446,7 +1446,7 @@ async function syncWingoPredictionCloud(tf) {
         for (const item of [...remote, ...local]) {
             if (!item || !/^\d+$/.test(String(item.period))) continue;
 
-            const key = String(item.period);
+            const key = String(item.market || "NUMBER").toUpperCase() + "|" + String(item.period);
             const old = map.get(key);
 
             if (!old) {
@@ -1846,6 +1846,7 @@ function getLockedWingoPrediction(tf, records, liveRecords) {
             }
         }
 
+        if (String(item.market || "NUMBER").toUpperCase() === "BIG_SMALL") continue;
         const expectedSize = wingoActualSize(item.actualNumber);
         const actualSize = String(item.actualSize || "").trim().toUpperCase();
         const actualColour = String(item.actualColour || "").trim().toUpperCase();

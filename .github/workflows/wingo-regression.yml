@@ -4,7 +4,7 @@ on:
   pull_request:
     branches: [main]
   push:
-    branches: [main, "fix/wingo-ledger-settlement-*", "fix-time-analysis-*"]
+    branches: [main, "fix/wingo-ledger-settlement-*", "fix-time-analysis-*", "feature/indexeddb-prediction-history"]
 
 permissions:
   contents: read

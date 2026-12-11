@@ -1734,14 +1734,18 @@ async function syncWingoPredictionCloudInternal(tf) {
         // snapshot must never erase a locally saved pending prediction.
         const retainedLocked = mergeRows(cloudLocked, locked, false);
         const retainedPerformance = mergeRows(cloudPerformance, performance, true);
-        localLockedStore[tf] = retainedLocked;
-        localStorage.setItem(lockedKey, JSON.stringify(localLockedStore));
-        const otherTimeframes = Array.isArray(allLocalPerformance)
-            ? allLocalPerformance.filter(x => x && x.timeframe !== tf) : [];
-        localStorage.setItem(
-            performanceKey,
-            JSON.stringify([...otherTimeframes, ...retainedPerformance])
-        );
+        try {
+            localLockedStore[tf] = retainedLocked;
+            localStorage.setItem(lockedKey, JSON.stringify(localLockedStore));
+            const otherTimeframes = Array.isArray(allLocalPerformance)
+                ? allLocalPerformance.filter(x => x && x.timeframe !== tf) : [];
+            localStorage.setItem(
+                performanceKey,
+                JSON.stringify([...otherTimeframes, ...retainedPerformance])
+            );
+        } catch (storageError) {
+            console.warn("Local prediction cache write skipped:", storageError);
+        }
         // Cloud rows are now merged into localStorage; import only verifiable
         // legacy model records into IndexedDB without relabelling them as strategies.
         if (window.WingoStrategyHistory &&

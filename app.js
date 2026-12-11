@@ -1529,16 +1529,19 @@ async function syncWingoPredictionCloud(tf) {
         const bsLockedPath = "locked_bs/" + tf + "/byPeriod";
         const performancePath = "performance/" + tf;
 
+        const safeRead = (path, lim) => readRemote(path, lim).catch(err => {
+            console.warn("Cloud partial read skipped:", path, err && err.message ? err.message : err);
+            return [];
+        });
         const [
-            legacyLocked, indexedLocked, remoteBsLocked,
-            legacyPerformance, indexedPerformance
+            indexedLocked, remoteBsLocked, indexedPerformance
         ] = await Promise.all([
-            readRemote(lockedPath, 500),
-            readRemote(lockedPath + "/byPeriod", 500),
-            readRemote(bsLockedPath, 1000),
-            readRemote(performancePath, 2000),
-            readRemote(performancePath + "/byPeriod", 2000)
+            safeRead(lockedPath + "/byPeriod", 300),
+            safeRead(bsLockedPath, 300),
+            safeRead(performancePath + "/byPeriod", 500)
         ]);
+        const legacyLocked = [];
+        const legacyPerformance = [];
 
         const locked = mergeRows(
             [...legacyLocked, ...indexedLocked, ...remoteBsLocked],

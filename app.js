@@ -5688,7 +5688,7 @@ const WINGO_HISTORY_URL =
 const FIREBASE_DATABASE_URL =
     "https://fuck-u-1fd9c-default-rtdb.firebaseio.com";
 
-const CLOUD_WRITES_ENABLED = false;
+const CLOUD_WRITES_ENABLED = true;
 // Keep whole-app state PUT/restore disabled; sync only Wingo history and predictions.
 const FIREBASE_STATE_SYNC_ENABLED = false;
 const FIREBASE_STATE_URL =
@@ -6472,6 +6472,19 @@ function renderWingoHistory(records) {
     bsStats.className = "col-span-2 sm:col-span-4 grid grid-cols-2 sm:grid-cols-4 gap-2 pt-2 border-t border-slate-700";
     const bsLossPercent = bsTotal
         ? (bsLosses / bsTotal * 100).toFixed(1) : "0.0";
+    try {
+        const sigEl = document.getElementById("signalBox");
+        let bsLiveBadge = document.getElementById("liveTrendBsWinRate");
+        if (!bsLiveBadge && sigEl && sigEl.parentNode) {
+            bsLiveBadge = document.createElement("div");
+            bsLiveBadge.id = "liveTrendBsWinRate";
+            bsLiveBadge.className = "mt-1.5 text-xs font-bold text-cyan-300";
+            sigEl.insertAdjacentElement("afterend", bsLiveBadge);
+        }
+        if (bsLiveBadge) {
+            bsLiveBadge.textContent = `📊 LIVE B/S WIN RATE: ${bsPercent}% (${bsWins} WIN · ${bsLosses} LOSS · ${bsTotal} settled)`;
+        }
+    } catch (_) {}
     [
         ["B/S WIN", bsWins, "text-emerald-400"],
         ["B/S LOSS", bsLosses, "text-rose-400"],

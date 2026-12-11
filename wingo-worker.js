@@ -70,14 +70,15 @@ async function readPredictionSnapshot(game) {
     if (Array.isArray(value)) return value;
     return value && typeof value === "object" ? Object.values(value) : [];
   };
-  const [legacyLocked, indexedLocked, bigSmallLocked, legacyPerformance, indexedPerformance] =
+  const safeRead = (path, lim) => readRows(path, lim).catch(() => []);
+  const [indexedLocked, bigSmallLocked, indexedPerformance] =
     await Promise.all([
-      readRows("locked/" + game, 500),
-      readRows("locked/" + game + "/byPeriod", 500),
-      readRows("locked_bs/" + game + "/byPeriod", 1000),
-      readRows("performance/" + game, 2000),
-      readRows("performance/" + game + "/byPeriod", 2000)
+      safeRead("locked/" + game + "/byPeriod", 200),
+      safeRead("locked_bs/" + game + "/byPeriod", 200),
+      safeRead("performance/" + game + "/byPeriod", 300)
     ]);
+  const legacyLocked = [];
+  const legacyPerformance = [];
   return { ok: true, game, legacyLocked, indexedLocked, bigSmallLocked,
     legacyPerformance, indexedPerformance, fetchedAt: new Date().toISOString() };
 }

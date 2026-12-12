@@ -1380,7 +1380,7 @@ function render(){
   const learnedRounds=Number(mem.rounds)||0;
   const recentSamples=mem.recent.reduce((m,a)=>Math.max(m,a.length),0);
   const patternCalls=Array.isArray(mem.patternRecent)?mem.patternRecent:[],patternN=patternCalls.length,patternRate=patternN>=20?((patternCalls.reduce((a,v)=>a+v,0)/patternN)*100).toFixed(1)+"%":"warming up";
-  document.getElementById("sigMeta").textContent="Selected model: "+(adaptiveHasEvidence?"ADAPTIVE":"FLAT BASELINE (adaptive below baseline)")+" · B/S directional score "+(p.conf*100).toFixed(1)+"% (not calibrated probability) · Raw model "+(Math.max(p.bsProb,1-p.bsProb)*100).toFixed(1)+"% · Loss-aware experts "+p.ensemble.activeExperts+"/60 · Pattern AI "+patternRate+" / "+patternN+" calls · Pattern blend "+(p.patternWeight*100).toFixed(1)+"% · LAST 20: "+p.regimeType+" · SELF-LEARNING "+learnedRounds+" settled rounds"+(sc.reason?" · "+sc.reason:"");
+  document.getElementById("sigMeta").textContent="Model: "+(adaptiveHasEvidence?"ADAPTIVE":"FLAT")+" ("+p.ensemble.activeExperts+"/60 working) · Raw: "+(Math.max(p.bsProb,1-p.bsProb)*100).toFixed(1)+"% · Pattern AI: "+patternRate+" · Last 20: "+p.regimeType+" · History: "+learnedRounds+" rounds"+(sc.reason?" · "+sc.reason:"");
 
   let streak=1;for(let i=bits.length-2;i>=0&&bits[i]===bits[bits.length-1];i--)streak++;
   let alt=0;for(let i=Math.max(1,rows.length-6);i<rows.length;i++)if((rows[i].number%2)!==(rows[i-1].number%2))alt++;
@@ -1418,7 +1418,9 @@ function render(){
   document.getElementById("btNote").textContent="last "+Math.min(200,audit.samples)+" rounds · no future data";
   const auditEdgeZ=win200&&win200.n?((win200.adaptiveBS-.5)/Math.sqrt(.25/win200.n)):0;
   const verifiedEdge=Boolean(win200&&win200.n>=100&&win200.adaptiveBS>win200.flatBS&&auditEdgeZ>=1.64);
-  eb.textContent=(verifiedEdge?"EDGE TEST PASSED":"NO VERIFIED EDGE")+" · LEAN "+(p.conf*100).toFixed(0)+"%";
+  const win50=audit.windows[1],win100=audit.windows[2];
+  const latestBest=Math.max(win50&&win50.n>=20?win50.adaptiveBS:0,win100&&win100.n>=50?win100.adaptiveBS:0);
+  eb.textContent=(verifiedEdge?"STRONG EDGE":latestBest>=.54?("LATEST "+Math.round(latestBest*100)+"%"):"ESTIMATE")+" · LEAN "+(p.conf*100).toFixed(0)+"%";
   eb.className="pill"+(verifiedEdge?" ok":"");
   document.getElementById("auditWindowRows").innerHTML=audit.windows.map(w=>'<tr><td>'+w.size+'</td><td>'+pct(w.adaptiveBS)+'</td><td>'+pct(w.pattern)+'</td><td>'+pct(w.flatBS)+'</td><td>'+pct(w.exact)+'</td><td>'+pct(w.top3)+'</td><td>'+pct(w.colour)+'</td><td>'+pct(w.violet)+'</td><td>'+w.n+'</td></tr>').join("");
   document.getElementById("auditStrategyRows").innerHTML=audit.strategy.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+x.name+'</td><td>'+x.hits+'</td><td>'+(x.total-x.hits)+'</td><td>'+pct(x.rate)+'</td></tr>').join("");

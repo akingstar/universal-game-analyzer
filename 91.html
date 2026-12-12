@@ -638,7 +638,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
     const learned=r20.length>=8?.45*r20Rate+.35*r40Rate+.20*lifetime:r40.length>=12?.75*r40Rate+.25*lifetime:lifetime;
     // Loss-aware gate: a strategy must show both a current edge and a settled-history edge.
     // The posterior shrinkage prevents 1-2 lucky calls from dominating the ensemble.
-    const liveLearning=end===rows.length;
+    const liveLearning=useLearned||end===rows.length;
     const effective=liveLearning&&r20.length>=12?.60*learned+.25*r12Rate+.15*acc:acc;
     const edge=Math.max(0,Math.min(acc,effective)-.50);
     const life=liveLearning?learned:.5;

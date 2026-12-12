@@ -857,7 +857,7 @@ function render(){
   const p=predictAt(rows,bits,rows.length,mem);
   const pColour=predictColourAt(rows,rows.length);
   const next3=forecastNext3(rows,bits,mem),next3Body=document.getElementById("next3Rows");
-  if(next3Body)next3Body.innerHTML=next3.map((fc,i)=>{const period=String(BigInt(rows[rows.length-1].period)+BigInt(i+1));const saved=readJson(LEDGER_KEY,{}),entry=saved[tf]&&saved[tf][period];const status=entry?(entry.status==="PENDING"?"PENDING":entry.status==="MATCH"?"HIT":entry.status==="MISS"?"MISS":entry.status):"PREVIEW";return '<tr><td>+'+(i+1)+'</td><td class="mono">'+period+'</td><td><b>'+fc.exact+'</b></td><td>'+fc.top3.join(" · ")+'</td><td>'+fc.call+'</td><td>'+status+'</td></tr>';}).join("")||'<tr><td colspan="6">Not enough history</td></tr>';
+  if(next3Body)next3Body.innerHTML=next3.map((fc,i)=>{const period=String(BigInt(rows[rows.length-1].period)+BigInt(i+1));const saved=readJson(LEDGER_KEY,{}),entry=saved[tf]&&saved[tf][period],shown=entry||fc;const status=entry?(entry.status==="PENDING"?"PENDING":entry.status==="MATCH"?"HIT":entry.status==="MISS"?"MISS":entry.status):"PREVIEW";return '<tr><td>+'+(i+1)+'</td><td class="mono">'+period+'</td><td><b>'+shown.exact+'</b></td><td>'+(shown.top3||fc.top3).join(" · ")+'</td><td>'+shown.call+'</td><td>'+status+'</td></tr>';}).join("")||'<tr><td colspan="6">Not enough history</td></tr>';
   const ledger=settle91(mKey,rows,p,liveOk);
   const colourLedger=settleColour91(mKey,rows,pColour,liveOk);
   let myW=0,myL=0,myT3=0;

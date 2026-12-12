@@ -702,7 +702,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
 function forecastNext3(rows,bits,mem){
   const simRows=rows.slice(),simBits=bits.slice(),out=[];
   for(let h=1;h<=3;h++){
-    const q=predictAt(simRows,simBits,simRows.length,mem,false);
+    const q=predictAt(simRows,simBits,simRows.length,mem,true);
     if(!q)break;
     out.push({horizon:h,exact:q.exact,top3:q.top3.slice(),call:q.call,score:q.conf});
     const period=String(BigInt(simRows[simRows.length-1].period)+1n);

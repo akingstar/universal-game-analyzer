@@ -2312,6 +2312,8 @@ function test91WalkForwardAudit() {
   assert.match(match[1], /trailingLosses=0;for\(let j=recent\.length-1;j>=0&&recent\[j\]===0;j--\)trailingLosses\+\+/, "91 must detect consecutive losses for each strategy");
   assert.match(match[1], /support\*streakPenalty/, "91 must rapidly down-weight strategies after consecutive losses");
   assert.match(match[1], /patternStreakPenalty/, "91 must dampen the pattern expert after consecutive misses");
+  assert.match(match[1], /streakPressure\/N_STRAT/, "91 must detect collective consecutive-loss pressure across experts");
+  assert.match(match[1], /Math\.min\(\.30,baseRegimeWeight\+collectiveLossPressure\*\.18\)/, "91 must softly shift weight toward the recent regime when many experts are cold");
   assert.match(match[1], /const currentTarget=last\?String\(BigInt\(last\.period\)\+1n\):""/, "91 hero must use the locked current target period");
   assert.match(match[1], /textContent=activeP\.exact/, "91 hero digit must match the saved active prediction");
   assert.match(match[1], /textContent=activeP\.call/, "91 hero B/S must match the saved active prediction");

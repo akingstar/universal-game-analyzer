@@ -368,7 +368,8 @@ function beep(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C
 async function reset91(){
   const key=state.tf+"_"+state.mode,l=readJson(LEDGER_KEY,{}),c=readJson(COLOR_LEDGER_KEY,{});
   const track=state.predSync[key]||(state.predSync[key]={busy:false,signature:"",status:"LOCAL",error:"",lastAttempt:0});
-  track.resetting=true;track.signature="";track.status="RESETTING";track.error="";
+  track.resetting=true;track.resetFailed=false;track.signature="";track.status="RESETTING";track.error="";
+  while(track.busy)await new Promise(resolve=>setTimeout(resolve,100));
   l[key]={};c[key]={};writeJson(LEDGER_KEY,l);writeJson(COLOR_LEDGER_KEY,c);
   state.btCache=null;
   try{
@@ -379,9 +380,9 @@ async function reset91(){
     if(!verify.ok)throw new Error("Prediction cloud RESET verify HTTP "+verify.status);
     const remaining=await verify.json();
     if(remaining&&Object.keys(remaining).length)throw new Error("Prediction cloud RESET readback not empty");
-    track.status="RESET";track.error="";track.signature="";
+    track.status="RESET";track.error="";track.signature="";track.resetFailed=false;
   }catch(err){
-    track.status="ERROR";track.error=String(err&&err.message||err||"Cloud reset failed");
+    track.status="ERROR";track.resetFailed=true;track.error=String(err&&err.message||err||"Cloud reset failed");
     console.warn("91 prediction cloud reset pending",key,track.error);
   }finally{track.resetting=false;render();}
 }
@@ -816,7 +817,7 @@ async function syncForecastCloud(tf,key,ledger){
   if(!ledger||!Object.keys(ledger).length)return;
   const slot=key,track=state.predSync[slot]||(state.predSync[slot]={busy:false,signature:"",status:"LOCAL",error:"",lastAttempt:0});
   const signature=JSON.stringify(ledger);
-  if(track.resetting||track.busy||track.signature===signature||Date.now()-track.lastAttempt<15000)return;
+  if(track.resetting||track.resetFailed||track.busy||track.signature===signature||Date.now()-track.lastAttempt<15000)return;
   track.busy=true;track.lastAttempt=Date.now();track.status="SYNCING";
   const url=FB91.slice(0,FB91.lastIndexOf("/history"))+"/predictions/"+encodeURIComponent(key)+".json";
   try{

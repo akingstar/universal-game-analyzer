@@ -2314,6 +2314,37 @@ function test91WalkForwardAudit() {
     "Only one pending prediction may be recorded per target period");
 }
 
+function test91PatternFusionNoFutureLeak() {
+  const html = fs.readFileSync(path.join(root, "91.html"), "utf8");
+  const inline = html.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(inline, "91 inline engine must exist");
+  const start = inline[1].indexOf("function patternFusionAt(");
+  const end = inline[1].indexOf("\nfunction emptyMem()", start);
+  assert.ok(start >= 0 && end > start, "Pattern Fusion helper boundaries must exist");
+  const sandbox = { Math };
+  vm.runInNewContext(inline[1].slice(start, end) +
+    "\nthis.patternFusionAt = patternFusionAt;", sandbox);
+  const rows = Array.from({ length: 500 }, (_, i) => ({
+    period: String(i + 1), number: (i * 7 + Math.floor(i / 11) * 3) % 10
+  }));
+  const bits = rows.map(x => x.number >= 5 ? 1 : 0);
+  const cutoff = 420;
+  const first = sandbox.patternFusionAt(rows, bits, cutoff);
+  const futureRows = rows.map((x, i) => i < cutoff ? x : {
+    period: x.period, number: (x.number + 5) % 10
+  });
+  const futureBits = futureRows.map(x => x.number >= 5 ? 1 : 0);
+  const afterFutureChange = sandbox.patternFusionAt(futureRows, futureBits, cutoff);
+  assert.strictEqual(first.prob, afterFutureChange.prob,
+    "Pattern Fusion prediction must not change when future results are altered");
+  assert.strictEqual(first.samples, afterFutureChange.samples,
+    "Pattern Fusion support must not read future samples");
+  assert.ok(first.prob >= 0 && first.prob <= 1,
+    "Pattern Fusion score must remain within probability bounds");
+  assert.ok(first.samples > 0,
+    "Synthetic history should exercise pattern matches");
+}
+
 testIndexedDbStrategyHistory().then(() => {
   testLiveFeedFreshness();
   testStrategyAlgorithms();
@@ -2321,6 +2352,7 @@ testIndexedDbStrategyHistory().then(() => {
   testCloudAndBigSmallDisplayRules();
   testWorkerFetchHandler();
   test91WalkForwardAudit();
+  test91PatternFusionNoFutureLeak();
   console.log("IndexedDB strategy history regression tests passed.");
   console.log("Strategy algorithm, pattern match, cloud retention, B/S UI and 91 walk-forward audit tests passed.");
 }).catch(error => {

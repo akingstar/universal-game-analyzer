@@ -173,6 +173,10 @@ async function saveWingoHistory(tf, records) {
   assert.match(workerSource, /status: 502/);
   assert.doesNotMatch(workerSource, /No cached history fallback is used/);
   assert.ok(workerSource.includes("isUpstreamSnapshotMergeable(upstreamValidation.latestPeriod,existing)"));
+  assert.match(workerSource, /91 Firebase sync failed; continuing WinGo collection/);
+  assert.match(workerSource, /try \\{[\\s\\S]*?91 Firebase history changed concurrently; retry limit reached[\\s\\S]*?catch \\(history91Error\\)/,
+    "91 Club Firebase failures must be isolated from primary WinGo collection");
+
 }
 
 // Prediction model regression: 300 records must produce 60 held-out tests.

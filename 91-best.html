@@ -518,12 +518,12 @@ function stratCallAt(rows,bits,end,id){
   if(id===58){const eq=rows[n-1].number===rows[n-3].number?1:0,st=Math.max(3,n-250);let b=0,s=0;for(let i=st;i<n;i++)if((rows[i-1].number===rows[i-3].number?1:0)===eq)(bits[i]?b++:s++);return b>=s?1:0;}
   const [b3,c3]=sumB(3),[b10,c10]=sumB(10),[b30,c30]=sumB(30);return (.4*(b3/c3)+.35*(b10/c10)+.25*(b30/c30))>=.5?1:0;
 }
-function patternFusionAt(rows,bits,end){
+function patternFusionAt(rows,bits,end,fullHistory=true){
   if(end<6)return {prob:.5,samples:0,experts:0,call:bits[end-1]||0};
-  const start=Math.max(5,end-600),experts=[];
+  const start=fullHistory?5:Math.max(5,end-600),experts=[];
   const add=(name,baseWeight,match)=>{
     let big=0,total=0;
-    for(let i=start;i<end;i++){if(!match(i))continue;const w=Math.pow(.992,end-i);total+=w;if(bits[i])big+=w;}
+    for(let i=start;i<end;i++){if(!match(i))continue;const w=Math.pow(.996,end-i);total+=w;if(bits[i])big+=w;}
     if(total<1)return;
     const prob=(big+2)/(total+4),support=total/(total+8);
     experts.push({name,prob,total,weight:baseWeight*support});
@@ -679,7 +679,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   // 2-bit and 3-bit cluster conditional probability (handles 1-1 chop & 2x/3x streaks)
   const b1=bits[end-1],b2=bits[end-2],b3=bits[end-3];
   let c2b=1,c2s=1,c3b=1,c3s=1;
-  for(let i=Math.max(3,end-500);i<end;i++){
+  for(let i=3;i<end;i++){
     if(bits[i-2]===b2&&bits[i-1]===b1)(bits[i]?c2b++:c2s++);
     if(bits[i-3]===b3&&bits[i-2]===b2&&bits[i-1]===b1)(bits[i]?c3b++:c3s++);
   }
@@ -743,7 +743,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   const collectiveLossPressure=streakPressure/N_STRAT;
   const regimeWeight=Math.min(.12,baseRegimeWeight+collectiveLossPressure*.06);
   const prePatternProb=baseBsProb*(1-regimeWeight)+regimeProb*regimeWeight;
-  const pattern=patternFusionAt(rows,bits,end);
+  const pattern=patternFusionAt(rows,bits,end,!callCache);
   const patternRecent=Array.isArray(mem.patternRecent)?mem.patternRecent:[];
   const patternRecentRate=(patternRecent.reduce((a,v)=>a+v,0)+4)/(patternRecent.length+8);
   const patternLife=((Number(mem.patternHits)||0)+1)/((Number(mem.patternHits)||0)+(Number(mem.patternMisses)||0)+2);
@@ -1019,7 +1019,7 @@ function buildWalkForwardAudit(rows,bits,limit=200){
       if(hit)mem.hits[id]++;else mem.misses[id]++;
       const q=mem.recent[id];q.push(hit?1:0);if(q.length>200)q.shift();
     }
-    const pq=patternFusionAt(rows,bits,i);
+    const pq=patternFusionAt(rows,bits,i,false);
     if(pq.samples>=6&&Math.abs(pq.prob-.5)>=.03){const ph=(pq.prob>=.5?1:0)===bits[i];if(ph)mem.patternHits++;else mem.patternMisses++;mem.patternRecent.push(ph?1:0);if(mem.patternRecent.length>100)mem.patternRecent.shift();}
     mem.patternVersion=1;mem.patternLastPeriod=rows[i].period;
     mem.rounds++;mem.lastPeriod=rows[i].period;

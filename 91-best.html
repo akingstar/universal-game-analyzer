@@ -1,0 +1,1288 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>91 Club Prediction · Live Prediction with AK</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#f2efe6;--card:#fffdf7;--line:#d9d2c2;--text:#1c1a16;--muted:#7c7566;--green:#146c43;--red:#c02f45;--cyan:#1f5f85;--gold:#9a6500;--violet:#654a9e}
+*{box-sizing:border-box;margin:0;padding:0}
+body{min-height:100vh;background-color:var(--bg);background-image:linear-gradient(rgba(28,26,22,.028) 1px,transparent 1px),linear-gradient(90deg,rgba(28,26,22,.028) 1px,transparent 1px);background-size:26px 26px;color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:20px;max-width:560px;margin:0 auto;-webkit-font-smoothing:antialiased}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px;padding-bottom:13px;border-bottom:2px solid #1c1a16}
+.brand{font-size:21px;font-weight:850;letter-spacing:-.6px}
+.brand span{color:var(--green)}
+.sub{font-size:9.5px;color:var(--muted);letter-spacing:1.2px;text-transform:uppercase;margin-top:3px;font-weight:700}
+.controls{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+.btn{font-size:10.5px;font-weight:750;padding:7px 10px;border-radius:5px;background:#fffdf7;border:1px solid #c9c1b0;color:#575144;cursor:pointer;transition:.15s}
+.btn:hover{border-color:#8c8372;color:#1c1a16}
+.btn.on{background:#1c1a16;border-color:#1c1a16;color:#f5f0e3}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:11px}
+.tab{padding:10px;border-radius:5px;border:1px solid #cfc7b6;background:#fffdf7;color:#6b6456;font-weight:750;font-size:11.5px;cursor:pointer;transition:.15s}
+.tab:hover{border-color:#8c8372;color:#1c1a16}
+.tab.on{background:#1c1a16;color:#f7f2e6;border-color:#1c1a16}
+.card{background:var(--card);border:1px solid var(--line);border-radius:7px;padding:15px;margin-bottom:10px;box-shadow:0 1px 0 rgba(28,26,22,.04)}
+.hero{border-color:#bbb2a0;border-top:3px solid #1c1a16}
+.head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.title{font-size:10.5px;font-weight:850;letter-spacing:1.2px;text-transform:uppercase;color:#5c5547}
+.lbl{font-size:9px;color:var(--muted);font-weight:750;text-transform:uppercase;letter-spacing:.7px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:#6f6858}
+.pill{font-size:8.5px;font-weight:800;letter-spacing:.5px;padding:4px 7px;border-radius:3px;background:#f5f0e4;border:1px solid #d9d1bf;color:#6b6456;text-transform:uppercase}
+.pill.ok{color:#0e5b39;border-color:#94c7ad;background:#e6f3eb}
+.main{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:start}
+.bigNum{font-size:62px;font-weight:850;line-height:.85;letter-spacing:-3px;color:#16130f}
+.main{display:grid!important;grid-template-columns:1fr auto 1fr;gap:8px;align-items:start}
+.heroCol{min-width:0}
+.heroCol.right{text-align:right}
+.heroCol.right .chips{justify-content:flex-end}
+.main .timerbox{text-align:center;padding:4px 8px;min-width:74px;align-self:center;border-left:1px dashed #cfc7b6;border-right:1px dashed #cfc7b6}
+body.dark .main .timerbox{border-left-color:#2b3946;border-right-color:#2b3946}
+.main .period{font-size:8.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.main .chips{gap:4px}
+.main .chip{font-size:8px;padding:3px 5px}
+.period{font-size:10px;color:#837b6b;margin-top:5px;font-family:ui-monospace,monospace}
+.chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.chip{font-size:8.5px;font-weight:800;padding:4px 7px;border-radius:3px;background:#f5f0e4;border:1px solid #ddd5c5;color:#6f6858;text-transform:uppercase}
+.chip.big{color:#0e5b39;border-color:#9dceb5;background:#e8f4ed}
+.chip.small{color:#9e2035;border-color:#e4a7b0;background:#fbeaec}
+.chip.violet{color:#523b85;border-color:#c0afe2;background:#f0ebf9}
+.timer{font-size:31px;font-weight:850;font-variant-numeric:tabular-nums;color:var(--cyan);letter-spacing:-1px;line-height:1}
+.timer.warn{color:var(--gold)}
+.timerbox{text-align:right;min-width:68px}
+.dots{display:flex;gap:5px;flex-wrap:wrap;margin-top:11px}
+.dot{width:24px;height:24px;border-radius:3px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#fff}
+table{width:100%;border-collapse:collapse;font-size:10.5px}
+th,td{padding:7px 3px;border-bottom:1px solid #e6dfd0;text-align:left;white-space:nowrap}
+th{color:#81796a;font-size:8.5px;text-transform:uppercase;letter-spacing:.5px;font-weight:800}
+td{color:#37332b}
+.topTable{margin-top:8px;border-top:1px solid #e0d9ca;padding-top:2px;overflow-x:auto}
+.siggrid{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px}
+.sigbox{background:#f8f4ea;border:1px solid #ded6c6;border-radius:5px;padding:13px 4px;text-align:center}
+.val{font-size:26px;font-weight:850;line-height:1.1}
+.bigc{color:var(--green)}.smallc{color:var(--red)}.wait{color:var(--gold)}.cy{color:var(--cyan)}.pu{color:var(--violet)}
+.badge{font-size:8.5px;font-weight:800;padding:3px 5px;border-radius:3px}
+.pass{background:#e6f3eb;color:#0e5b39}
+.fail{background:#fbeaec;color:#9e2035}
+.act{background:#e4f1f8;color:#1f5f85}
+.nocall{background:#efebe1;color:#6f6858}
+.meta{font-size:11px;line-height:1.6;color:#5c5547;background:#f8f4ea;border:1px solid #e0d8c8;border-radius:4px;padding:9px 11px;margin-top:7px}
+.story{font-size:12px;line-height:1.75;color:#3e392f;background:#fbf8ef;border:1px solid #dfd7c6;border-left:3px solid #1f5f85;border-radius:4px;padding:12px}
+.story b{color:#1f5f85}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.st{background:#f8f4ea;border:1px solid #ded6c6;border-radius:4px;padding:9px 3px;text-align:center}
+.st b{display:block;font-size:13px;margin-top:3px}
+.patterns{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:7px}
+.pat{background:#f8f4ea;border:1px solid #ded6c6;border-radius:4px;padding:9px;text-align:center}
+.pat span{font-size:8px;color:var(--muted);text-transform:uppercase;font-weight:800;letter-spacing:.5px}
+.pat b{display:block;font-size:11.5px;margin-top:3px}
+.bar{height:5px;background:#e7e0d1;border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:#1f5f85}
+summary{cursor:pointer;font-size:10.5px;font-weight:850;color:#1f5f85;list-style:none;letter-spacing:.7px;text-transform:uppercase;padding:2px 0}
+summary::-webkit-details-marker{display:none}
+.disc{font-size:9px;color:#837b6b;text-align:center;margin-top:8px;padding-bottom:10px;line-height:1.6}
+.scroll{overflow-x:auto}
+@media(max-width:380px){.bigNum{font-size:60px}.btn{font-size:9.5px;padding:6px 8px}}
+body.dark{--bg:#0b1016;--card:#121a22;--line:#26323e;--text:#e8eef6;--muted:#8b9aab;--green:#48d39c;--red:#ff7589;--cyan:#64c8ee;--gold:#f2c66e;--violet:#bda6ff;background-color:var(--bg);background-image:linear-gradient(rgba(255,255,255,.022) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.022) 1px,transparent 1px)}
+body.dark .top{border-bottom-color:#e8eef6}
+body.dark .btn{background:#16202a;border-color:#33424f;color:#a9b9c9}
+body.dark .btn:hover{border-color:#5f7487;color:#f1f6fb}
+body.dark .btn.on{background:#e8eef6;color:#0b1016;border-color:#e8eef6}
+body.dark .tab{background:#121a22;border-color:#2b3946;color:#9aabbb}
+body.dark .tab:hover{border-color:#5f7487;color:#f1f6fb}
+body.dark .tab.on{background:#e8eef6;color:#0b1016;border-color:#e8eef6}
+body.dark .card{background:#121a22;border-color:#26323e;box-shadow:none}
+body.dark .hero{border-color:#3a4b5b;border-top-color:#e8eef6}
+body.dark .title{color:#a3b2c2}
+body.dark .lbl{color:#8b9aab}
+body.dark .mono{color:#93a3b4}
+body.dark .pill{background:#18232e;border-color:#31404e;color:#9fb1c2}
+body.dark .pill.ok{color:#7ff0c1;border-color:#2f6e54;background:#122a20}
+body.dark .bigNum{color:#f4f8fc}
+body.dark .period{color:#8b9aab}
+body.dark .chip{background:#18232e;border-color:#31404e;color:#a4b4c5}
+body.dark .chip.big{color:#7ff0c1;border-color:#2f6e54;background:#122a20}
+body.dark .chip.small{color:#ffa4b2;border-color:#713542;background:#2a171c}
+body.dark .chip.violet{color:#d6c5ff;border-color:#4e3e75;background:#1d182e}
+body.dark th{color:#8395a7}
+body.dark td{color:#d0dbe7}
+body.dark th,body.dark td{border-bottom-color:#202c37}
+body.dark .topTable{border-top-color:#202c37}
+body.dark .sigbox{background:#0f1821;border-color:#263542}
+body.dark .meta{background:#0f1821;border-color:#253441;color:#aab9c8}
+body.dark .story{background:#0f1821;border-color:#253441;border-left-color:#64c8ee;color:#c2d0de}
+body.dark .story b{color:#64c8ee}
+body.dark .st,body.dark .pat{background:#0f1821;border-color:#263542}
+body.dark .bar{background:#1b2833}
+body.dark .bar i{background:#64c8ee}
+body.dark summary{color:#64c8ee}
+body.dark .disc{color:#7d8d9d}
+body.dark .pass{background:rgba(72,211,156,.12);color:#7ff0c1}
+body.dark .fail{background:rgba(255,117,137,.12);color:#ffa4b2}
+body.dark .act{background:rgba(100,200,238,.14);color:#64c8ee}
+body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
+
+/* Fresh quick-commerce inspired mobile UI refresh */
+:root{--bg:#f5f8f1;--card:#ffffff;--line:#e4ebdf;--text:#17251a;--muted:#718072;--green:#0c831f;--red:#d94343;--cyan:#167a42;--gold:#b87900;--violet:#7653a6}
+body{max-width:620px;padding:14px 12px 30px;background:var(--bg);background-image:radial-gradient(#dce9d8 0.7px,transparent .7px);background-size:14px 14px;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.top{align-items:center;margin:-14px -12px 12px;padding:15px 13px 13px;background:#fff;border:0;border-bottom:1px solid var(--line);box-shadow:0 2px 12px rgba(20,55,20,.05)}
+.brand{font-size:22px;letter-spacing:-.8px;color:#18351c}.brand span{color:#0c831f}
+.sub{letter-spacing:.5px;color:#728574}
+.controls{gap:4px}
+.btn{border-radius:999px;padding:7px 10px;background:#f4f8f1;border:1px solid #dce8d8;color:#315b37}
+.btn.on{background:#0c831f;border-color:#0c831f;color:#fff}
+.tabs{gap:8px;margin-bottom:12px}
+.tab{border-radius:12px;padding:12px;background:#fff;border:1px solid #e0e9dc;color:#48624a}
+.tab.on{background:#0c831f;border-color:#0c831f;color:#fff;box-shadow:0 4px 12px rgba(12,131,31,.18)}
+.card{border:1px solid #e5ece1;border-radius:16px;padding:14px;margin-bottom:11px;background:#fff;box-shadow:0 3px 14px rgba(26,65,28,.055)}
+.hero{border:1px solid #dce9d8;border-top:3px solid #0c831f}
+.title{color:#45634a;letter-spacing:.8px}
+.pill{border-radius:999px;background:#f1f7ed;border-color:#dce9d7;color:#55725a}
+.pill.ok{background:#e8f7e9;color:#087b22;border-color:#bde4c1}
+.chip{border-radius:999px;background:#f3f7f0;border-color:#e2ebde}
+.chip.big{background:#e9f7ec;color:#087b22;border-color:#bde4c1}
+.chip.small{background:#fff0f0;color:#bd3434;border-color:#f3caca}
+.sigbox,.st,.pat{border-radius:12px;background:#f7faf5;border-color:#e6eee2}
+.meta,.story{border-radius:12px;background:#f7faf5;border-color:#e4ede0}
+.story{border-left:3px solid #0c831f}
+.bar{background:#e7eee3}.bar i{background:#0c831f}
+summary{color:#0c831f}
+table{font-size:10px}
+th{color:#718272}
+td{color:#263a29}
+body.dark{--bg:#0d1710;--card:#142019;--line:#263b2b;--text:#edf7ee;--muted:#9aaf9d;--green:#51d46c;--cyan:#66d98a;background-color:var(--bg);background-image:radial-gradient(#203b26 .7px,transparent .7px)}
+body.dark .top{background:#142019;border-bottom-color:#263b2b}
+body.dark .brand{color:#edf7ee}
+body.dark .btn{background:#1a2b1e;border-color:#304a35;color:#b8d4bc}
+body.dark .btn.on,body.dark .tab.on{background:#168b2d;border-color:#168b2d;color:#fff}
+body.dark .tab{background:#142019;border-color:#263b2b;color:#a9c2ad}
+body.dark .card{background:#142019;border-color:#263b2b}
+body.dark .sigbox,body.dark .st,body.dark .pat,body.dark .meta,body.dark .story{background:#101b13;border-color:#263b2b}
+body.dark .pill,body.dark .chip{background:#1a2b1e;border-color:#304a35;color:#b8d4bc}
+body.dark .chip.big{background:#14321b;color:#8df0a0;border-color:#286b35}
+body.dark .chip.small{background:#351b1b;color:#ffaaaa;border-color:#703434}
+body.dark .bar{background:#263b2b}body.dark .bar i{background:#51d46c}
+@media(max-width:380px){body{padding:10px 9px 24px}.top{margin:-10px -9px 10px;padding:12px 9px}.brand{font-size:19px}.controls{max-width:175px}.btn{padding:6px 8px}.card{padding:11px;border-radius:14px}}
+
+</style>
+</head>
+<body>
+<div class="top">
+  <div>
+    <div class="brand">91 Club <span>Prediction</span></div>
+    <div class="sub">Live Prediction with AK</div>
+  </div>
+  <div class="controls">
+    <button id="sndBtn" class="btn" onclick="toggleSound()">SOUND</button>
+    <button id="themeBtn" class="btn" onclick="toggleTheme()">DARK</button>
+    <button id="reverseBtn" class="btn" onclick="toggleReverse()">NORMAL</button>
+    <button class="btn" onclick="fetchLive(state.tf,true)">↻</button>
+    <button class="btn" onclick="if(confirm('Reset this ledger and its live record? This also clears its saved predictions in the cloud.'))reset91()">RESET 91</button>
+  </div>
+</div>
+
+<div class="tabs">
+  <button id="t30" class="tab on" onclick="setTf('30s')">WinGo 30s</button>
+  <button id="t1m" class="tab" onclick="setTf('1m')">WinGo 1m</button>
+</div>
+
+<div class="card hero">
+  <div class="head"><span class="title">Latest Result</span><span id="feedPill" class="pill">SYNC</span></div>
+  <div class="main">
+    <div class="heroCol">
+      <div class="lbl" style="margin-bottom:4px">Result</div>
+      <div id="lastNumber" class="bigNum">—</div>
+      <div id="lastPeriod" class="period">PERIOD —</div>
+      <div class="chips">
+        <span id="lastSize" class="chip">—</span>
+        <span id="lastColor" class="chip">—</span>
+        <span id="lastParity" class="chip">—</span>
+      </div>
+    </div>
+    <div class="timerbox">
+      <div class="lbl">Next Draw</div>
+      <div id="timer" class="timer">--s</div>
+      <div class="mono" id="nextPeriod" style="font-size:9px">—</div>
+    </div>
+    <div class="heroCol right">
+      <div class="lbl" style="margin-bottom:4px;color:var(--cyan)">91 Pred</div>
+      <div id="heroPredNum" class="bigNum" style="color:var(--cyan)">—</div>
+      <div id="heroPredPeriod" class="period">PERIOD —</div>
+      <div class="chips">
+        <span id="heroPredSize" class="chip">—</span>
+        <span id="heroPredColor" class="chip">—</span>
+        <span id="heroPredParity" class="chip">—</span>
+      </div>
+    </div>
+  </div>
+  <div id="recentDots" class="dots"></div>
+  <div class="topTable">
+    <table>
+      <thead><tr><th>Period</th><th>No.</th><th>Size</th><th>Colour</th><th>91 Pred</th><th>Colour Pred</th><th>Result</th></tr></thead>
+      <tbody id="topRows"></tbody>
+    </table>
+  </div>
+</div>
+
+<div class="card">
+  <div class="head"><span class="title">91 Next Estimate</span><span id="edgeBadge" class="pill">SYNCING</span></div>
+  <div class="siggrid">
+    <div class="sigbox"><div class="lbl">Big / Small</div><div id="sigBS" class="val wait">—</div></div>
+    <div class="sigbox"><div class="lbl">Exact</div><div id="sigDigit" class="val cy">—</div></div>
+    <div class="sigbox"><div class="lbl">Top-3</div><div id="sigTop3" class="val pu" style="font-size:14px">—</div></div>
+  </div>
+  <div id="topStratBox" class="meta" style="margin-top:7px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+    <span><b style="color:var(--cyan)">TOP STRATEGY · RECENT:</b> <span id="topStratName">—</span> (<span id="topStratAcc">0.0%</span>)</span>
+    <span id="topStratCall" class="chip">—</span>
+  </div>
+  <div id="sigMeta" class="meta">Loading instant local history & 60-strategy ensemble...</div>
+</div>
+
+<div class="card">
+  <div class="head"><span class="title">Upcoming 3 Periods</span><span class="pill">FORECAST · NOT GUARANTEED</span></div>
+  <div class="scroll"><table><thead><tr><th>Horizon</th><th>Period</th><th>Best digit</th><th>Top 3</th><th>B/S</th><th>Status</th></tr></thead><tbody id="next3Rows"><tr><td colspan="6">Waiting for verified live history…</td></tr></tbody></table></div>
+  <div class="meta" id="predictionCloudStatus">Prediction ledger: syncing when cloud mode is available.</div>
+  <div class="meta">Each horizon is estimated separately. Period +2 and +3 use earlier model estimates as simulation inputs, so uncertainty increases with each step. Actual results settle the saved calls.</div>
+</div>
+
+<div class="card">
+  <div class="head"><span class="title">91 Colour Prediction</span><span id="colourModePill" class="pill">CLOUD + LOCAL</span></div>
+  <div class="siggrid">
+    <div class="sigbox"><div class="lbl">RED / GREEN</div><div id="colourBaseCall" class="val cy">—</div></div>
+    <div class="sigbox"><div class="lbl">VIOLET</div><div id="colourVioletCall" class="val pu">—</div></div>
+    <div class="sigbox"><div class="lbl">Colour Lean</div><div id="colourLean" class="val cy">—</div></div>
+  </div>
+  <div id="colourProbMeta" class="meta">Learning RED, GREEN and overlapping VIOLET outcomes from history…</div>
+  <div class="stats" style="margin-top:7px">
+    <div class="st"><span class="lbl">Colour Win</span><b id="colourWin" class="bigc">0</b></div>
+    <div class="st"><span class="lbl">Colour Loss</span><b id="colourLoss" class="smallc">0</b></div>
+    <div class="st"><span class="lbl">Colour Rate</span><b id="colourRate" class="cy">0.0%</b></div>
+    <div class="st"><span class="lbl">Violet Hits</span><b id="violetHits" class="pu">0/0</b></div>
+  </div>
+</div>
+
+<div class="card" id="honestCard">
+  <div class="head"><span class="title">Honest Check · Does It Beat Chance?</span><span id="honestPill" class="pill">—</span></div>
+  <div id="honestGauge" style="position:relative;height:34px;margin:10px 4px 2px">
+    <div style="position:absolute;left:0;right:0;top:15px;height:4px;border-radius:2px;background:var(--line)"></div>
+    <div style="position:absolute;left:50%;top:6px;width:2px;height:22px;margin-left:-1px;background:var(--text)"></div>
+    <div id="honestBand" hidden style="position:absolute;top:12px;height:10px;border-radius:5px;background:rgba(31,95,133,.35)"></div>
+    <div id="honestDot" hidden style="position:absolute;top:9px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--text);border:3px solid var(--card)"></div>
+  </div>
+  <div style="display:flex;justify-content:space-between;font-size:9px;color:var(--muted);margin:0 4px 6px"><span>35%</span><span>50% = chance</span><span>65%</span></div>
+  <div class="meta" id="honestBody">Collecting live calls…</div>
+</div>
+
+<div class="card">
+  <div class="head"><span class="title">91 Own Accuracy</span><div style="display:flex;align-items:center;gap:6px"><button id="scLocal" class="btn on" style="padding:3px 7px;font-size:9px" onclick="setMode('local')">LOCAL</button><button id="scCloud" class="btn" style="padding:3px 7px;font-size:9px" onclick="setMode('cloud')">CLOUD</button><span id="histCount" class="mono">0 saved</span></div></div>
+  <div class="stats">
+    <div class="st"><span class="lbl">91 Win</span><b id="myWin" class="bigc">0</b></div>
+    <div class="st"><span class="lbl">91 Loss</span><b id="myLoss" class="smallc">0</b></div>
+    <div class="st"><span class="lbl">91 Rate</span><b id="myRate" class="cy">0.0%</b></div>
+    <div class="st"><span class="lbl">Top-3 Hit</span><b id="myTop3" class="pu">0</b></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="head"><span id="storyTitle" class="title">Why This Prediction? (24H Local AI)</span><span id="regimePill" class="pill">—</span></div>
+  <div id="aiStoryBox" class="story">Scanning 24h patterns & self-learning weights...</div>
+</div>
+
+<details class="card">
+  <summary>Advanced Analytics (60 Strategies · Walk-Forward Test · Model Scores)</summary>
+  <div style="margin-top:8px">
+    <div class="card">
+      <div class="head"><span class="title">Quick Pattern</span></div>
+      <div class="patterns">
+        <div class="pat"><span>Streak</span><b id="patStreak">—</b></div>
+        <div class="pat"><span>Odd/Even</span><b id="patOdd">—</b></div>
+        <div class="pat"><span>Hot</span><b id="patHot" class="bigc">—</b></div>
+        <div class="pat"><span>Cold</span><b id="patCold" class="smallc">—</b></div>
+      </div>
+      <div class="meta" id="patNote">Scans frequency, recency, streaks, and digit transitions.</div>
+    </div>
+
+    <div class="card">
+      <div class="head"><span class="title">Randomness & Edge Test</span><span id="edgeVerdict" class="pill">—</span></div>
+      <div class="stats">
+        <div class="st"><span class="lbl">Runs z</span><b id="runsZ" class="cy">—</b></div>
+        <div class="st"><span class="lbl">Digit χ²</span><b id="chiSq" class="pu">—</b></div>
+        <div class="st"><span class="lbl">Edge z</span><b id="edgeZ" class="bigc">—</b></div>
+        <div class="st"><span class="lbl">Samples</span><b id="testN">0</b></div>
+      </div>
+      <div class="meta" id="testNote">Checking whether recent results show a real statistical edge or random noise.</div>
+    </div>
+
+    <div class="card">
+      <div class="head"><span class="title">Ensemble Health</span><span id="ensemblePill" class="pill">—</span></div>
+      <div class="stats">
+        <div class="st"><span class="lbl">Avg Strategy</span><b id="ensAvg" class="cy">—</b></div>
+        <div class="st"><span class="lbl">Top Strategy</span><b id="ensTop" class="bigc">—</b></div>
+        <div class="st"><span class="lbl">Agreement</span><b id="ensAgree" class="pu">—</b></div>
+        <div class="st"><span class="lbl">Model score</span><b id="ensConf" class="cy">—</b></div>
+      </div>
+      <div class="meta" id="ensNote">Directional score only; not a calibrated probability. Live selection is loss-adjusted with 12/20/40-call and lifetime history; weak strategies are down-weighted.</div>
+    </div>
+
+    <div class="card">
+      <div class="head"><span class="title">Digit Probability 0–9</span><span class="mono" id="probNote">relative model score</span></div>
+      <div id="probBars" style="margin-top:6px"></div>
+    </div>
+
+    <div class="card">
+      <details>
+        <summary>All 60 Strategies (live calls + recent score)</summary>
+        <div class="scroll" style="margin-top:6px">
+          <table>
+            <thead><tr><th>#</th><th>Strategy</th><th>Call</th><th>Recent score (12/35)</th><th>Status</th></tr></thead>
+            <tbody id="modelRows"></tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+
+    <div class="card">
+      <div class="head"><span class="title">Walk-Forward Model Audit</span><span class="mono" id="btNote">last 200 rounds</span></div>
+      <div class="stats">
+        <div class="st"><span class="lbl">Adaptive B/S</span><b id="btBS" class="cy">—</b></div>
+        <div class="st"><span class="lbl">Exact</span><b id="btExact" class="bigc">—</b></div>
+        <div class="st"><span class="lbl">Top-3</span><b id="btTop3" class="pu">—</b></div>
+        <div class="st"><span class="lbl">Samples</span><b id="btN">0</b></div>
+      </div>
+      <div class="stats" style="margin-top:6px">
+        <div class="st"><span class="lbl">Flat B/S</span><b id="btFlat" class="cy">—</b></div>
+        <div class="st"><span class="lbl">Colour R/G</span><b id="btColour" class="bigc">—</b></div>
+        <div class="st"><span class="lbl">Violet</span><b id="btViolet" class="pu">—</b></div>
+        <div class="st"><span class="lbl">B/S Δ</span><b id="btDelta">—</b></div>
+      </div>
+      <div class="scroll" style="margin-top:8px">
+        <table>
+          <thead><tr><th>Window</th><th>Adaptive B/S</th><th>Pattern AI</th><th>Flat B/S</th><th>Exact</th><th>Top-3</th><th>Colour</th><th>Violet</th><th>N</th></tr></thead>
+          <tbody id="auditWindowRows"></tbody>
+        </table>
+      </div>
+      <div class="meta" id="auditNote">Every prediction uses only earlier settled rounds. Adaptive weights are warmed from up to 200 prior rounds, then updated after each target result.</div>
+      <details style="margin-top:8px">
+        <summary>60 Strategy Walk-Forward Score (last 200)</summary>
+        <div class="scroll" style="margin-top:6px">
+          <table><thead><tr><th>Rank</th><th>Strategy</th><th>Wins</th><th>Misses</th><th>Hit Rate</th></tr></thead><tbody id="auditStrategyRows"></tbody></table>
+        </div>
+      </details>
+    </div>
+  </div>
+</details>
+
+<div class="disc">WinGo draws are random. Calls here are statistical estimates, scored honestly on rounds played after the call — no outcome is guaranteed and no result can be predicted with certainty. Research only. 18+.</div>
+
+<script>
+const WORKER="https://quant-wingo-proxy.akingstar205.workers.dev";
+const FB91="https://fuck-u-1fd9c-default-rtdb.firebaseio.com/wingo91/history";
+const HONEST_KEY="wingo91_honest_v1";
+const HIST_KEY="wingo91_hist_v1",LEDGER_KEY="wingo91_ledger_v1",COLOR_LEDGER_KEY="wingo91_color_ledger_v1",LEARN_KEY="wingo91_selflearn_v1";
+const STRATS=["Freq-50", "Freq-200", "Recency-20", "EMA-10", "Markov-1", "Markov-2", "Markov-3", "Streak-Follow", "MeanRev-3", "Alternation", "Digit-Mean", "Parity-Sync", "Hot-Cold", "Gap-Analysis", "Momentum-3", "Digit-Transition", "Alternation-2", "Last-Repeat", "Freq-Skew", "Digit-Pair-2", "Digit-Mod5", "Weighted-10", "Volatility", "Long-Reversion", "Bayesian-30", "Logistic-Trend", "Momentum-5", "Digit-Gap", "Odd-Bias", "Even-Bias", "Long-Streak-Break", "Regime-Switch-12", "Dragon-Break-4", "ZigZag-2x2", "Mirror-Digit", "ZScore-Revert-50", "KNN-Pattern-4", "KNN-Digit-3", "Perceptron-AI", "Naive-Bayes-AI", "Kalman-EMA", "Entropy-Gate", "Fourier-Cycle", "Sum-Mod3-AI", "Wilson-Trend", "Bollinger-Fade", "RSI-14-Momentum", "Digit-Entropy-Bias", "Fibonacci-Lag", "Double-Top-Pattern", "Streak-2-Break", "Streak-3-Follow", "Digit-Jump-Delta", "Zero-Five-Violet", "High-Low-Edge-09", "Odd-Even-Flip-3", "Window-8-Balance", "Window-15-Drift", "Repeat-Skip2-BS", "Multi-Horizon-Meta"];
+const N_STRAT=STRATS.length;
+
+const readJson=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||"null");return v&&typeof v==="object"?v:d;}catch(_){return d;}};
+const writeJson=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(_){}};
+const sizeOf=n=>n>=5?"BIG":"SMALL";
+const colorOf=n=>n===0?"RED/VIOLET":n===5?"GREEN/VIOLET":n%2===0?"RED":"GREEN";
+const baseColorOf=n=>n%2===0?"RED":"GREEN";
+const isVioletOf=n=>n===0||n===5;
+
+function normAsc(raw){
+  const map=new Map();
+  if(Array.isArray(raw)){
+    for(const r of raw){
+      if(!r||typeof r!=="object")continue;
+      const p=String(r.period??r.issueNumber??r.issue??"").trim(),nStr=String(r.number??"").trim();
+      if(!/^\d+$/.test(p)||!/^[0-9]$/.test(nStr))continue;
+      const kp=BigInt(p).toString();
+      if(!map.has(kp))map.set(kp,{period:kp,number:Number(nStr)});
+    }
+  }else if(raw&&typeof raw==="object"){
+    for(const [k,v] of Object.entries(raw)){
+      const p=typeof v==="object"&&v?String(v.period??v.issueNumber??v.issue??k).trim():String(k).trim();
+      const nStr=typeof v==="object"&&v?String(v.number??"").trim():String(v??"").trim();
+      if(!/^\d+$/.test(p)||!/^[0-9]$/.test(nStr))continue;
+      const kp=BigInt(p).toString();
+      if(!map.has(kp))map.set(kp,{period:kp,number:Number(nStr)});
+    }
+  }
+  return [...map.values()].sort((a,b)=>(BigInt(a.period)<BigInt(b.period)?-1:1));
+}
+
+function saveOwnHist(tf,newRows){
+  const s=readJson(HIST_KEY,{});
+  const merged=normAsc([...(Array.isArray(s[tf])?s[tf]:[]),...newRows]).slice(-10000);
+  s[tf]=merged;writeJson(HIST_KEY,s);return merged;
+}
+
+const initH=readJson(HIST_KEY,{});
+// Cloud history is the default training source; migrate older LOCAL-default installs once.
+const savedModeV2=localStorage.getItem("wingo91_mode_v2");
+const initialMode=savedModeV2==="local"?"local":"cloud";
+try{localStorage.setItem("wingo91_mode_v2",initialMode);localStorage.setItem("wingo91_mode_v1",initialMode);}catch(_){}
+const state={tf:"30s",mode:initialMode,reverse:localStorage.getItem("wingo91_reverse_v1")==="true",cloudHist:{"30s":[],"1m":[]},cloudAt:{"30s":0,"1m":0},cloudSynced:{"30s":"","1m":""},cloudReady:{"30s":false,"1m":false},cloudStatus:{"30s":"SYNCING","1m":"SYNCING"},cloudError:{"30s":"","1m":""},cloudPushBusy:{"30s":false,"1m":false},predSync:{},sound:false,lastBeep:"",meta:{"30s":null,"1m":null},busy:{"30s":false,"1m":false},archAt:{"30s":0,"1m":0},lastLiveAt:{"30s":0,"1m":0},lastSlot:{"30s":0,"1m":0},history:{"30s":normAsc(initH["30s"]||[]),"1m":normAsc(initH["1m"]||[])}};
+
+function toggleReverse(){state.reverse=!state.reverse;try{localStorage.setItem("wingo91_reverse_v1",String(state.reverse));}catch(_){}render();}
+function toggleSound(){state.sound=!state.sound;const b=document.getElementById("sndBtn");b.textContent=state.sound?"SOUND ON":"SOUND";b.className="btn"+(state.sound?" on":"");}
+function beep(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const x=new C(),o=x.createOscillator(),g=x.createGain();o.frequency.value=880;g.gain.value=.06;o.connect(g);g.connect(x.destination);o.start();setTimeout(()=>{o.stop();x.close();},130);}catch(_){}}
+async function reset91(){
+  const key=state.tf+"_"+state.mode+(state.reverse?"_reverse":""),l=readJson(LEDGER_KEY,{}),c=readJson(COLOR_LEDGER_KEY,{});
+  const track=state.predSync[key]||(state.predSync[key]={busy:false,signature:"",status:"LOCAL",error:"",lastAttempt:0});
+  track.resetting=true;track.resetFailed=false;track.signature="";track.status="RESETTING";track.error="";
+  while(track.busy)await new Promise(resolve=>setTimeout(resolve,100));
+  l[key]={};c[key]={};writeJson(LEDGER_KEY,l);writeJson(COLOR_LEDGER_KEY,c);
+  try{const hh=readJson(HONEST_KEY,{});delete hh[key];writeJson(HONEST_KEY,hh);}catch(_){}
+  state.btCache=null;
+  try{
+    const url=FB91.slice(0,FB91.lastIndexOf("/history"))+"/predictions/"+encodeURIComponent(key)+".json";
+    const del=await fetch(url,{method:"DELETE",cache:"no-store"});
+    if(!del.ok)throw new Error("Prediction cloud RESET HTTP "+del.status);
+    const verify=await fetch(url,{cache:"no-store"});
+    if(!verify.ok)throw new Error("Prediction cloud RESET verify HTTP "+verify.status);
+    const remaining=await verify.json();
+    if(remaining&&Object.keys(remaining).length)throw new Error("Prediction cloud RESET readback not empty");
+    track.status="RESET";track.error="";track.signature="";track.resetFailed=false;
+  }catch(err){
+    track.status="ERROR";track.resetFailed=true;track.error=String(err&&err.message||err||"Cloud reset failed");
+    console.warn("91 prediction cloud reset pending",key,track.error);
+  }finally{track.resetting=false;render();}
+}
+
+function stratCallAt(rows,bits,end,id){
+  const n=end;if(n<5)return 0;
+  const p1=bits[n-1],p2=bits[n-2]??p1,p3=bits[n-3]??p2;
+  const sumB=(len)=>{let b=0,s=Math.max(0,n-len);for(let i=s;i<n;i++)b+=bits[i];return [b,n-s];};
+  if(id===0){const[b,c]=sumB(50);return b>=c/2?1:0;}
+  if(id===1){const[b,c]=sumB(200);return b>=c/2?1:0;}
+  if(id===2){let s=0,w=0,st=Math.max(0,n-20);for(let i=st;i<n;i++){const wt=i-st+1;s+=bits[i]*wt;w+=wt;}return s>=w/2?1:0;}
+  if(id===3){let e=.5,st=Math.max(0,n-40);for(let i=st;i<n;i++)e=.25*bits[i]+.75*e;return e>=.5?1:0;}
+  if(id===4){let sa=0,df=0;for(let i=Math.max(1,n-250);i<n;i++)if(bits[i-1]===p1)(bits[i]===p1?sa++:df++);return sa>=df?p1:1-p1;}
+  if(id===5){let sa=0,df=0;for(let i=Math.max(2,n-250);i<n;i++)if(bits[i-2]===p2&&bits[i-1]===p1)(bits[i]===p1?sa++:df++);return sa>=df?p1:1-p1;}
+  if(id===6){let sa=0,df=0;for(let i=Math.max(3,n-250);i<n;i++)if(bits[i-3]===p3&&bits[i-2]===p2&&bits[i-1]===p1)(bits[i]===p1?sa++:df++);return sa>=df?p1:1-p1;}
+  if(id===7){let st=1;for(let i=n-2;i>=0&&bits[i]===p1;i--)st++;return st>=2?p1:1-p1;}
+  if(id===8){let st=1;for(let i=n-2;i>=0&&bits[i]===p1;i--)st++;return st>=3?1-p1:p1;}
+  if(id===9)return 1-p1;
+  if(id===10){let s=0,st=Math.max(0,n-30);for(let i=st;i<n;i++)s+=rows[i].number;return s/(n-st)>=4.5?1:0;}
+  if(id===11){let sa=0,df=0,po=rows[n-1].number%2;for(let i=Math.max(1,n-250);i<n;i++)if(rows[i-1].number%2===po)((rows[i].number%2===po)?sa++:df++);return sa>=df?p1:1-p1;}
+  if(id===12){const[b,c]=sumB(30);return b>=c/2?1:0;}
+  if(id===13){let gb=0,gs=0;for(let i=n-1;i>=0;i--){if(bits[i]&&!gb)gb=n-i;if(!bits[i]&&!gs)gs=n-i;if(gb&&gs)break;}return gb>gs?0:1;}
+  if(id===14){const[b]=sumB(3);return b>=2?1:0;}
+  if(id===15){let sa=0,df=0,ld=rows[n-1].number;for(let i=Math.max(1,n-250);i<n;i++)if(rows[i-1].number===ld)(bits[i]===p1?sa++:df++);return sa>=df?p1:1-p1;}
+  if(id===16)return p1;
+  if(id===17){let fl=0,st=Math.max(2,n-150);for(let i=st;i<n;i++)if(bits[i]!==bits[i-1]&&bits[i-1]!==bits[i-2])fl++;return fl>(n-st)/3?1-p1:p1;}
+  if(id===18){const[b,c]=sumB(n);return b>c-b?1:0;}
+  if(id===19){const d1=rows[n-1].number,d2=rows[n-2].number,st=Math.max(2,n-300);let b=0,s=0;for(let i=st;i<n;i++)if(rows[i-2].number===d2&&rows[i-1].number===d1)(bits[i]?b++:s++);return (b+s)?(b>=s?1:0):p2;}
+  if(id===20){const m=(rows[n-1].number+rows[n-2].number)%5,st=Math.max(2,n-250);let b=0,s=0;for(let i=st;i<n;i++)if((rows[i-1].number+rows[i-2].number)%5===m)(bits[i]?b++:s++);return b>=s?1:0;}
+  if(id===21){let s=0,w=0,st=Math.max(0,n-10);for(let i=st;i<n;i++){const wt=i-st+1;s+=bits[i]*wt;w+=wt;}return s>=w/2?1:0;}
+  if(id===22){let fl=0,st=Math.max(1,n-5);for(let i=st;i<n;i++)if(bits[i]!==bits[i-1])fl++;return fl>=3?1-p1:p1;}
+  if(id===23){const[b,c]=sumB(100);return b>=c/2?0:1;}
+  if(id===24){const[b,c]=sumB(30),[ab,ac]=sumB(n),pr=ac?ab/ac:.5;return ((b+4*pr)/(c+4))>=.5?1:0;}
+  if(id===25){let e=.5,st=Math.max(0,n-25);for(let i=st;i<n;i++)e=.2*bits[i]+.8*e;return e>=.5?1:0;}
+  if(id===26){const[b]=sumB(5);return b>=3?1:0;}
+  if(id===27){const lastSeen=new Array(10).fill(-1);for(let i=n-1;i>=Math.max(0,n-150);i--){const d=rows[i].number;if(lastSeen[d]<0)lastSeen[d]=n-i;}let maxG=-1,maxD=0;for(let d=0;d<10;d++){const g=lastSeen[d]<0?151:lastSeen[d];if(g>maxG){maxG=g;maxD=d;}}return maxD>=5?1:0;}
+  if(id===28){let bo=0,so=0;for(let i=Math.max(1,n-250);i<n;i++)if(rows[i-1].number%2===1)(bits[i]?bo++:so++);return bo>=so?1:0;}
+  if(id===29){let be=0,se=0;for(let i=Math.max(1,n-250);i<n;i++)if(rows[i-1].number%2===0)(bits[i]?be++:se++);return be>=se?1:0;}
+  if(id===30){let st=1;for(let i=n-2;i>=0&&bits[i]===p1;i--)st++;return st>=5?1-p1:p1;}
+  if(id===31){let fl=0,st=Math.max(1,n-12);for(let i=st;i<n;i++)if(bits[i]!==bits[i-1])fl++;const r=fl/Math.max(1,n-st);return r>=.65?1-p1:r<=.35?p1:(sumB(12)[0]>=6?1:0);}
+  if(id===32){let st=1;for(let i=n-2;i>=0&&bits[i]===p1;i--)st++;return st>=4?1-p1:p1;}
+  if(id===33){if(n>=4&&bits[n-1]!==bits[n-2]&&bits[n-2]!==bits[n-3])return 1-p1;if(n>=4&&bits[n-1]===bits[n-2]&&bits[n-3]===bits[n-4]&&bits[n-2]!==bits[n-3])return 1-p1;return p1;}
+  if(id===34){const md=9-rows[n-1].number;let b=0,s=0,st=Math.max(1,n-250);for(let i=st;i<n;i++)if(rows[i-1].number===md)(bits[i]?b++:s++);return (b+s)>=2?(b>=s?1:0):1-p1;}
+  if(id===35){const[b,c]=sumB(50),z=(b-c*.5)/Math.sqrt(Math.max(1,c*.25));return Math.abs(z)>=1.5?(z>0?0:1):(b>=c/2?1:0);}
+  if(id===36){const st=Math.max(4,n-250);let b=0,s=0;for(let i=st;i<n;i++){let sc=0;for(let k=1;k<=4;k++)if(bits[i-k]===bits[n-k])sc+=(5-k);if(sc>=6)(bits[i]?b+=sc:s+=sc);}return (b+s)?(b>=s?1:0):p1;}
+  if(id===37){const st=Math.max(3,n-300);let b=0,s=0;for(let i=st;i<n;i++){if(rows[i-1].number===rows[n-1].number&&rows[i-2].number===rows[n-2].number)(bits[i]?b+=2:s+=2);else if(rows[i-1].number===rows[n-1].number)(bits[i]?b++:s++);}return (b+s)?(b>=s?1:0):p1;}
+  if(id===38){const st=Math.max(5,n-90);const w=[0,0,0,0,0];for(let i=st;i<n;i++){const x=[1,bits[i-1]?1:-1,bits[i-2]?1:-1,(rows[i-1].number%2)?1:-1,(rows[i-1].number-4.5)/4.5];let z=0;for(let j=0;j<5;j++)z+=w[j]*x[j];const pr=1/(1+Math.exp(-Math.max(-8,Math.min(8,z)))),err=bits[i]-pr;for(let j=0;j<5;j++)w[j]+=.12*err*x[j];}const xn=[1,p1?1:-1,p2?1:-1,(rows[n-1].number%2)?1:-1,(rows[n-1].number-4.5)/4.5];let zn=0;for(let j=0;j<5;j++)zn+=w[j]*xn[j];return zn>=0?1:0;}
+  if(id===39){const st=Math.max(3,n-250);let b1=1,s1=1,bt=1,st2=1,bp=1,sp=1;const par=rows[n-1].number%2;for(let i=st;i<n;i++){if(bits[i]){bt++;if(bits[i-1]===p1)b1++;if(rows[i-1].number%2===par)bp++;}else{st2++;if(bits[i-1]===p1)s1++;if(rows[i-1].number%2===par)sp++;}}return (b1/bt)*(bp/bt)>=(s1/st2)*(sp/st2)?1:0;}
+  if(id===40){let x=.5,p=.5,st=Math.max(0,n-60);for(let i=st;i<n;i++){p+=.08;const k=p/(p+.35);x=x+k*(bits[i]-x);p=(1-k)*p;}return x>=.5?1:0;}
+  if(id===41){const[b,c]=sumB(20),q=c?b/c:.5,ent=(q>0&&q<1)?-(q*Math.log2(q)+(1-q)*Math.log2(1-q)):0;return ent<.9?(q>=.5?1:0):1-p1;}
+  if(id===42){const st=Math.max(6,n-48);let bestSc=-1,bestDir=p1;for(const lag of [2,3,4,6]){let sa=0,df=0;for(let i=st;i<n;i++)(bits[i]===bits[i-lag]?sa++:df++);const sc=Math.abs(sa-df);if(sc>bestSc){bestSc=sc;bestDir=sa>=df?bits[n-lag]:1-bits[n-lag];}}return bestDir;}
+  if(id===43){const m=(rows[n-1].number+rows[n-2].number+rows[n-3].number)%3,st=Math.max(3,n-250);let b=0,s=0;for(let i=st;i<n;i++)if((rows[i-1].number+rows[i-2].number+rows[i-3].number)%3===m)(bits[i]?b++:s++);return b>=s?1:0;}
+  if(id===44){const[b,c]=sumB(40),p=c?b/c:.5,z=1.28,den=1+z*z/c,lbB=(p+z*z/(2*c)-z*Math.sqrt((p*(1-p)+z*z/(4*c))/c))/den,lbS=((1-p)+z*z/(2*c)-z*Math.sqrt(((1-p)*p+z*z/(4*c))/c))/den;return lbB>=lbS?1:0;}
+  if(id===45){const[b,c]=sumB(20),m=c?b/c:.5;return m>=.68?0:m<=.32?1:(m>=.5?1:0);}
+  if(id===46){let up=0,dn=0,st=Math.max(1,n-14);for(let i=st;i<n;i++){const d=rows[i].number-rows[i-1].number;if(d>0)up+=d;else dn-=d;}const rsi=(up+dn)?100*up/(up+dn):50;return rsi>=68?0:rsi<=32?1:(rsi>=50?1:0);}
+  if(id===47){const f=new Array(10).fill(0),st=Math.max(0,n-60);for(let i=st;i<n;i++)f[rows[i].number]++;let b=0,s=0;for(let d=0;d<10;d++)(d>=5?b+=f[d]:s+=f[d]);return b>=s?1:0;}
+  if(id===48){let b=0,s=0;for(const k of [1,2,3,5,8])if(n>k)(bits[n-k]?b+=(9-k):s+=(9-k));return b>=s?1:0;}
+  if(id===49){const st=Math.max(3,n-200);let rev=0,cont=0;for(let i=st;i<n;i++)if(bits[i-1]===bits[i-2]&&bits[i-2]!==bits[i-3])(bits[i]!==bits[i-1]?rev++:cont++);return rev>=cont?1-p1:p1;}
+  if(id===50){return (p1===p2)?1-p1:p1;}
+  if(id===51){return (p1===p2&&p2===p3)?p1:1-p1;}
+  if(id===52){const j=Math.abs(rows[n-1].number-rows[n-2].number)>=5?1:0,st=Math.max(2,n-200);let b=0,s=0;for(let i=st;i<n;i++)if((Math.abs(rows[i-1].number-rows[i-2].number)>=5?1:0)===j)(bits[i]?b++:s++);return b>=s?1:0;}
+  if(id===53){const v=(rows[n-1].number===0||rows[n-1].number===5)?1:0,st=Math.max(1,n-250);let b=0,s=0;for(let i=st;i<n;i++)if(((rows[i-1].number===0||rows[i-1].number===5)?1:0)===v)(bits[i]?b++:s++);return b>=s?1:0;}
+  if(id===54){const d=rows[n-1].number;if(d<=1)return 1;if(d>=8)return 0;return p1;}
+  if(id===55){const o1=rows[n-1].number%2,o2=rows[n-2].number%2,o3=rows[n-3].number%2,st=Math.max(3,n-250);let b=0,s=0;for(let i=st;i<n;i++)if(rows[i-1].number%2===o1&&rows[i-2].number%2===o2&&rows[i-3].number%2===o3)(bits[i]?b++:s++);return (b+s)?(b>=s?1:0):p1;}
+  if(id===56){const[b,c]=sumB(8);return b>c/2?0:b<c/2?1:1-p1;}
+  if(id===57){const[b,c]=sumB(15);return b>=c/2?1:0;}
+  if(id===58){const eq=rows[n-1].number===rows[n-3].number?1:0,st=Math.max(3,n-250);let b=0,s=0;for(let i=st;i<n;i++)if((rows[i-1].number===rows[i-3].number?1:0)===eq)(bits[i]?b++:s++);return b>=s?1:0;}
+  const [b3,c3]=sumB(3),[b10,c10]=sumB(10),[b30,c30]=sumB(30);return (.4*(b3/c3)+.35*(b10/c10)+.25*(b30/c30))>=.5?1:0;
+}
+function patternFusionAt(rows,bits,end){
+  if(end<6)return {prob:.5,samples:0,experts:0,call:bits[end-1]||0};
+  const start=Math.max(5,end-320),experts=[];
+  const add=(name,baseWeight,match)=>{
+    let big=0,total=0;
+    for(let i=start;i<end;i++){if(!match(i))continue;const w=Math.pow(.992,end-i);total+=w;if(bits[i])big+=w;}
+    if(total<1)return;
+    const prob=(big+2)/(total+4),support=total/(total+8);
+    experts.push({name,prob,total,weight:baseWeight*support});
+  };
+  for(let k=1;k<=5;k++)add("B/S context "+k,.18/(1+.18*(k-1)),i=>{for(let j=1;j<=k;j++)if(bits[i-j]!==bits[end-j])return false;return true;});
+  const last=rows[end-1].number,prev=rows[end-2].number;
+  add("same digit",.12,i=>rows[i-1].number===last);
+  add("digit pair",.12,i=>i>=2&&rows[i-2].number===prev&&rows[i-1].number===last);
+  const jump=Math.abs(last-prev),jumpBand=jump<=2?0:jump<=5?1:2,jumpDir=Math.sign(last-prev);
+  add("digit jump",.08,i=>{if(i<2)return false;const d=rows[i-1].number-rows[i-2].number,a=Math.abs(d)<=2?0:Math.abs(d)<=5?1:2;return a===jumpBand&&Math.sign(d)===jumpDir;});
+  let run=1;for(let i=end-2;i>=0&&bits[i]===bits[end-1];i--)run++;
+  const runBand=Math.min(4,run);
+  add("streak length",.08,i=>{let r=1;for(let j=i-2;j>=0&&bits[j]===bits[i-1]&&r<5;j--)r++;return bits[i-1]===bits[end-1]&&Math.min(4,r)===runBand;});
+  let knBig=0,knTotal=0;
+  for(let i=Math.max(5,end-260);i<end;i++){let dist=0;for(let k=1;k<=4;k++)if(rows[i-k].number!==rows[end-k].number)dist++;if(dist>2)continue;const w=Math.pow(.48,dist)*Math.pow(.995,end-i);knTotal+=w;if(bits[i])knBig+=w;}
+  if(knTotal>=1){const prob=(knBig+2)/(knTotal+4);experts.push({name:"digit KNN",prob,total:knTotal,weight:.14*knTotal/(knTotal+8)});}
+  let weighted=0,totalWeight=0,samples=0;
+  for(const e of experts){weighted+=(e.prob-.5)*e.weight;totalWeight+=e.weight;samples+=e.total;}
+  const prob=totalWeight?.5+weighted/totalWeight:.5;
+  return {prob:Math.max(.02,Math.min(.98,prob)),samples,experts:experts.length,call:prob>=.5?1:0};
+}
+function emptyMem(){return {hits:new Array(N_STRAT).fill(0),misses:new Array(N_STRAT).fill(0),recent:Array.from({length:N_STRAT},()=>[]),lastPeriod:"",rounds:0,patternVersion:0,patternHits:0,patternMisses:0,patternRecent:[],patternLastPeriod:""};}
+function loadMem(tf){
+  const a=readJson(LEARN_KEY,{}),old=a[tf];
+  if(!old||!Array.isArray(old.hits)||old.hits.length!==N_STRAT)return emptyMem();
+  if(!Array.isArray(old.misses)||old.misses.length!==N_STRAT)old.misses=new Array(N_STRAT).fill(0);
+  if(!Array.isArray(old.recent)||old.recent.length!==N_STRAT)old.recent=Array.from({length:N_STRAT},()=>[]);
+  old.recent=old.recent.map(x=>Array.isArray(x)?x.filter(v=>v===0||v===1).slice(-200):[]);
+  old.patternRecent=Array.isArray(old.patternRecent)?old.patternRecent.filter(v=>v===0||v===1).slice(-100):[];
+  old.patternHits=Number(old.patternHits)||0;old.patternMisses=Number(old.patternMisses)||0;
+  old.patternVersion=Number(old.patternVersion)||0;old.patternLastPeriod=String(old.patternLastPeriod||"");
+  return old;
+}
+function updateLearning(rows,bits,tf){
+  const mem=loadMem(tf);if(!rows.length)return mem;
+  let start=Math.max(5,rows.length-60);
+  if(mem.lastPeriod){
+    const idx=rows.findIndex(r=>r.period===mem.lastPeriod);
+    if(idx>=0)start=idx+1;
+    else { const fresh=emptyMem(); Object.assign(mem,fresh); start=Math.max(5,rows.length-1000); }
+  }
+  for(let i=start;i<rows.length;i++){
+    const act=bits[i];
+    for(let id=0;id<N_STRAT;id++){
+      const hit=stratCallAt(rows,bits,i,id)===act;
+      if(hit)mem.hits[id]++;else mem.misses[id]++;
+      const recent=mem.recent[id];recent.push(hit?1:0);if(recent.length>200)recent.splice(0,recent.length-200);
+    }
+  }
+  if(start<rows.length){mem.rounds=(Number(mem.rounds)||0)+(rows.length-start);mem.lastPeriod=rows[rows.length-1].period;}
+  let patternStart=5;
+  if(!mem.patternVersion){mem.patternHits=0;mem.patternMisses=0;mem.patternRecent=[];patternStart=Math.max(5,rows.length-200);mem.patternVersion=1;}
+  else if(mem.patternLastPeriod){
+    const pi=rows.findIndex(r=>r.period===mem.patternLastPeriod);
+    if(pi>=0)patternStart=pi+1;
+    else{mem.patternHits=0;mem.patternMisses=0;mem.patternRecent=[];patternStart=Math.max(5,rows.length-200);}
+  }else patternStart=Math.max(5,rows.length-200);
+  for(let i=patternStart;i<rows.length;i++){
+    const q=patternFusionAt(rows,bits,i);
+    if(q.samples<6||Math.abs(q.prob-.5)<.03)continue;
+    const hit=(q.prob>=.5?1:0)===bits[i];
+    if(hit)mem.patternHits++;else mem.patternMisses++;
+    mem.patternRecent.push(hit?1:0);if(mem.patternRecent.length>100)mem.patternRecent.shift();
+  }
+  mem.patternLastPeriod=rows[rows.length-1].period;
+  const a=readJson(LEARN_KEY,{});a[tf]=mem;writeJson(LEARN_KEY,a);return mem;
+}
+
+function streakRegimeAt(bits,end){
+  if(end<3)return {prob:.5,weight:0,run:0,samples:0};
+  const side=bits[end-1];let run=1;
+  while(run<8&&end-run-1>=0&&bits[end-run-1]===side)run++;
+  if(run<2)return {prob:.5,weight:0,run,samples:0};
+  let same=0,flip=0;
+  for(let i=Math.max(run,end-300);i<end;i++){
+    let match=true;
+    for(let j=1;j<=run;j++)if(bits[i-j]!==side){match=false;break;}
+    if(match){if(bits[i]===side)same++;else flip++;}
+  }
+  const samples=same+flip,continuation=(same+2)/(samples+4);
+  // Strong anti-streak mode is enabled only when matched historical streaks
+  // repeatedly reversed; otherwise retain the conservative continuation model.
+  const reversalEvidence=samples>=12&&continuation<=.45;
+  const weight=reversalEvidence?Math.min(.30,.30*samples/(samples+12)):(samples>=4?Math.min(.18,.18*samples/(samples+8)):0);
+  const prob=side===1?continuation:1-continuation;
+  return {prob,weight,run,samples};
+}
+
+
+function marketRegimeAt(bits,end){
+  if(end<3)return "MIXED";
+  const start=Math.max(1,end-12);let flips=0,total=0;
+  for(let i=start;i<end;i++){total++;if(bits[i]!==bits[i-1])flips++;}
+  const chop=flips/Math.max(1,total);
+  return chop>=.64?"CHOP":chop<=.30?"STREAK":"MIXED";
+}
+
+function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
+  const callAt=(i,id)=>callCache&&callCache[i]?callCache[i][id]:stratCallAt(rows,bits,i,id);
+  if(end<5)return null;
+  const freq=new Array(10).fill(0),rec=new Array(10).fill(0),r50=new Array(10).fill(0),trans=new Array(10).fill(0),trans20=new Array(10).fill(0);
+  const s120=0,s50=Math.max(0,end-50),s20=Math.max(0,end-20),last=rows[end-1].number;
+  for(let i=s120;i<end;i++){const d=rows[i].number;freq[d]++;if(i>=s50)r50[d]++;if(i>=s20)rec[d]++;if(i>0&&rows[i-1].number===last){trans[d]++;if(i>=s20)trans20[d]++;}}
+  const tTot=trans.reduce((a,b)=>a+b,0)||1,t20Tot=trans20.reduce((a,b)=>a+b,0)||1;
+  // Latest 20 settled results lead digit ranking; longer history only stabilizes it.
+  const scores=freq.map((f,d)=>(f/(end-s120))*.05+(rec[d]/(end-s20))*.60+(r50[d]/(end-s50))*.15+(trans20[d]/t20Tot)*.12+(trans[d]/tTot)*.08+.002);
+  const sum=scores.reduce((a,b)=>a+b,0),probs=scores.map(s=>s/sum);
+  const order=probs.map((p,d)=>({d,p})).sort((a,b)=>b.p-a.p);
+  const dBsProb=probs.slice(5).reduce((a,b)=>a+b,0);
+
+  // 2-bit and 3-bit cluster conditional probability (handles 1-1 chop & 2x/3x streaks)
+  const b1=bits[end-1],b2=bits[end-2],b3=bits[end-3];
+  let c2b=1,c2s=1,c3b=1,c3s=1;
+  for(let i=Math.max(3,end-250);i<end;i++){
+    if(bits[i-2]===b2&&bits[i-1]===b1)(bits[i]?c2b++:c2s++);
+    if(bits[i-3]===b3&&bits[i-2]===b2&&bits[i-1]===b1)(bits[i]?c3b++:c3s++);
+  }
+  const patProb=.55*(c3b/(c3b+c3s))+.45*(c2b/(c2b+c2s));
+
+  // Fast 12-draw + Medium 35-draw dual-window strategy scoring
+  const st35=Math.max(5,end-35),st12=Math.max(5,end-12);
+  let flips=0;for(let i=Math.max(1,end-12);i<end;i++)if(bits[i]!==bits[i-1])flips++;
+  const chop=flips/Math.max(1,Math.min(11,end-1));
+
+  let wSum=0,wTot=0,agree=0,topAcc=0,sumAcc=0,streakPressure=0;
+  const currentRegime=marketRegimeAt(bits,end),contextIndices=[];
+  for(let j=Math.max(5,end-120);j<end;j++)if(marketRegimeAt(bits,j)===currentRegime)contextIndices.push(j);
+  const stratList=[],cands=[];
+  for(let id=0;id<N_STRAT;id++){
+    let h35=0,t35=0,h12=0,t12=0;
+    for(let i=st35;i<end;i++){
+      const hit=callAt(i,id)===bits[i];
+      if(hit)h35++;t35++;
+      if(i>=st12){if(hit)h12++;t12++;}
+    }
+    const acc35=t35?h35/t35:.5,acc12=t12?h12/t12:acc35;
+    const acc=.60*((h12+3)/(t12+6))+.40*((h35+8.75)/(t35+17.5));
+    const call=callAt(end,id);
+    const total=mem.hits[id]+mem.misses[id];
+    const lifetime=(mem.hits[id]+1)/(total+2);
+    const recent=Array.isArray(mem.recent)&&Array.isArray(mem.recent[id])?mem.recent[id]:[];
+    const r12=recent.slice(-12),r20=recent.slice(-20),r40=recent.slice(-40);
+    const rate=(a,prior)=> (a.reduce((v,x)=>v+x,0)+prior)/(a.length+2*prior);
+    const r12Rate=rate(r12,3),r20Rate=rate(r20,4),r40Rate=rate(r40,8);
+    const learned=r20.length>=8?.45*r20Rate+.35*r40Rate+.20*lifetime:r40.length>=12?.75*r40Rate+.25*lifetime:lifetime;
+    // Loss-aware gate: a strategy must show both a current edge and a settled-history edge.
+    // The posterior shrinkage prevents 1-2 lucky calls from dominating the ensemble.
+    const liveLearning=useLearned||end===rows.length;
+    const learnedBase=liveLearning&&r20.length>=12?.60*learned+.25*r12Rate+.15*acc:acc;
+    let contextHits=0;for(const j of contextIndices)if(callAt(j,id)===bits[j])contextHits++;
+    const contextN=contextIndices.length,contextRate=(contextHits+6)/(contextN+12);
+    const contextBlend=liveLearning&&contextN>=12?Math.min(.25,contextN/(contextN+36)*.25):0;
+    const effective=learnedBase*(1-contextBlend)+contextRate*contextBlend;
+    const edge=Math.max(0,Math.min(acc,effective)-.50);
+    const life=liveLearning?learned:.5;
+    const support=Math.min(1,r40.length/24);
+    let trailingLosses=0;for(let j=recent.length-1;j>=0&&recent[j]===0;j--)trailingLosses++;streakPressure+=Math.min(5,trailingLosses)/5;const streakPenalty=Math.pow(.65,trailingLosses);const w=edge*edge*120*(.20+.80*life)*support*streakPenalty;
+    cands.push({call,w,acc:effective});if(call===bits[end-1])agree++;topAcc=Math.max(topAcc,effective);sumAcc+=effective;
+    if(end===rows.length)stratList.push({name:STRATS[id],call,acc:effective,windowAcc:acc,losses:r12.length-r12.reduce((a,v)=>a+v,0),status:effective>=.6?"HOT":effective<=.4?"COLD":"NEUTRAL"});
+  }
+  cands.forEach(c=>{wSum+=c.call*c.w;wTot+=c.w;});
+  const ensProb=wTot?wSum/wTot:.5;
+  const activeExperts=cands.filter(c=>c.w>0).length;
+  const ensW=chop>=.64?.70:.55,patW=.20,digW=1-ensW-patW;
+  const baseBsProb=ensW*ensProb+patW*patProb+digW*dBsProb;
+  // Current-regime learner: last 20 settled rounds, softly shrunk to avoid chasing noise.
+  const regimeStart=Math.max(0,end-20),regimeBits=bits.slice(regimeStart,end),regimeN=regimeBits.length;
+  const regimeBig=regimeBits.reduce((a,v)=>a+v,0),regimeRate=(regimeBig+2)/(regimeN+4);
+  let sameN=0,nextBig=0,regimeFlips=0;
+  for(let i=regimeStart+1;i<end;i++){if(bits[i]!==bits[i-1])regimeFlips++;if(bits[i-1]===b1){sameN++;if(bits[i])nextBig++;}}
+  const transitionBig=(nextBig+2)/(sameN+4);
+  const regimeProb=.65*transitionBig+.35*regimeRate;
+  const baseRegimeWeight=regimeN>=16?.28:regimeN>=8?.18:0;
+  // When many independent experts are simultaneously cold, trust the recent regime model a little more.
+  const collectiveLossPressure=streakPressure/N_STRAT;
+  const regimeWeight=Math.min(.30,baseRegimeWeight+collectiveLossPressure*.18);
+  const prePatternProb=baseBsProb*(1-regimeWeight)+regimeProb*regimeWeight;
+  const pattern=patternFusionAt(rows,bits,end);
+  const patternRecent=Array.isArray(mem.patternRecent)?mem.patternRecent:[];
+  const patternRecentRate=(patternRecent.reduce((a,v)=>a+v,0)+4)/(patternRecent.length+8);
+  const patternLife=((Number(mem.patternHits)||0)+1)/((Number(mem.patternHits)||0)+(Number(mem.patternMisses)||0)+2);
+  const patternReliability=.7*patternRecentRate+.3*patternLife;
+  let patternLossStreak=0;for(let j=patternRecent.length-1;j>=0&&patternRecent[j]===0;j--)patternLossStreak++;const patternStreakPenalty=Math.pow(.65,patternLossStreak);const patternWeight=(useLearned||end===rows.length)&&patternRecent.length>=20&&pattern.samples>=6&&patternReliability>=.53?Math.min(.12,(patternReliability-.5)*.6)*patternStreakPenalty:0;
+  const patternAdjusted=prePatternProb*(1-patternWeight)+pattern.prob*patternWeight;
+  // Learn what historically followed this exact-length BIG/SMALL run; shrink heavily on weak support.
+  const streakModel=streakRegimeAt(bits,end);
+  const bsProb=patternAdjusted*(1-streakModel.weight)+streakModel.prob*streakModel.weight;
+  const regimeType=regimeFlips>=Math.max(1,regimeN-8)?"CHOP":regimeFlips<=Math.max(1,Math.floor(regimeN*.30))?"STREAK / BIAS":"MIXED";
+  const call=bsProb>=.5?"BIG":"SMALL";
+  // Display confidence is shrunk toward 50%; it is not a calibrated win probability.
+  const displayScore=.5+Math.abs(bsProb-.5)*.35;
+  const sideOrder=order.filter(x=>(x.d>=5)===(call==="BIG"));
+  const exact=(sideOrder.length?sideOrder[0]:order[0]).d;
+  const top3=(sideOrder.length>=3?sideOrder.slice(0,3):order.slice(0,3)).map(x=>x.d);
+  return {probs,order,bsProb,baseBsProb,regimeProb,regimeWeight,regimeType,regimeN,regimeFlips,pattern,patternWeight,patternReliability,streakModel,call,exact,top3,conf:displayScore,last,
+    ensemble:{avgAcc:sumAcc/N_STRAT,topAcc,agree:agree/N_STRAT,activeExperts},stratList:stratList.sort((a,b)=>b.acc-a.acc),topStrat:stratList.slice().sort((a,b)=>b.acc-a.acc)[0]};
+}
+function reversePrediction(p){if(!p)return p;const out={...p,call:p.call==="BIG"?"SMALL":"BIG",exact:9-p.exact,top3:(p.top3||[]).map(d=>9-d),probs:Array.isArray(p.probs)?p.probs.slice().reverse():p.probs,order:Array.isArray(p.order)?p.order.map(x=>({...x,d:9-x.d})).reverse():p.order,bsProb:1-p.bsProb,baseBsProb:1-p.baseBsProb,regimeProb:1-p.regimeProb,pattern:p.pattern?{...p.pattern,prob:1-p.pattern.prob}:p.pattern,streakModel:p.streakModel?{...p.streakModel,prob:1-p.streakModel.prob}:p.streakModel,stratList:Array.isArray(p.stratList)?p.stratList.map(x=>({...x,call:1-x.call})):p.stratList,topStrat:p.topStrat?{...p.topStrat,call:1-p.topStrat.call}:p.topStrat};return out;}
+function reverseColourPrediction(p){return p?{...p,base:p.base==="RED"?"GREEN":"RED",red:p.green,green:p.red,violetCall:!p.violetCall}:p;}
+function forecastNext3(rows,bits,mem,useLearned=true,reverse=false){
+  const simRows=rows.slice(),simBits=bits.slice(),out=[];
+  for(let h=1;h<=3;h++){
+    const raw=predictAt(simRows,simBits,simRows.length,mem,useLearned),q=reverse?reversePrediction(raw):raw;
+    if(!q)break;
+    out.push({horizon:h,exact:q.exact,top3:q.top3.slice(),call:q.call,score:q.conf});
+    const period=String(BigInt(simRows[simRows.length-1].period)+1n);
+    simRows.push({period,number:q.exact});
+    simBits.push(q.exact>=5?1:0);
+  }
+  return out;
+}
+function settle91(tf,rows,p,liveOk,mem,useLearned=true,reverse=false){
+  const all=readJson(LEDGER_KEY,{}),map=all[tf]&&typeof all[tf]==="object"?all[tf]:{};
+  const byP=new Map(rows.map(r=>[r.period,r]));
+  for(const[k,e]of Object.entries(map)){
+    if(!e||e.status!=="PENDING")continue;
+    const act=byP.get(k);
+    if(act){e.actual=act.number;e.bsHit=e.call===sizeOf(act.number);e.exactHit=e.exact===act.number;e.status=e.bsHit?"MATCH":"MISS";e.top3Hit=Array.isArray(e.top3)&&e.top3.includes(act.number);}
+    else if(rows.length&&(BigInt(rows[rows.length-1].period)-BigInt(k))>60n)e.status="EXPIRED";
+  }
+  if(liveOk&&p&&rows.length){
+    const forecasts=forecastNext3(rows,rows.map(r=>r.number>=5?1:0),mem||loadMem(tf),useLearned,reverse);
+    forecasts.forEach((fc,index)=>{const target=String(BigInt(rows[rows.length-1].period)+BigInt(index+1));if(!map[target])map[target]={period:target,horizon:index+1,call:fc.call,top3:fc.top3,exact:fc.exact,status:"PENDING"};});
+  }
+  const keys=Object.keys(map).sort((a,b)=>(BigInt(a)<BigInt(b)?1:-1)).slice(0,300);
+  const trimmed={};for(const k of keys)trimmed[k]=map[k];
+  all[tf]=trimmed;writeJson(LEDGER_KEY,all);return trimmed;
+}
+
+function predictColourAt(rows,end){
+  if(end<5)return null;
+  const hist=rows.slice(0,end),last=hist[hist.length-1],lastBase=baseColorOf(last.number);
+  const rate=(fn,start)=>{let yes=1,total=2;for(let i=start;i<hist.length;i++){total++;if(fn(hist[i].number))yes++;}return yes/total;};
+  const allRed=rate(n=>baseColorOf(n)==="RED",0);
+  const r50=rate(n=>baseColorOf(n)==="RED",Math.max(0,end-50));
+  const r20=rate(n=>baseColorOf(n)==="RED",Math.max(0,end-20));
+  let trYes=1,trNo=1,exactYes=1,exactNo=1,violetAfter=1,nonVioletAfter=1,exactSamples=0;
+  for(let i=Math.max(1,end-250);i<end;i++){
+    if(baseColorOf(hist[i-1].number)===lastBase){
+      if(baseColorOf(hist[i].number)==="RED")trYes++;else trNo++;
+    }
+    if(hist[i-1].number===last.number){
+      exactSamples++;
+      if(baseColorOf(hist[i].number)==="RED")exactYes++;else exactNo++;
+      if(isVioletOf(hist[i].number))violetAfter++;else nonVioletAfter++;
+    }
+  }
+  const baseTransition=trYes/(trYes+trNo);
+  const exactTransition=exactYes/(exactYes+exactNo);
+  // Latest 20 outcomes are the primary colour signal; 50/all-history smooth small samples.
+  const red=.10*allRed+.15*r50+.55*r20+.10*baseTransition+.10*exactTransition;
+  const violetAll=rate(isVioletOf,0),violet50=rate(isVioletOf,Math.max(0,end-50)),violet20=rate(isVioletOf,Math.max(0,end-20));
+  const violetBase=.15*violetAll+.25*violet50+.60*violet20;
+  const violetTransition=violetAfter/(violetAfter+nonVioletAfter);
+  const transitionWeight=exactSamples>=4?.20:0;
+  const violet=violetBase*(1-transitionWeight)+violetTransition*transitionWeight;
+  return {base:red>=.5?"RED":"GREEN",red,green:1-red,violet,violetCall:violet>=.50,lastPeriod:last.period,lastNumber:last.number,lastBase,lastColour:colorOf(last.number),lastSize:sizeOf(last.number),exactSamples};
+}
+function settleColour91(tf,rows,p,liveOk){
+  const all=readJson(COLOR_LEDGER_KEY,{}),map=all[tf]&&typeof all[tf]==="object"?all[tf]:{};
+  const byP=new Map(rows.map(r=>[r.period,r]));
+  for(const[k,e]of Object.entries(map)){
+    if(!e||e.status!=="PENDING")continue;
+    const act=byP.get(k);
+    if(act){
+      e.actualBase=baseColorOf(act.number);e.actualViolet=isVioletOf(act.number);
+      e.baseStatus=e.baseCall===e.actualBase?"MATCH":"MISS";
+      e.violetStatus=e.violetCall===e.actualViolet?"MATCH":"MISS";
+      e.status=e.baseStatus;
+    }else if(rows.length&&(BigInt(rows[rows.length-1].period)-BigInt(k))>60n)e.status="EXPIRED";
+  }
+  if(liveOk&&p&&rows.length){
+    const nextP=String(BigInt(rows[rows.length-1].period)+1n);
+    if(!map[nextP])map[nextP]={period:nextP,baseCall:p.base,violetCall:p.violetCall,redProb:p.red,greenProb:p.green,violetProb:p.violet,status:"PENDING"};
+  }
+  const keys=Object.keys(map).sort((a,b)=>(BigInt(a)<BigInt(b)?1:-1)).slice(0,300);
+  const trimmed={};for(const k of keys)trimmed[k]=map[k];
+  all[tf]=trimmed;writeJson(COLOR_LEDGER_KEY,all);return trimmed;
+}
+
+function activeRows(tf){
+  const loc=state.history[tf]||[];
+  if(state.mode==="cloud"&&state.cloudHist[tf]&&state.cloudHist[tf].length){
+    return normAsc([...state.cloudHist[tf],...loc]);
+  }
+  return loc;
+}
+async function fetchCloud91(tf,force){
+  const now=Date.now();
+  if(!force&&state.cloudReady[tf]&&now-state.cloudAt[tf]<10000)return true;
+  state.cloudAt[tf]=now;
+  state.cloudStatus[tf]="SYNCING";
+  try{
+    let rows=[];
+    // Fast incremental refresh: request only periods newer than the cached cloud cursor.
+    if(state.cloudReady[tf]&&state.cloudSynced[tf]){
+      try{
+        const cursor=state.cloudSynced[tf];
+        const deltaUrl=FB91+"/"+tf+".json?orderBy=%22%24key%22&startAt="+encodeURIComponent(JSON.stringify(cursor))+"&limitToFirst=500";
+        const deltaRes=await fetch(deltaUrl,{cache:"no-store"});
+        if(!deltaRes.ok)throw new Error("Firebase delta HTTP "+deltaRes.status);
+        const delta=normAsc(await deltaRes.json()||{}).filter(x=>BigInt(x.period)>BigInt(cursor));
+        rows=normAsc([...(state.cloudHist[tf]||[]),...delta]);
+        state.cloudHist[tf]=rows;
+        state.cloudSynced[tf]=rows.length?rows[rows.length-1].period:cursor;
+        state.cloudReady[tf]=true;
+        state.cloudStatus[tf]="SYNCED";
+        state.cloudError[tf]="";
+        if(tf===state.tf&&state.mode==="cloud")render();
+        return true;
+      }catch(deltaError){
+        console.warn("91 incremental cloud refresh failed; using full sync",tf,deltaError);
+      }
+    }
+    try{
+      // Initial/full Firebase history load in backward pages.
+      let cursor="",page=0;
+      while(page<200){
+        let url=FB91+"/"+tf+".json?orderBy=%22%24key%22&limitToLast=500";
+        if(cursor)url+="&endAt="+encodeURIComponent(JSON.stringify(cursor));
+        const r=await fetch(url,{cache:"no-store"});
+        if(!r.ok)throw new Error("Firebase page HTTP "+r.status);
+        const batch=normAsc(await r.json()||{});
+        if(!batch.length)break;
+        const fresh=cursor?batch.filter(x=>BigInt(x.period)<BigInt(cursor)):batch;
+        if(!fresh.length)break;
+        rows.push(...fresh);
+        if(batch.length<500)break;
+        const oldest=batch[0].period;
+        if(cursor&&BigInt(oldest)>=BigInt(cursor))break;
+        cursor=oldest;
+        page++;
+      }
+      if(page>=200)throw new Error("Cloud history exceeds safe page limit");
+      rows=normAsc(rows);
+    }catch(pageError){
+      // Compatibility fallback for Firebase instances without query support.
+      const r=await fetch(FB91+"/"+tf+".json",{cache:"no-store"});
+      if(!r.ok)throw new Error("Firebase GET HTTP "+r.status+"; "+pageError.message);
+      rows=normAsc(await r.json()||{});
+    }
+    state.cloudHist[tf]=rows;
+    state.cloudSynced[tf]=rows.length?rows[rows.length-1].period:"";
+    state.cloudReady[tf]=true;
+    state.cloudStatus[tf]="SYNCED";
+    state.cloudError[tf]="";
+    if(tf===state.tf&&state.mode==="cloud")render();
+    return true;
+  }catch(err){
+    state.cloudReady[tf]=false;
+    state.cloudStatus[tf]="ERROR";
+    state.cloudError[tf]=String(err&&err.message||err||"Firebase read failed");
+    state.cloudAt[tf]=0;
+    console.warn("91 cloud read pending; will retry",tf,state.cloudError[tf]);
+    if(tf===state.tf)render();
+    return false;
+  }
+}
+async function pushCloud91(tf,fresh){
+  if(!fresh||!fresh.length||state.cloudPushBusy[tf])return;
+  state.cloudPushBusy[tf]=true;
+  try{
+    if(!state.cloudReady[tf]&&!await fetchCloud91(tf,true))
+      throw new Error(state.cloudError[tf]||"Firebase cloud history unavailable");
+    const lastP=fresh[fresh.length-1].period;
+    const slice=state.cloudSynced[tf]?fresh.filter(r=>BigInt(r.period)>BigInt(state.cloudSynced[tf])):fresh;
+    if(!slice.length){
+      state.cloudStatus[tf]="SYNCED";
+      return;
+    }
+    const patch={};slice.forEach(r=>{patch[r.period]=r.number;});
+    const write=await fetch(FB91+"/"+tf+".json",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch),cache:"no-store"});
+    if(!write.ok)throw new Error("Firebase PATCH HTTP "+write.status);
+    const verify=await fetch(FB91+"/"+tf+".json",{cache:"no-store"});
+    if(!verify.ok)throw new Error("Firebase verify GET HTTP "+verify.status);
+    const saved=await verify.json();
+    const savedRows=normAsc(saved||[]);
+    const savedMap=new Map(savedRows.map(r=>[r.period,r.number]));
+    for(const row of slice){
+      if(savedMap.get(row.period)!==row.number)
+        throw new Error("Firebase readback mismatch at period "+row.period);
+    }
+    state.cloudHist[tf]=savedRows;
+    state.cloudSynced[tf]=savedRows.length?savedRows[savedRows.length-1].period:lastP;
+    state.cloudReady[tf]=true;
+    state.cloudStatus[tf]="SYNCED";
+    state.cloudError[tf]="";
+    if(tf===state.tf&&state.mode==="cloud")render();
+  }catch(err){
+    state.cloudStatus[tf]="ERROR";
+    state.cloudError[tf]=String(err&&err.message||err||"Firebase write failed");
+    state.cloudReady[tf]=false;
+    state.cloudAt[tf]=0;
+    console.warn("91 cloud sync pending; will retry",tf,state.cloudError[tf]);
+    if(tf===state.tf)render();
+  }finally{state.cloudPushBusy[tf]=false;}
+}
+async function syncForecastCloud(tf,key,ledger){
+  if(!ledger||!Object.keys(ledger).length)return;
+  const slot=key,track=state.predSync[slot]||(state.predSync[slot]={busy:false,signature:"",status:"LOCAL",error:"",lastAttempt:0});
+  const signature=JSON.stringify(ledger);
+  if(track.resetting||track.resetFailed||track.busy||track.signature===signature||Date.now()-track.lastAttempt<15000)return;
+  track.busy=true;track.lastAttempt=Date.now();track.status="SYNCING";
+  const url=FB91.slice(0,FB91.lastIndexOf("/history"))+"/predictions/"+encodeURIComponent(key)+".json";
+  try{
+    const get=await fetch(url,{cache:"no-store"});
+    if(!get.ok)throw new Error("Prediction cloud GET HTTP "+get.status);
+    const remote=await get.json()||{},merged={...remote};
+    for(const [period,local] of Object.entries(ledger)){
+      const cloud=merged[period];
+      if(!cloud||cloud.status==="PENDING"&&local.status!=="PENDING"||local.actual!=null&&cloud.actual==null)merged[period]=local;
+      else if(cloud.actual!=null&&local.actual==null)merged[period]=cloud;
+    }
+    const keys=Object.keys(merged).sort((a,b)=>BigInt(a)<BigInt(b)?1:-1).slice(0,300),trimmed={};
+    for(const period of keys)trimmed[period]=merged[period];
+    const patch=await fetch(url,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(trimmed),cache:"no-store"});
+    if(!patch.ok)throw new Error("Prediction cloud PATCH HTTP "+patch.status);
+    const verify=await fetch(url,{cache:"no-store"});
+    if(!verify.ok)throw new Error("Prediction cloud verify HTTP "+verify.status);
+    const saved=await verify.json()||{};
+    for(const period of Object.keys(trimmed)){
+      if(!saved[period]||saved[period].status!==trimmed[period].status||saved[period].exact!==trimmed[period].exact)
+        throw new Error("Prediction cloud readback mismatch at "+period);
+    }
+    const all=readJson(LEDGER_KEY,{});all[key]=trimmed;writeJson(LEDGER_KEY,all);
+    track.signature=JSON.stringify(trimmed);track.status="SYNCED";track.error="";
+  }catch(err){
+    track.status="ERROR";track.error=String(err&&err.message||err||"Prediction cloud sync failed");
+    console.warn("91 prediction ledger cloud sync pending",key,track.error);
+  }finally{track.busy=false;}
+}
+function setMode(md){
+  state.btCache=null;state.mode=md==="cloud"?"cloud":"local";
+  try{localStorage.setItem("wingo91_mode_v1",state.mode);localStorage.setItem("wingo91_mode_v2",state.mode);}catch(_){}
+  if(state.mode==="cloud")fetchCloud91(state.tf,true);
+  render();
+}
+
+function buildWalkForwardAudit(rows,bits,limit=200){
+  const start=Math.max(5,rows.length-limit),warmStart=Math.max(5,start-200),mem=emptyMem(),samples=[],callCache=new Array(rows.length);
+  for(let i=warmStart;i<rows.length;i++)callCache[i]=Array.from({length:N_STRAT},(_,id)=>stratCallAt(rows,bits,i,id));
+  const addOutcome=i=>{
+    if(i<5||i>=rows.length)return;
+    for(let id=0;id<N_STRAT;id++){
+      const hit=callCache[i][id]===bits[i];
+      if(hit)mem.hits[id]++;else mem.misses[id]++;
+      const q=mem.recent[id];q.push(hit?1:0);if(q.length>200)q.shift();
+    }
+    const pq=patternFusionAt(rows,bits,i);
+    if(pq.samples>=6&&Math.abs(pq.prob-.5)>=.03){const ph=(pq.prob>=.5?1:0)===bits[i];if(ph)mem.patternHits++;else mem.patternMisses++;mem.patternRecent.push(ph?1:0);if(mem.patternRecent.length>100)mem.patternRecent.shift();}
+    mem.patternVersion=1;mem.patternLastPeriod=rows[i].period;
+    mem.rounds++;mem.lastPeriod=rows[i].period;
+  };
+  for(let i=warmStart;i<start;i++)addOutcome(i);
+  for(let i=start;i<rows.length;i++){
+    const flat=predictAt(rows,bits,i,mem,false,callCache);
+    const adaptive=predictAt(rows,bits,i,mem,true,callCache);
+    const colour=predictColourAt(rows,i),actual=rows[i].number;
+    if(flat&&adaptive&&colour){
+      const calls=callCache[i];
+      samples.push({period:rows[i].period,actual,actualBit:bits[i],flat,adaptive,colour,calls});
+    }
+    addOutcome(i);
+  }
+  const windows=[20,50,100,200].map(size=>{
+    const a=samples.slice(-size),n=a.length;
+    if(!n)return {size,n:0};
+    const rate=fn=>a.filter(fn).length/n;
+    return {
+      size,n,
+      adaptiveBS:rate(x=>x.adaptive.call===sizeOf(x.actual)),
+      flatBS:rate(x=>x.flat.call===sizeOf(x.actual)),
+      exact:rate(x=>x.adaptive.exact===x.actual),
+      top3:rate(x=>x.adaptive.top3.includes(x.actual)),
+      colour:rate(x=>x.colour.base===baseColorOf(x.actual)),
+      violet:rate(x=>x.colour.violetCall===isVioletOf(x.actual)),
+      adaptiveWins:a.filter(x=>x.adaptive.call===sizeOf(x.actual)).length,
+      flatWins:a.filter(x=>x.flat.call===sizeOf(x.actual)).length,
+      pattern:rate(x=>x.adaptive.pattern.call===(x.actual>=5?1:0))
+    };
+  });
+  const recent=samples.slice(-200),strategy=Array.from({length:N_STRAT},(_,id)=>{
+    const n=recent.length,h=recent.filter(x=>x.calls[id]===x.actualBit).length;
+    return {id,name:STRATS[id],hits:h,total:n,rate:n?h/n:0};
+  }).sort((a,b)=>b.rate-a.rate||a.id-b.id);
+  return {windows,strategy,samples:samples.length};
+}
+
+/* ---- Honest check: persistent live tally (each round counted once, call made before it was played) + significance ---- */
+function wilsonCI(h,n,z){if(!n)return[0,1];const p=h/n,d=1+z*z/n,c=p+z*z/(2*n),m=z*Math.sqrt((p*(1-p)+z*z/(4*n))/n);return[Math.max(0,(c-m)/d),Math.min(1,(c+m)/d)];}
+function normInv(p){const x=2*p-1,a=.147,l=Math.log(1-x*x),t=2/(Math.PI*a)+l/2;return Math.SQRT2*Math.sign(x)*Math.sqrt(Math.sqrt(t*t-l/a)-t);}
+function luckBest(N,n){return .5+normInv((N-.375)/(N+.25))*Math.sqrt(.25/n);}
+function tallyHonest(key,ledger){
+  const all=readJson(HONEST_KEY,{}),t=all[key]&&typeof all[key]==="object"?all[key]:{h:0,n:0,seen:[]};
+  const seen=new Set(t.seen||[]);let ch=false;
+  for(const[per,e]of Object.entries(ledger||{})){
+    if(!e||seen.has(per))continue;
+    if(e.status==="MATCH"||e.status==="MISS"){seen.add(per);t.n++;if(e.status==="MATCH")t.h++;ch=true;}
+  }
+  if(ch){t.seen=[...seen].sort((a,b)=>(BigInt(a)<BigInt(b)?-1:1)).slice(-600);all[key]=t;writeJson(HONEST_KEY,all);}
+  return t;
+}
+function renderHonest(key,ledger,win200,audit){
+  const body=document.getElementById("honestBody");if(!body)return;
+  const t=tallyHonest(key,ledger),n=t.n,h=t.h,[lo,hi]=wilsonCI(h,n,2.576),pc=x=>(x*100).toFixed(1)+"%";
+  let k="none",title="NO PROVEN EDGE";
+  if(n<100){k="wait";title="COLLECTING "+n+"/100";}
+  else if(n>=300&&lo>.5){k="edge";title="EDGE SHOWING · VERIFY";}
+  else if(n>=300&&hi<.5){k="below";title="BELOW CHANCE";}
+  const pill=document.getElementById("honestPill");pill.textContent=title;pill.className="pill"+(k==="edge"?" ok":"");
+  const pos=x=>Math.max(0,Math.min(100,(x-.35)/.30*100)),band=document.getElementById("honestBand"),dot=document.getElementById("honestDot");
+  if(n>=10){band.hidden=dot.hidden=false;band.style.left=pos(lo)+"%";band.style.width=Math.max(1,pos(hi)-pos(lo))+"%";dot.style.left=pos(h/n)+"%";}else band.hidden=dot.hidden=true;
+  const L=[];
+  L.push(n?"<b>Live:</b> "+h+" of "+n+" live calls right ("+pc(h/n)+"). 99% range "+pc(lo)+" to "+pc(hi)+".":"<b>Live:</b> no judged calls yet — keep the page open, each round adds one.");
+  if(win200&&win200.n>=40){const[bl,bh]=wilsonCI(win200.adaptiveWins,win200.n,2.576);
+    L.push("<b>Backtest (last "+win200.n+"):</b> "+pc(win200.adaptiveBS)+", 99% range "+pc(bl)+" to "+pc(bh)+".");}
+  const top=audit&&audit.strategy&&audit.strategy[0];
+  if(top&&top.total>=40){const luck=luckBest(N_STRAT,top.total);
+    L.push("<b>Best of "+N_STRAT+" strategies:</b> "+top.name+" "+pc(top.rate)+". Pure luck alone gives about "+pc(luck)+" for the best of "+N_STRAT+" — "+(top.rate>luck+.02?"above luck, keep watching it on fresh rounds.":"so this is within luck, not skill.")+"");}
+  L.push(n<100?"Verdict needs 100 live calls.":k==="none"?"An edge needs 300+ live calls with the whole 99% range above 50%.":"");
+  body.innerHTML=L.filter(Boolean).join("<br>");
+}
+
+function render(){
+  const tf=state.tf,rows=activeRows(tf),bits=rows.map(r=>r.number>=5?1:0);
+  const bL=document.getElementById("scLocal"),bC=document.getElementById("scCloud"),stT=document.getElementById("storyTitle");
+  if(bL)bL.className="btn"+(state.mode==="local"?" on":"");
+  if(bC)bC.className="btn"+(state.mode==="cloud"?" on":"");
+  if(stT)stT.textContent="Why This Prediction? ("+(state.mode==="cloud"?"Cloud":"Local")+" AI)";
+  const colourMode=document.getElementById("colourModePill");if(colourMode)colourMode.textContent=state.mode==="cloud"?"CLOUD + LOCAL":"LOCAL ONLY";
+  const learnKey=tf+"_"+state.mode,mKey=learnKey+(state.reverse?"_reverse":"");
+  const historyReady=state.mode!=="cloud"||state.cloudReady[tf];
+  // Never seed the cloud learner with the tiny local cache while Firebase is still loading.
+  const mem=historyReady?updateLearning(rows,bits,learnKey):loadMem(learnKey);
+  const btKey=tf+":"+rows.length+":"+(rows.length?rows[rows.length-1].period:"");
+  if(!state.btCache||state.btCache.key!==btKey)state.btCache={key:btKey,audit:buildWalkForwardAudit(rows,bits,200)};
+  const audit=state.btCache.audit,win200=audit.windows[audit.windows.length-1];
+  const adaptiveHasEvidence=Boolean(win200&&win200.n>=40&&win200.adaptiveBS>=win200.flatBS);
+  const adaptiveRaw=predictAt(rows,bits,rows.length,mem,true),flatRaw=predictAt(rows,bits,rows.length,mem,false);
+  const rawP=adaptiveHasEvidence?adaptiveRaw:flatRaw,p=state.reverse?reversePrediction(rawP):rawP;
+  const m=state.meta[tf],liveOk=Boolean(m&&m.stale===false&&m.live===true&&m.signalAllowed===true&&(!Number.isFinite(Number(m.ageMinutes))||Number(m.ageMinutes)<=2));
+  const rb=document.getElementById("reverseBtn");if(rb){rb.textContent=state.reverse?"REVERSE ON":"NORMAL";rb.className="btn"+(state.reverse?" on":"");rb.title=state.reverse?"Predictions are inverted; scored in a separate ledger":"Original predictions and ledger";}
+  const fp=document.getElementById("feedPill");
+  fp.textContent=liveOk?(m&&m.ageMinutes!=null?("LIVE · "+m.ageMinutes+"m"):"LIVE · FAST"):(rows.length?"LOCAL":"SYNC");
+  fp.className="pill"+(liveOk?" ok":"");
+  const cloudCount=(state.cloudHist[tf]||[]).length,localCount=(state.history[tf]||[]).length;document.getElementById("histCount").textContent=state.mode==="cloud"?("CLOUD "+cloudCount+" + LOCAL "+localCount+" = "+rows.length):("LOCAL · "+localCount);document.getElementById("histCount").title=state.mode==="cloud"?(("Firebase records: "+cloudCount+" · Device records: "+localCount+" · Merged unique rounds: "+rows.length+" · History: "+state.cloudStatus[tf])+(state.cloudError[tf]?" · Error: "+state.cloudError[tf]:"")):"Saved on this device";
+
+  const rawColour=predictColourAt(rows,rows.length),pColour=state.reverse?reverseColourPrediction(rawColour):rawColour;
+  const next3=forecastNext3(rows,bits,mem,adaptiveHasEvidence,state.reverse);
+  const ledger=settle91(mKey,rows,p,liveOk,mem,adaptiveHasEvidence,state.reverse);
+  const next3Body=document.getElementById("next3Rows");
+  if(next3Body)next3Body.innerHTML=next3.map((fc,i)=>{const period=String(BigInt(rows[rows.length-1].period)+BigInt(i+1));const entry=ledger[period],shown=entry||fc;const status=entry?(entry.status==="PENDING"?"PENDING":entry.status==="MATCH"?"HIT":entry.status==="MISS"?"MISS":entry.status):"PREVIEW";return '<tr><td>+'+(i+1)+'</td><td class="mono">'+period+'</td><td><b>'+shown.exact+'</b></td><td>'+(shown.top3||fc.top3).join(" · ")+'</td><td>'+shown.call+'</td><td>'+status+'</td></tr>';}).join("")||'<tr><td colspan="6">Not enough history</td></tr>';
+  const predSync=state.predSync[mKey],predCloudEl=document.getElementById("predictionCloudStatus");
+  if(predCloudEl)predCloudEl.textContent="Prediction ledger cloud: "+(predSync?predSync.status:"LOCAL · waiting")+(predSync&&predSync.error?" · "+predSync.error:"");
+  syncForecastCloud(tf,mKey,ledger);
+  const colourLedger=settleColour91(mKey,rows,pColour,liveOk);
+  let myW=0,myL=0,myT3=0;
+  for(const r of Object.values(ledger)){if(r.status==="MATCH")myW++;else if(r.status==="MISS")myL++;if(r.top3Hit)myT3++;}
+  let colourW=0,colourL=0,violetW=0,violetN=0;
+  for(const r of Object.values(colourLedger)){if(r.baseStatus==="MATCH")colourW++;else if(r.baseStatus==="MISS")colourL++;if(r.violetStatus==="MATCH"||r.violetStatus==="MISS"){violetN++;if(r.violetStatus==="MATCH")violetW++;}}
+  document.getElementById("colourWin").textContent=colourW;
+  document.getElementById("colourLoss").textContent=colourL;
+  document.getElementById("colourRate").textContent=(colourW+colourL)?(colourW*100/(colourW+colourL)).toFixed(1)+"%":"0.0%";
+  document.getElementById("violetHits").textContent=violetW+"/"+violetN;
+  document.getElementById("myWin").textContent=myW;
+  document.getElementById("myLoss").textContent=myL;
+  document.getElementById("myRate").textContent=(myW+myL)?((myW*100/(myW+myL)).toFixed(1)+"%"):"0.0%";
+  document.getElementById("myTop3").textContent=myT3;
+  renderHonest(mKey,ledger,win200,audit);
+
+  const last=rows[rows.length-1];
+  if(last){
+    document.getElementById("lastNumber").textContent=last.number;
+    document.getElementById("lastPeriod").textContent="PERIOD "+last.period;
+    const sz=document.getElementById("lastSize");sz.textContent=sizeOf(last.number);sz.className="chip "+(last.number>=5?"big":"small");
+    const co=document.getElementById("lastColor");co.textContent=colorOf(last.number);co.className="chip "+(last.number===0||last.number===5?"violet":last.number%2===0?"small":"big");
+    document.getElementById("lastParity").textContent=last.number%2===0?"EVEN":"ODD";
+    document.getElementById("nextPeriod").textContent=String(BigInt(last.period)+1n);
+    document.getElementById("recentDots").innerHTML=rows.slice(-14).reverse().map(r=>'<span class="dot" style="background:'+(r.number===0?'linear-gradient(135deg,#ef4444 50%,#a855f7 50%)':r.number===5?'linear-gradient(135deg,#10b981 50%,#a855f7 50%)':r.number%2===0?'#ef4444':'#10b981')+'">'+r.number+'</span>').join("");
+    let topHtml="";
+    const pendingPeriod=String(BigInt(last.period)+1n);
+    const pending=ledger[pendingPeriod];
+    if(pending&&pending.status==="PENDING"){
+      const cp=colourLedger[pendingPeriod];
+      topHtml+='<tr><td class="mono">'+pendingPeriod+'</td><td>—</td><td>'+pending.call+'</td><td>—</td><td>'+pending.call+' · '+pending.exact+'</td><td>'+(cp?(cp.baseCall+(cp.violetCall?" + VIOLET":"")):"—")+'</td><td><span class="badge act">ACTIVE</span></td></tr>';
+    }
+    for(let i=rows.length-1;i>=Math.max(0,rows.length-12);i--){
+      const r=rows[i],own=ledger[r.period],cOwn=colourLedger[r.period];
+      const pred=own?own.call:"—";
+      const res=own?(own.status==="MATCH"?"PASS":own.status==="MISS"?"FAIL":own.status==="PENDING"?"ACTIVE":"NO CALL"):"NO CALL";
+      const cls=res==="PASS"?"pass":res==="FAIL"?"fail":res==="ACTIVE"?"act":"nocall";
+      topHtml+='<tr><td class="mono">'+r.period+'</td><td><b>'+r.number+'</b></td><td>'+sizeOf(r.number)+'</td><td>'+colorOf(r.number)+'</td><td>'+pred+'</td><td>'+(cOwn?(cOwn.baseCall+(cOwn.violetCall?" + VIOLET":"")):"—")+'</td><td><span class="badge '+cls+'">'+res+'</span></td></tr>';
+    }
+    document.getElementById("topRows").innerHTML=topHtml;
+  }
+  if(!p)return;
+  const currentTarget=last?String(BigInt(last.period)+1n):"",lockedCurrent=ledger[currentTarget],activeP=lockedCurrent&&lockedCurrent.status==="PENDING"?{...p,call:lockedCurrent.call,exact:lockedCurrent.exact,top3:Array.isArray(lockedCurrent.top3)?lockedCurrent.top3:p.top3}:p;
+  const lockedColour=colourLedger[currentTarget],activeColour=lockedColour?{base:lockedColour.baseCall,violetCall:lockedColour.violetCall}:pColour;
+
+  document.getElementById("heroPredNum").textContent=activeP.exact;
+  if(last)document.getElementById("heroPredPeriod").textContent="PERIOD "+String(BigInt(last.period)+1n);
+  const hsz=document.getElementById("heroPredSize");hsz.textContent=activeP.call;hsz.className="chip "+(activeP.call==="BIG"?"big":"small");
+  const hco=document.getElementById("heroPredColor");hco.textContent=activeColour?(activeColour.base+(activeColour.violetCall?" + VIOLET":"")):colorOf(activeP.exact);hco.className="chip "+(activeColour&&activeColour.violetCall?"violet":activeColour&&activeColour.base==="RED"?"small":"big");
+  document.getElementById("heroPredParity").textContent=activeP.exact%2===0?"EVEN":"ODD";
+
+  document.getElementById("sigBS").textContent=activeP.call;
+  document.getElementById("sigBS").className="val "+(activeP.call==="BIG"?"bigc":"smallc");
+  document.getElementById("sigDigit").textContent=activeP.exact;
+  document.getElementById("sigTop3").textContent=activeP.top3.join(" · ");
+  if(pColour){
+    document.getElementById("colourBaseCall").textContent=pColour.base;
+    document.getElementById("colourBaseCall").className="val "+(pColour.base==="RED"?"smallc":"bigc");
+    document.getElementById("colourVioletCall").textContent=pColour.violetCall?"VIOLET":"NO";
+    document.getElementById("colourVioletCall").className="val "+(pColour.violetCall?"pu":"cy");
+    document.getElementById("colourLean").textContent=(Math.max(pColour.red,pColour.green)*100).toFixed(1)+"%";
+    document.getElementById("colourProbMeta").textContent="Latest confirmed result used: "+pColour.lastPeriod+" · "+pColour.lastNumber+" · "+pColour.lastColour+" · "+pColour.lastSize+". RED "+(pColour.red*100).toFixed(1)+"% · GREEN "+(pColour.green*100).toFixed(1)+"% · VIOLET "+(pColour.violet*100).toFixed(1)+"% · Model: "+rows.length+(state.mode==="cloud"?" merged cloud + local rounds":" local rounds")+(pColour.exactSamples>=4?" · Same-number transition samples: "+pColour.exactSamples:"")+". Violet overlaps RED on 0 and GREEN on 5.";
+  }
+  const eb=document.getElementById("edgeBadge");
+  eb.textContent="MODEL LEAN "+(p.conf*100).toFixed(0)+"%";
+  eb.className="pill";
+  if(p.topStrat){
+    document.getElementById("topStratName").textContent=p.topStrat.name;
+    document.getElementById("topStratAcc").textContent=(p.topStrat.acc*100).toFixed(1)+"%";
+    const tsc=document.getElementById("topStratCall");
+    tsc.textContent=p.topStrat.call===1?"BIG":"SMALL";
+    tsc.className="chip "+(p.topStrat.call===1?"big":"small");
+  }
+  const learnedRounds=Number(mem.rounds)||0;
+  const recentSamples=mem.recent.reduce((m,a)=>Math.max(m,a.length),0);
+  const patternCalls=Array.isArray(mem.patternRecent)?mem.patternRecent:[],patternN=patternCalls.length,patternRate=patternN>=20?((patternCalls.reduce((a,v)=>a+v,0)/patternN)*100).toFixed(1)+"%":"warming up";
+  document.getElementById("sigMeta").textContent="Selected model: "+(adaptiveHasEvidence?"ADAPTIVE":"FLAT BASELINE (adaptive below baseline)")+" · B/S directional score "+(p.conf*100).toFixed(1)+"% (not calibrated probability) · Raw model "+(Math.max(p.bsProb,1-p.bsProb)*100).toFixed(1)+"% · Loss-aware experts "+p.ensemble.activeExperts+"/60 · Pattern AI "+patternRate+" / "+patternN+" calls · Pattern blend "+(p.patternWeight*100).toFixed(1)+"% · LAST 20: "+p.regimeType+" · SELF-LEARNING "+learnedRounds+" settled rounds";
+
+  let streak=1;for(let i=bits.length-2;i>=0&&bits[i]===bits[bits.length-1];i--)streak++;
+  let alt=0;for(let i=Math.max(1,rows.length-6);i<rows.length;i++)if((rows[i].number%2)!==(rows[i-1].number%2))alt++;
+  const f50=new Array(10).fill(0);rows.slice(-50).forEach(r=>f50[r.number]++);
+  const hot=f50.map((c,d)=>({d,c})).sort((a,b)=>b.c-a.c).slice(0,3).map(x=>x.d).join(", ");
+  const cold=f50.map((c,d)=>({d,c})).sort((a,b)=>a.c-b.c).slice(0,3).map(x=>x.d).join(", ");
+  const sSide=bits[bits.length-1]?"BIG":"SMALL";
+  document.getElementById("patStreak").textContent=sSide+" x"+streak;
+  document.getElementById("patOdd").textContent=alt>=3?"FLIP x"+alt:"MIXED";
+  document.getElementById("patHot").textContent=hot;
+  document.getElementById("patCold").textContent=cold;
+  document.getElementById("regimePill").textContent=streak>=3?"STREAK":alt>=4?"CHOP":"BALANCED";
+
+  document.getElementById("probBars").innerHTML=p.probs.map((pr,d)=>'<div style="display:grid;grid-template-columns:22px 1fr 42px;align-items:center;gap:7px;margin-bottom:5px"><b style="font-size:11px;color:'+(d===p.exact?'var(--cyan)':'var(--muted)')+'">'+d+'</b><div class="bar"><i style="width:'+Math.min(100,pr*100*4)+'%"></i></div><span class="mono" style="font-size:10px">'+(pr*100).toFixed(1)+'%</span></div>').join("");
+  document.getElementById("probNote").textContent="top: "+p.top3.join(", ");
+
+  const e=p.ensemble;
+  document.getElementById("ensAvg").textContent=(e.avgAcc*100).toFixed(1)+"%";
+  document.getElementById("ensTop").textContent=(e.topAcc*100).toFixed(1)+"%";
+  document.getElementById("ensAgree").textContent=(e.agree*100).toFixed(0)+"%";
+  document.getElementById("ensConf").textContent=(p.conf*100).toFixed(0)+"%";
+  document.getElementById("ensemblePill").textContent=p.conf>=.58?"LEAN":p.conf>=.53?"SLIGHT LEAN":"NEAR 50/50";
+  document.getElementById("modelRows").innerHTML=p.stratList.map((m,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+m.name+'</b></td><td>'+(m.call?"BIG":"SMALL")+'</td><td>'+(m.acc*100).toFixed(1)+'%</td><td class="'+(m.status==="HOT"?"bigc":m.status==="COLD"?"smallc":"")+'">'+m.status+' · L12 '+m.losses+'</td></tr>').join("");
+
+  /* Walk-forward audit was computed before locking this period prediction. */
+  const pct=v=>Number.isFinite(v)?(v*100).toFixed(1)+"%":"—";
+  document.getElementById("btBS").textContent=win200?pct(win200.adaptiveBS):"—";
+  document.getElementById("btExact").textContent=win200?pct(win200.exact):"—";
+  document.getElementById("btTop3").textContent=win200?pct(win200.top3):"—";
+  document.getElementById("btN").textContent=win200?win200.n:0;
+  document.getElementById("btFlat").textContent=win200?pct(win200.flatBS):"—";
+  document.getElementById("btColour").textContent=win200?pct(win200.colour):"—";
+  document.getElementById("btViolet").textContent=win200?pct(win200.violet):"—";
+  document.getElementById("btDelta").textContent=win200?((win200.adaptiveBS-win200.flatBS)*100).toFixed(1)+"pp":"—";
+  document.getElementById("btNote").textContent="last "+Math.min(200,audit.samples)+" rounds · no future data";
+  const auditEdgeZ=win200&&win200.n?((win200.adaptiveBS-.5)/Math.sqrt(.25/win200.n)):0;
+  const verifiedEdge=Boolean(win200&&win200.n>=100&&win200.adaptiveBS>win200.flatBS&&auditEdgeZ>=1.64);
+  eb.textContent=(verifiedEdge?"EDGE TEST PASSED":"NO VERIFIED EDGE")+" · LEAN "+(p.conf*100).toFixed(0)+"%";
+  eb.className="pill"+(verifiedEdge?" ok":"");
+  document.getElementById("auditWindowRows").innerHTML=audit.windows.map(w=>'<tr><td>'+w.size+'</td><td>'+pct(w.adaptiveBS)+'</td><td>'+pct(w.pattern)+'</td><td>'+pct(w.flatBS)+'</td><td>'+pct(w.exact)+'</td><td>'+pct(w.top3)+'</td><td>'+pct(w.colour)+'</td><td>'+pct(w.violet)+'</td><td>'+w.n+'</td></tr>').join("");
+  document.getElementById("auditStrategyRows").innerHTML=audit.strategy.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+x.name+'</td><td>'+x.hits+'</td><td>'+(x.total-x.hits)+'</td><td>'+pct(x.rate)+'</td></tr>').join("");
+  document.getElementById("auditNote").textContent="Strict walk-forward: each target is predicted before its result enters memory. Pattern AI is scored independently; its live blend stays small and is enabled only after at least 20 recent confident pattern calls at 53%+ hit rate. Colour and violet are separate. Results are historical, not a guarantee.";
+
+  if(win200&&win200.n>=40){
+    let n1=0,n0=0,runs=1;for(let i=0;i<bits.length;i++){bits[i]?n1++:n0++;if(i>0&&bits[i]!==bits[i-1])runs++;}
+    const expR=2*n1*n0/bits.length+1,varR=(2*n1*n0*(2*n1*n0-bits.length))/(bits.length*bits.length*(bits.length-1));
+    const rz=varR>0?(runs-expR)/Math.sqrt(varR):0;
+    const rec=rows.slice(-100),f100=new Array(10).fill(0);rec.forEach(r=>f100[r.number]++);
+    let chi=0;const exp=rec.length/10;f100.forEach(o=>chi+=Math.pow(o-exp,2)/exp);
+    const auditRate=win200.adaptiveBS,auditN=win200.n;
+    const ez=(auditRate-.5)/Math.sqrt(.25/auditN);
+    const verd=Math.abs(rz)<1.96&&chi<16.92&&ez<1.64?"NO REAL EDGE":ez>=1.64?"POSSIBLE EDGE":"WEAK / NOISY";
+    document.getElementById("runsZ").textContent=rz.toFixed(2);
+    document.getElementById("chiSq").textContent=chi.toFixed(1);
+    document.getElementById("edgeZ").textContent=ez.toFixed(2);
+    document.getElementById("testN").textContent=auditN;
+    document.getElementById("edgeVerdict").textContent=verd;
+  }
+
+  const bestId=mem.hits.map((h,id)=>({id,a:(h+1)/(h+mem.misses[id]+2)})).sort((a,b)=>b.a-a.a)[0];
+  const misses=Object.values(ledger).filter(x=>x&&x.status==="MISS").slice(0,2);
+  const mNote=misses.length?"Recent 91 misses: "+misses.map(x=>x.period.slice(-4)+" ("+x.call+"→"+sizeOf(x.actual)+")").join(", ")+".":"";
+  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+".<br><b>2. 60-strategy ensemble:</b> Best lifetime-learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" settled rounds). Recent Top Strategy above uses a separate 12/35-round score. Pattern Fusion AI: <b>"+(p.pattern.prob*100).toFixed(1)+"% BIG-side score</b> · "+p.pattern.experts+" pattern families · "+p.pattern.samples.toFixed(0)+" weighted matches · online hit rate "+patternRate+" ("+patternN+" calls) · blend "+(p.patternWeight*100).toFixed(1)+"%. Active locked call: <b>"+activeP.call+"</b>, Exact <b>"+activeP.exact+"</b> (Top-3: "+activeP.top3.join(",")+").<br><b>3. Colour model:</b> <b>"+(pColour?pColour.base:"—")+"</b> · Violet "+(pColour?(pColour.violet*100).toFixed(1):"—")+"%. Colour accuracy is tracked separately.<br><b>4. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight.";
+}
+
+function sNow(){return Date.now()+(state.clockOffset||0);}
+async function fetchLive(tf,force){
+  if(state.busy[tf]){state.queued=state.queued||{};state.queued[tf]=true;return;}
+  state.busy[tf]=true;
+  try{
+    const t0=Date.now();
+    const r=await fetch(WORKER+"/fast?game="+tf+"&ts="+t0,{cache:"no-store"});
+    if(r.ok){
+      const t1=Date.now();
+      const srv=Number(r.headers.get("X-Server-Now"))||Date.parse(r.headers.get("Date")||"");
+      if(Number.isFinite(srv)&&srv>0){
+        const off=Math.round(srv-(t0+t1)/2);
+        state.clockOffset=state.clockOffset?Math.round(state.clockOffset*0.4+off*0.6):off;
+      }
+      const d=await r.json();state.meta[tf]=d.meta||null;
+      if(d.meta&&d.meta.live===true&&d.meta.stale===false)state.lastLiveAt[tf]=Date.now();
+      const fresh=normAsc(d?.data?.list||d?.records||[]);
+      if(fresh.length){state.history[tf]=saveOwnHist(tf,fresh);pushCloud91(tf,fresh);}
+      if(tf===state.tf)render();
+    }else{
+      throw new Error("Fast feed HTTP "+r.status);
+    }
+  }catch(error){
+    state.meta[tf]={...(state.meta[tf]||{}),stale:true,live:false,signalAllowed:false,
+      freshnessStatus:"request-failed",requestError:String(error&&error.message||error||"Feed request failed").slice(0,180)};
+    state.lastLiveAt[tf]=0;
+    if(tf===state.tf)render();
+  }finally{
+    state.busy[tf]=false;
+    if(state.queued&&state.queued[tf]){state.queued[tf]=false;setTimeout(()=>fetchLive(tf),120);}
+  }
+
+}
+
+function tick(){
+  const tf=state.tf,iv=tf==="1m"?60000:30000,now=sNow(),rawNow=Date.now();
+  const rem=Math.ceil((iv-(now%iv))/1000);
+  const el=document.getElementById("timer");
+  el.textContent=rem+"s";el.className="timer"+(rem<=5?" warn":"");
+  const slot=Math.floor(now/iv),bk=tf+":"+slot;
+  if(state.sound&&rem===5&&state.lastBeep!==bk){state.lastBeep=bk;beep();}
+  if(slot>state.lastSlot[tf]){
+    state.lastSlot[tf]=slot;
+    const prevP=state.history[tf].length?state.history[tf][state.history[tf].length-1].period:"";
+    const delays=[200,600,1100,1800,2600,3600,4800,6200,8000];
+    let idx=0;
+    const poll=()=>{
+      if(idx>=delays.length)return;
+      const curP=state.history[tf].length?state.history[tf][state.history[tf].length-1].period:"";
+      if(idx>0&&curP&&curP!==prevP)return;
+      fetchLive(tf);
+      setTimeout(poll,delays[idx++]);
+    };
+    setTimeout(poll,delays[idx++]);
+  }
+  else if(rawNow-state.lastLiveAt[tf]>(rem<=4||rem>=iv/1000-5?2500:4000)){fetchLive(tf);}
+}
+
+function setTf(tf){state.btCache=null;state.tf=tf;document.getElementById("t30").className="tab"+(tf==="30s"?" on":"");document.getElementById("t1m").className="tab"+(tf==="1m"?" on":"");render();fetchLive(tf);if(state.mode==="cloud")fetchCloud91(tf,false);}
+function applyTheme(t){const d=t==="dark";document.body.classList.toggle("dark",d);const b=document.getElementById("themeBtn");if(b)b.textContent=d?"LIGHT":"DARK";writeJson("wingo91_theme",d?"dark":"light");}
+function toggleTheme(){applyTheme(document.body.classList.contains("dark")?"light":"dark");}
+applyTheme((()=>{try{return JSON.parse(localStorage.getItem("wingo91_theme")||'"light"');}catch(_){return"light";}})());
+render();setInterval(()=>{if(!document.hidden)tick();},1000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();fetchLive(state.tf);if(state.mode==="cloud")fetchCloud91(state.tf,true);}});
+setInterval(()=>{if(!document.hidden&&state.mode==="cloud")fetchCloud91(state.tf,false);},30000);
+tick();fetchLive("30s");fetchLive("1m");if(state.mode==="cloud")fetchCloud91(state.tf,true);
+</script>
+</body>
+</html>

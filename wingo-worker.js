@@ -496,47 +496,54 @@ async function collectGame(game, suppliedData = null, env = {}, validationOverri
   // The browser is no longer the only process capable of appending 91 rounds.
   const history91Url = FIREBASE + "/wingo91/history/" + game + ".json";
   let history91Sync = { saved: 0, alreadyPresent: 0, conflictsSkipped: 0 };
-  for (let attempt = 1; attempt <= 3; attempt++) {
-    const current = await fetchNoStore(history91Url, {
-      headers: { "Accept": "application/json", "X-Firebase-ETag": "true" }
-    });
-    if (!current.ok)
-      throw new Error(game + " 91 Firebase history read HTTP " + current.status);
-    const etag = current.headers.get("ETag");
-    if (!etag)
-      throw new Error(game + " 91 Firebase ETag unavailable; write aborted");
-    const stored = await current.json();
-    if (stored !== null && (typeof stored !== "object" || Array.isArray(stored)))
-      throw new Error(game + " 91 Firebase history has invalid structure");
-    const existing91 = stored || {};
-    const additions91 = Object.create(null);
-    let alreadyPresent = 0, conflictsSkipped = 0;
-    for (const [period, record] of Object.entries(payload)) {
-      if (!Object.prototype.hasOwnProperty.call(existing91, period)) {
-        additions91[period] = { period, number: Number(record.number) };
-        continue;
-      }
-      const old = existing91[period];
-      const oldNumber = String(old && typeof old === "object" ? old.number ?? "" : old ?? "");
-      if (oldNumber === record.number) alreadyPresent++;
-      else conflictsSkipped++;
-    }
-    const saved = Object.keys(additions91).length;
-    if (saved) {
-      const write91 = await fetchNoStore(history91Url, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", "If-Match": etag },
-        body: JSON.stringify({ ...existing91, ...additions91 })
+  try {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      const current = await fetchNoStore(history91Url, {
+        headers: { "Accept": "application/json", "X-Firebase-ETag": "true" }
       });
-      if (write91.status === 412) continue;
-      if (!write91.ok)
-        throw new Error(game + " 91 Firebase history write HTTP " + write91.status);
+      if (!current.ok)
+        throw new Error(game + " 91 Firebase history read HTTP " + current.status);
+      const etag = current.headers.get("ETag");
+      if (!etag)
+        throw new Error(game + " 91 Firebase ETag unavailable; write aborted");
+      const stored = await current.json();
+      if (stored !== null && (typeof stored !== "object" || Array.isArray(stored)))
+        throw new Error(game + " 91 Firebase history has invalid structure");
+      const existing91 = stored || {};
+      const additions91 = Object.create(null);
+      let alreadyPresent = 0, conflictsSkipped = 0;
+      for (const [period, record] of Object.entries(payload)) {
+        if (!Object.prototype.hasOwnProperty.call(existing91, period)) {
+          additions91[period] = { period, number: Number(record.number) };
+          continue;
+        }
+        const old = existing91[period];
+        const oldNumber = String(old && typeof old === "object" ? old.number ?? "" : old ?? "");
+        if (oldNumber === record.number) alreadyPresent++;
+        else conflictsSkipped++;
+      }
+      const saved = Object.keys(additions91).length;
+      if (saved) {
+        const write91 = await fetchNoStore(history91Url, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", "If-Match": etag },
+          body: JSON.stringify({ ...existing91, ...additions91 })
+        });
+        if (write91.status === 412) continue;
+        if (!write91.ok)
+          throw new Error(game + " 91 Firebase history write HTTP " + write91.status);
+      }
+      history91Sync = { saved, alreadyPresent, conflictsSkipped, attempts: attempt };
+      break;
     }
-    history91Sync = { saved, alreadyPresent, conflictsSkipped, attempts: attempt };
-    break;
+    if (!history91Sync.attempts)
+      throw new Error(game + " 91 Firebase history changed concurrently; retry limit reached")
+  } catch (history91Error) {
+    // 91 Club is an independent consumer of this upstream feed. A 91 Firebase
+    // outage must never block the primary WinGo archive or scheduled status.
+    history91Sync.error = String(history91Error && history91Error.message || history91Error);
+    console.error(game + " 91 Firebase sync failed; continuing WinGo collection:", history91Sync.error);
   }
-  if (!history91Sync.attempts)
-    throw new Error(game + " 91 Firebase history changed concurrently; retry limit reached");
 
   const historyUrl =
     FIREBASE + "/universal-game-analyzer/history/wingo_" +

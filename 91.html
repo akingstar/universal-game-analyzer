@@ -365,7 +365,26 @@ const state={tf:"30s",mode:localStorage.getItem("wingo91_mode_v1")==="cloud"?"cl
 
 function toggleSound(){state.sound=!state.sound;const b=document.getElementById("sndBtn");b.textContent=state.sound?"SOUND ON":"SOUND";b.className="btn"+(state.sound?" on":"");}
 function beep(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const x=new C(),o=x.createOscillator(),g=x.createGain();o.frequency.value=880;g.gain.value=.06;o.connect(g);g.connect(x.destination);o.start();setTimeout(()=>{o.stop();x.close();},130);}catch(_){}}
-function reset91(){const key=state.tf+"_"+state.mode,l=readJson(LEDGER_KEY,{}),c=readJson(COLOR_LEDGER_KEY,{});l[key]={};c[key]={};writeJson(LEDGER_KEY,l);writeJson(COLOR_LEDGER_KEY,c);state.btCache=null;render();}
+async function reset91(){
+  const key=state.tf+"_"+state.mode,l=readJson(LEDGER_KEY,{}),c=readJson(COLOR_LEDGER_KEY,{});
+  const track=state.predSync[key]||(state.predSync[key]={busy:false,signature:"",status:"LOCAL",error:"",lastAttempt:0});
+  track.resetting=true;track.signature="";track.status="RESETTING";track.error="";
+  l[key]={};c[key]={};writeJson(LEDGER_KEY,l);writeJson(COLOR_LEDGER_KEY,c);
+  state.btCache=null;
+  try{
+    const url=FB91.slice(0,FB91.lastIndexOf("/history"))+"/predictions/"+encodeURIComponent(key)+".json";
+    const del=await fetch(url,{method:"DELETE",cache:"no-store"});
+    if(!del.ok)throw new Error("Prediction cloud RESET HTTP "+del.status);
+    const verify=await fetch(url,{cache:"no-store"});
+    if(!verify.ok)throw new Error("Prediction cloud RESET verify HTTP "+verify.status);
+    const remaining=await verify.json();
+    if(remaining&&Object.keys(remaining).length)throw new Error("Prediction cloud RESET readback not empty");
+    track.status="RESET";track.error="";track.signature="";
+  }catch(err){
+    track.status="ERROR";track.error=String(err&&err.message||err||"Cloud reset failed");
+    console.warn("91 prediction cloud reset pending",key,track.error);
+  }finally{track.resetting=false;render();}
+}
 
 function stratCallAt(rows,bits,end,id){
   const n=end;if(n<5)return 0;
@@ -797,7 +816,7 @@ async function syncForecastCloud(tf,key,ledger){
   if(!ledger||!Object.keys(ledger).length)return;
   const slot=key,track=state.predSync[slot]||(state.predSync[slot]={busy:false,signature:"",status:"LOCAL",error:"",lastAttempt:0});
   const signature=JSON.stringify(ledger);
-  if(track.busy||track.signature===signature||Date.now()-track.lastAttempt<15000)return;
+  if(track.resetting||track.busy||track.signature===signature||Date.now()-track.lastAttempt<15000)return;
   track.busy=true;track.lastAttempt=Date.now();track.status="SYNCING";
   const url=FB91.slice(0,FB91.lastIndexOf("/history"))+"/predictions/"+encodeURIComponent(key)+".json";
   try{

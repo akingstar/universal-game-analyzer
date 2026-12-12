@@ -2297,6 +2297,12 @@ function test91WalkForwardAudit() {
   assert.match(match[1], /const initialMode=savedModeV2==="local"\?"local":"cloud"/, "91 must default to cloud-backed history so model training does not silently use a tiny device-only sample");
   assert.match(match[1], /localStorage\.setItem\("wingo91_mode_v2",state\.mode\)/, "91 must persist an explicit user-selected history source after migration");
   assert.match(match[1], /const historyReady=state\.mode!=="cloud"\|\|state\.cloudReady\[tf\];[\s\S]{0,180}historyReady\?updateLearning\(rows,bits,mKey\):loadMem\(mKey\)/, "91 must not seed cloud self-learning from the small local cache before Firebase history is ready");
+  assert.match(match[1], /function streakRegimeAt\(bits,end\)/,
+    "91 must include a past-only streak continuation model for BIG/SMALL regime changes");
+  assert.match(match[1], /streakModel\.weight/,
+    "Streak continuation model must be support-gated and softly blended");
+  assert.match(html, /Fresh quick-commerce inspired mobile UI refresh/,
+    "91 must include the refreshed mobile quick-commerce UI theme");
   assert.match(match[1], /function patternFusionAt\(rows,bits,end\)/,
     "91 must include a multi-family pattern fusion expert");
   assert.match(match[1], /patternRecent.length>=20/,
@@ -2359,6 +2365,24 @@ function test91WalkForwardAudit() {
     "Only one pending prediction may be recorded per target period");
 }
 
+function test91StreakRegimeNoFutureLeak() {
+  const html=fs.readFileSync(path.join(root,"91.html"),"utf8");
+  const inline=html.match(/<script>([\s\S]*?)<\/script>/);
+  const start=inline[1].indexOf("function streakRegimeAt(");
+  const end=inline[1].indexOf("\nfunction predictAt(",start);
+  assert.ok(start>=0&&end>start,"Streak regime helper boundaries must exist");
+  const sandbox={Math};
+  vm.runInNewContext(inline[1].slice(start,end)+"\nthis.streakRegimeAt=streakRegimeAt;",sandbox);
+  const bits=Array.from({length:240},(_,i)=>i%11<6?1:0);
+  bits.splice(210,4,1,1,1,1);
+  const first=sandbox.streakRegimeAt(bits,214);
+  const changed=bits.slice();for(let i=214;i<changed.length;i++)changed[i]=1-changed[i];
+  const second=sandbox.streakRegimeAt(changed,214);
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(first)),JSON.parse(JSON.stringify(second)),
+    "Streak model must not inspect future results");
+  assert.ok(first.run>=2&&first.weight>=0&&first.weight<=.18);
+}
+
 function test91PatternFusionNoFutureLeak() {
   const html = fs.readFileSync(path.join(root, "91.html"), "utf8");
   const inline = html.match(/<script>([\s\S]*?)<\/script>/);
@@ -2398,6 +2422,7 @@ testIndexedDbStrategyHistory().then(() => {
   testWorkerFetchHandler();
   test91WalkForwardAudit();
   test91PatternFusionNoFutureLeak();
+  test91StreakRegimeNoFutureLeak();
   console.log("IndexedDB strategy history regression tests passed.");
   console.log("Strategy algorithm, pattern match, cloud retention, B/S UI and 91 walk-forward audit tests passed.");
 }).catch(error => {

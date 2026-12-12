@@ -7062,7 +7062,12 @@ setInterval(() => {
     }
     if (Date.now() - (window.__wingoLastSuccessAt || 0) > 90000) {
         window.__wingoLastSuccessAt = Date.now();
-        location.reload();
+        try {
+            const k = 'ak_reloads';
+            const n = JSON.parse(sessionStorage.getItem(k) || '[]').filter(t => Date.now() - t < 600000);
+            if (n.length < 2) { n.push(Date.now()); sessionStorage.setItem(k, JSON.stringify(n)); location.reload(); }
+            else if (typeof fetchWingoHistory === 'function') fetchWingoHistory(globalState?.activeTimeframe || '30s');
+        } catch (e) {}
     }
 }, 15000);
 
@@ -7831,3 +7836,22 @@ function renderStrategyEnsemblePanel() {
             </div>
         </details>`;
 }
+
+
+/* __akPatchV1: fetch in-flight guard */
+(function () {
+    const orig = window.fetchWingoHistory;
+    if (typeof orig !== 'function' || orig.__guarded) return;
+    const inflight = {};
+    const g = function (tf) {
+        let key = tf;
+        try { key = tf || globalState.activeTimeframe || '30s'; } catch (e) { key = tf || '30s'; }
+        if (inflight[key]) return inflight[key];
+        const p = Promise.resolve(orig.apply(this, arguments)).finally(() => { if (inflight[key] === p) delete inflight[key]; });
+        inflight[key] = p;
+        setTimeout(() => { if (inflight[key] === p) delete inflight[key]; }, 25000);
+        return p;
+    };
+    g.__guarded = true;
+    window.fetchWingoHistory = g;
+})();

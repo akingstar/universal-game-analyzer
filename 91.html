@@ -279,13 +279,32 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
     </div>
 
     <div class="card">
-      <div class="head"><span class="title">Walk-Forward Backtest</span><span class="mono" id="btNote">last 25 rounds</span></div>
+      <div class="head"><span class="title">Walk-Forward Model Audit</span><span class="mono" id="btNote">last 200 rounds</span></div>
       <div class="stats">
-        <div class="st"><span class="lbl">Big/Small</span><b id="btBS" class="cy">—</b></div>
+        <div class="st"><span class="lbl">Adaptive B/S</span><b id="btBS" class="cy">—</b></div>
         <div class="st"><span class="lbl">Exact</span><b id="btExact" class="bigc">—</b></div>
         <div class="st"><span class="lbl">Top-3</span><b id="btTop3" class="pu">—</b></div>
         <div class="st"><span class="lbl">Samples</span><b id="btN">0</b></div>
       </div>
+      <div class="stats" style="margin-top:6px">
+        <div class="st"><span class="lbl">Flat B/S</span><b id="btFlat" class="cy">—</b></div>
+        <div class="st"><span class="lbl">Colour R/G</span><b id="btColour" class="bigc">—</b></div>
+        <div class="st"><span class="lbl">Violet</span><b id="btViolet" class="pu">—</b></div>
+        <div class="st"><span class="lbl">B/S Δ</span><b id="btDelta">—</b></div>
+      </div>
+      <div class="scroll" style="margin-top:8px">
+        <table>
+          <thead><tr><th>Window</th><th>Adaptive B/S</th><th>Flat B/S</th><th>Exact</th><th>Top-3</th><th>Colour</th><th>Violet</th><th>N</th></tr></thead>
+          <tbody id="auditWindowRows"></tbody>
+        </table>
+      </div>
+      <div class="meta" id="auditNote">Every prediction uses only earlier settled rounds. Adaptive weights are updated after each target result.</div>
+      <details style="margin-top:8px">
+        <summary>60 Strategy Walk-Forward Score (last 200)</summary>
+        <div class="scroll" style="margin-top:6px">
+          <table><thead><tr><th>Rank</th><th>Strategy</th><th>Hit</th><th>Rounds</th></tr></thead><tbody id="auditStrategyRows"></tbody></table>
+        </div>
+      </details>
     </div>
   </div>
 </details>
@@ -437,7 +456,7 @@ function updateLearning(rows,bits,tf){
   const a=readJson(LEARN_KEY,{});a[tf]=mem;writeJson(LEARN_KEY,a);return mem;
 }
 
-function predictAt(rows,bits,end,mem){
+function predictAt(rows,bits,end,mem,useLearned=false){
   if(end<5)return null;
   const freq=new Array(10).fill(0),rec=new Array(10).fill(0),r50=new Array(10).fill(0),trans=new Array(10).fill(0);
   const s120=0,s50=Math.max(0,end-50),s20=Math.max(0,end-20),last=rows[end-1].number;
@@ -480,7 +499,7 @@ function predictAt(rows,bits,end,mem){
     const recent=Array.isArray(mem.recent)&&Array.isArray(mem.recent[id])?mem.recent[id]:[];
     const recentRate=(recent.reduce((a,v)=>a+v,0)+4)/(recent.length+8);
     const learned=recent.length>=12?.75*recentRate+.25*lifetime:lifetime;
-    const life=end===rows.length?learned:.5;
+    const life=useLearned?learned:(end===rows.length?learned:.5);
     const w=Math.max(.001,edge*edge*120)*(.35+.65*life);
     cands.push({call,w,acc});if(call===bits[end-1])agree++;topAcc=Math.max(topAcc,acc);sumAcc+=acc;
     if(end===rows.length)stratList.push({name:STRATS[id],call,acc,status:acc>=.6?"HOT":acc<=.4?"COLD":"NEUTRAL"});
@@ -687,6 +706,52 @@ function setMode(md){
   if(state.mode==="cloud")fetchCloud91(state.tf,true);
   render();
 }
+
+function buildWalkForwardAudit(rows,bits,limit=200){
+  const start=Math.max(5,rows.length-limit),mem=emptyMem(),samples=[];
+  const addOutcome=i=>{
+    if(i<5||i>=rows.length)return;
+    for(let id=0;id<N_STRAT;id++){
+      const hit=stratCallAt(rows,bits,i,id)===bits[i];
+      if(hit)mem.hits[id]++;else mem.misses[id]++;
+      const q=mem.recent[id];q.push(hit?1:0);if(q.length>200)q.shift();
+    }
+    mem.rounds++;mem.lastPeriod=rows[i].period;
+  };
+  for(let i=5;i<start;i++)addOutcome(i);
+  for(let i=start;i<rows.length;i++){
+    const flat=predictAt(rows,bits,i,mem,false);
+    const adaptive=predictAt(rows,bits,i,mem,true);
+    const colour=predictColourAt(rows,i),actual=rows[i].number;
+    if(flat&&adaptive&&colour){
+      const calls=Array.from({length:N_STRAT},(_,id)=>stratCallAt(rows,bits,i,id));
+      samples.push({period:rows[i].period,actual,flat,adaptive,colour,calls});
+    }
+    addOutcome(i);
+  }
+  const windows=[50,100,200].map(size=>{
+    const a=samples.slice(-size),n=a.length;
+    if(!n)return {size,n:0};
+    const rate=fn=>a.filter(fn).length/n;
+    return {
+      size,n,
+      adaptiveBS:rate(x=>x.adaptive.call===sizeOf(x.actual)),
+      flatBS:rate(x=>x.flat.call===sizeOf(x.actual)),
+      exact:rate(x=>x.adaptive.exact===x.actual),
+      top3:rate(x=>x.adaptive.top3.includes(x.actual)),
+      colour:rate(x=>x.colour.base===baseColorOf(x.actual)),
+      violet:rate(x=>x.colour.violetCall===isVioletOf(x.actual)),
+      adaptiveWins:a.filter(x=>x.adaptive.call===sizeOf(x.actual)).length,
+      flatWins:a.filter(x=>x.flat.call===sizeOf(x.actual)).length
+    };
+  });
+  const recent=samples.slice(-200),strategy=Array.from({length:N_STRAT},(_,id)=>{
+    const n=recent.length,h=recent.filter(x=>x.calls[id]===bits[rows.findIndex(r=>r.period===x.period)]).length;
+    return {id,name:STRATS[id],hits:h,total:n,rate:n?h/n:0};
+  }).sort((a,b)=>b.rate-a.rate||a.id-b.id);
+  return {windows,strategy,samples:samples.length};
+}
+
 function render(){
   const tf=state.tf,rows=activeRows(tf),bits=rows.map(r=>r.number>=5?1:0);
   const bL=document.getElementById("scLocal"),bC=document.getElementById("scCloud"),stT=document.getElementById("storyTitle");
@@ -803,19 +868,22 @@ function render(){
 
   const btKey=tf+":"+rows.length+":"+(last?last.period:"");
   if(!state.btCache||state.btCache.key!==btKey){
-    const btSt=Math.max(30,rows.length-25);let btBS=0,btEx=0,btT3=0,btN=0;
-    for(let i=btSt;i<rows.length;i++){
-      const bp=predictAt(rows,bits,i,mem);if(!bp)continue;
-      const act=rows[i].number;
-      if(bp.call===sizeOf(act))btBS++;if(bp.exact===act)btEx++;if(bp.top3.includes(act))btT3++;btN++;
-    }
-    state.btCache={key:btKey,btBS,btEx,btT3,btN};
+    state.btCache={key:btKey,audit:buildWalkForwardAudit(rows,bits,200)};
   }
-  const {btBS,btEx,btT3,btN}=state.btCache;
-  document.getElementById("btBS").textContent=btN?(btBS*100/btN).toFixed(1)+"%":"—";
-  document.getElementById("btExact").textContent=btN?(btEx*100/btN).toFixed(1)+"%":"—";
-  document.getElementById("btTop3").textContent=btN?(btT3*100/btN).toFixed(1)+"%":"—";
-  document.getElementById("btN").textContent=btN;
+  const audit=state.btCache.audit,win200=audit.windows[audit.windows.length-1];
+  const pct=v=>Number.isFinite(v)?(v*100).toFixed(1)+"%":"—";
+  document.getElementById("btBS").textContent=win200?pct(win200.adaptiveBS):"—";
+  document.getElementById("btExact").textContent=win200?pct(win200.exact):"—";
+  document.getElementById("btTop3").textContent=win200?pct(win200.top3):"—";
+  document.getElementById("btN").textContent=win200?win200.n:0;
+  document.getElementById("btFlat").textContent=win200?pct(win200.flatBS):"—";
+  document.getElementById("btColour").textContent=win200?pct(win200.colour):"—";
+  document.getElementById("btViolet").textContent=win200?pct(win200.violet):"—";
+  document.getElementById("btDelta").textContent=win200?((win200.adaptiveBS-win200.flatBS)*100).toFixed(1)+"pp":"—";
+  document.getElementById("btNote").textContent="last "+Math.min(200,audit.samples)+" rounds · no future data";
+  document.getElementById("auditWindowRows").innerHTML=audit.windows.map(w=>'<tr><td>'+w.size+'</td><td>'+pct(w.adaptiveBS)+'</td><td>'+pct(w.flatBS)+'</td><td>'+pct(w.exact)+'</td><td>'+pct(w.top3)+'</td><td>'+pct(w.colour)+'</td><td>'+pct(w.violet)+'</td><td>'+w.n+'</td></tr>').join("");
+  document.getElementById("auditStrategyRows").innerHTML=audit.strategy.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+x.name+'</td><td>'+pct(x.rate)+'</td><td>'+x.total+'</td></tr>').join("");
+  document.getElementById("auditNote").textContent="Strict walk-forward: each target is predicted before its result enters memory. Adaptive uses rolling + lifetime outcomes; flat uses equal strategy reliability. Colour and violet are scored separately. Results are historical, not a guarantee.";
 
   if(rows.length>=40&&btN>0){
     let n1=0,n0=0,runs=1;for(let i=0;i<bits.length;i++){bits[i]?n1++:n0++;if(i>0&&bits[i]!==bits[i-1])runs++;}

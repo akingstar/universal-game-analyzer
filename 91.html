@@ -302,7 +302,7 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
       <details style="margin-top:8px">
         <summary>60 Strategy Walk-Forward Score (last 200)</summary>
         <div class="scroll" style="margin-top:6px">
-          <table><thead><tr><th>Rank</th><th>Strategy</th><th>Hit</th><th>Rounds</th></tr></thead><tbody id="auditStrategyRows"></tbody></table>
+          <table><thead><tr><th>Rank</th><th>Strategy</th><th>Wins</th><th>Misses</th><th>Hit Rate</th></tr></thead><tbody id="auditStrategyRows"></tbody></table>
         </div>
       </details>
     </div>
@@ -884,7 +884,7 @@ function render(){
   document.getElementById("btDelta").textContent=win200?((win200.adaptiveBS-win200.flatBS)*100).toFixed(1)+"pp":"—";
   document.getElementById("btNote").textContent="last "+Math.min(200,audit.samples)+" rounds · no future data";
   document.getElementById("auditWindowRows").innerHTML=audit.windows.map(w=>'<tr><td>'+w.size+'</td><td>'+pct(w.adaptiveBS)+'</td><td>'+pct(w.flatBS)+'</td><td>'+pct(w.exact)+'</td><td>'+pct(w.top3)+'</td><td>'+pct(w.colour)+'</td><td>'+pct(w.violet)+'</td><td>'+w.n+'</td></tr>').join("");
-  document.getElementById("auditStrategyRows").innerHTML=audit.strategy.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+x.name+'</td><td>'+pct(x.rate)+'</td><td>'+x.total+'</td></tr>').join("");
+  document.getElementById("auditStrategyRows").innerHTML=audit.strategy.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+x.name+'</td><td>'+x.hits+'</td><td>'+(x.total-x.hits)+'</td><td>'+pct(x.rate)+'</td></tr>').join("");
   document.getElementById("auditNote").textContent="Strict walk-forward: each target is predicted before its result enters memory. Adaptive uses rolling + lifetime outcomes; flat uses equal strategy reliability. Colour and violet are scored separately. Results are historical, not a guarantee.";
 
   if(rows.length>=40&&btN>0){

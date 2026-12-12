@@ -753,7 +753,7 @@ function settle91(tf,rows,p,liveOk,mem,useLearned=true,reverse=false,preNext3=nu
   }
   if(rows.length){
     const next1=String(BigInt(rows[rows.length-1].period)+1n);
-    for(const[k,e]of Object.entries(map)){if(e&&e.status==="PENDING"&&BigInt(k)>BigInt(next1))delete map[k];}
+    for(const[k,e]of Object.entries(map)){if(!/^\d+$/.test(k)||(e&&e.status==="PENDING"&&BigInt(k)>BigInt(next1)))delete map[k];}
   }
   const rawLean=p?Math.max(p.bsProb,1-p.bsProb):.5;
   if(liveOk&&p&&rows.length&&(!state.skipWeak||rawLean>=.55)){
@@ -942,6 +942,9 @@ async function syncForecastCloud(tf,key,ledger){
     const get=await fetch(url,{cache:"no-store"});
     if(!get.ok)throw new Error("Prediction cloud GET HTTP "+get.status);
     const remote=await get.json()||{},merged={...remote};
+    for(const [period,cloud] of Object.entries(merged)){
+      if(cloud&&cloud.status==="PENDING"&&!ledger[period])delete merged[period];
+    }
     for(const [period,local] of Object.entries(ledger)){
       const cloud=merged[period];
       if(!cloud||cloud.status==="PENDING"&&local.status!=="PENDING"||local.actual!=null&&cloud.actual==null)merged[period]=local;
@@ -1193,7 +1196,7 @@ function render(){
   const isSkipped=Boolean(state.skipWeak&&!lockedCurrent&&Math.max(activeP.bsProb,1-activeP.bsProb)<skipMin);
   document.getElementById("sigBS").textContent=isSkipped?"SKIP":activeP.call;
   document.getElementById("sigBS").className="val "+(isSkipped?"wait":activeP.call==="BIG"?"bigc":"smallc");
-  if(isSkipped){document.getElementById("heroPredNum").textContent="—";document.getElementById("heroPredSize").textContent="SKIP";document.getElementById("heroPredSize").className="chip";}
+  if(isSkipped){document.getElementById("heroPredNum").textContent="—";document.getElementById("heroPredSize").textContent="SKIP";document.getElementById("heroPredSize").className="chip";document.getElementById("heroPredColor").textContent="—";document.getElementById("heroPredColor").className="chip";document.getElementById("heroPredParity").textContent="—";document.getElementById("sigDigit").textContent="—";document.getElementById("sigTop3").textContent="—";}
   document.getElementById("sigDigit").textContent=activeP.exact;
   document.getElementById("sigTop3").textContent=activeP.top3.join(" · ");
   if(pColour){

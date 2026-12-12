@@ -710,7 +710,7 @@ function setMode(md){
 
 function buildWalkForwardAudit(rows,bits,limit=200){
   const start=Math.max(5,rows.length-limit),mem=emptyMem(),samples=[],callCache=new Array(rows.length);
-  for(let i=Math.max(5,start-35);i<rows.length;i++)callCache[i]=Array.from({length:N_STRAT},(_,id)=>stratCallAt(rows,bits,i,id));
+  for(let i=5;i<rows.length;i++)callCache[i]=Array.from({length:N_STRAT},(_,id)=>stratCallAt(rows,bits,i,id));
   const addOutcome=i=>{
     if(i<5||i>=rows.length)return;
     for(let id=0;id<N_STRAT;id++){
@@ -727,7 +727,7 @@ function buildWalkForwardAudit(rows,bits,limit=200){
     const colour=predictColourAt(rows,i),actual=rows[i].number;
     if(flat&&adaptive&&colour){
       const calls=callCache[i];
-      samples.push({period:rows[i].period,actual,flat,adaptive,colour,calls});
+      samples.push({period:rows[i].period,actual,actualBit:bits[i],flat,adaptive,colour,calls});
     }
     addOutcome(i);
   }
@@ -748,7 +748,7 @@ function buildWalkForwardAudit(rows,bits,limit=200){
     };
   });
   const recent=samples.slice(-200),strategy=Array.from({length:N_STRAT},(_,id)=>{
-    const n=recent.length,h=recent.filter(x=>x.calls[id]===bits[rows.findIndex(r=>r.period===x.period)]).length;
+    const n=recent.length,h=recent.filter(x=>x.calls[id]===x.actualBit).length;
     return {id,name:STRATS[id],hits:h,total:n,rate:n?h/n:0};
   }).sort((a,b)=>b.rate-a.rate||a.id-b.id);
   return {windows,strategy,samples:samples.length};

@@ -699,8 +699,8 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   const baseBsProb=ensW*ensProb+patW*patProb;
   // Pure transition-based regime learner (no lagging count bias).
   const regimeStart=Math.max(0,end-20),regimeN=end-regimeStart;
-  let sameN=0,nextBig=0;
-  for(let i=regimeStart+1;i<end;i++){if(bits[i-1]===b1){sameN++;if(bits[i])nextBig++;}}
+  let sameN=0,nextBig=0,regimeFlips=0;
+  for(let i=regimeStart+1;i<end;i++){if(bits[i]!==bits[i-1])regimeFlips++;if(bits[i-1]===b1){sameN++;if(bits[i])nextBig++;}}
   const regimeProb=(nextBig+2)/(sameN+4);
   const baseRegimeWeight=regimeN>=16?.18:regimeN>=8?.12:0;
   const collectiveLossPressure=streakPressure/N_STRAT;

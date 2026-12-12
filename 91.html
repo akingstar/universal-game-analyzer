@@ -493,7 +493,7 @@ function render(){
 async function fetchLive(tf,force){
   if(state.busy[tf])return;state.busy[tf]=true;
   try{
-    const r=await fetch(WORKER+"/?game="+tf+"&ts="+Date.now(),{cache:"no-store"});
+    const r=await fetch(WORKER+"/fast?game="+tf+"&ts="+Date.now(),{cache:"no-store"});
     if(r.ok){
       const d=await r.json();state.meta[tf]=d.meta||null;state.lastLiveAt[tf]=Date.now();
       const fresh=normAsc(d?.data?.list||d?.records||[]);

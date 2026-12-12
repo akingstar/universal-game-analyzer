@@ -1364,6 +1364,23 @@ export default {
       return new Response(null, { headers });
 
     const requestUrl = new URL(request.url);
+    if (request.method === "GET" && requestUrl.pathname.endsWith("/fast")) {
+      const game = requestUrl.searchParams.get("game") === "1m" ? "1m" : "30s";
+      const targetUrl = "https://draw.ar-lottery01.com/WinGo/" +
+        (game === "1m" ? "WinGo_1M" : "WinGo_30S") + "/GetHistoryIssuePage.json?ts=" + Date.now();
+      try {
+        const up = await fetchNoStore(targetUrl, { headers: { "Accept": "application/json" } });
+        if (!up.ok) throw new Error("Upstream HTTP " + up.status);
+        const data = await up.json();
+        const list = Array.isArray(data?.data?.list) ? data.data.list : [];
+        return Response.json({
+          data: { list },
+          meta: { game, stale: false, live: list.length > 0, ageMinutes: 0, source: "fast-direct" }
+        }, { headers });
+      } catch (err) {
+        return Response.json({ ok: false, error: String(err?.message || err) }, { status: 502, headers });
+      }
+    }
     if (request.method === "GET" && requestUrl.pathname.endsWith("/predictions/snapshot")) {
       if ((request.headers.get("Origin") || "") !== ALLOWED)
         return Response.json({ ok: false, error: "Origin not allowed" }, { status: 403, headers });

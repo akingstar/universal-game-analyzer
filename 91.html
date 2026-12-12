@@ -594,7 +594,7 @@ function render(){
   const fp=document.getElementById("feedPill");
   fp.textContent=liveOk?(m&&m.ageMinutes!=null?("LIVE · "+m.ageMinutes+"m"):"LIVE · FAST"):(rows.length?"LOCAL":"SYNC");
   fp.className="pill"+(liveOk?" ok":"");
-  document.getElementById("histCount").textContent=state.mode==="cloud"?("CLOUD · "+rows.length+" · "+state.cloudStatus[tf]):("LOCAL · "+rows.length);document.getElementById("histCount").title=state.mode==="cloud"?(state.cloudError[tf]||"Firebase cloud history "+state.cloudStatus[tf]):"Saved on this device";
+  const cloudCount=(state.cloudHist[tf]||[]).length,localCount=(state.history[tf]||[]).length;document.getElementById("histCount").textContent=state.mode==="cloud"?("CLOUD "+cloudCount+" + LOCAL "+localCount+" = "+rows.length):("LOCAL · "+localCount);document.getElementById("histCount").title=state.mode==="cloud"?(("Firebase records: "+cloudCount+" · Device records: "+localCount+" · Merged unique rounds: "+rows.length+" · Status: "+state.cloudStatus[tf])+(state.cloudError[tf]?" · Error: "+state.cloudError[tf]:"")):"Saved on this device";
 
   const p=predictAt(rows,bits,rows.length,mem);
   const ledger=settle91(mKey,rows,p,liveOk);
@@ -651,7 +651,7 @@ function render(){
     tsc.textContent=p.topStrat.call===1?"BIG":"SMALL";
     tsc.className="chip "+(p.topStrat.call===1?"big":"small");
   }
-  document.getElementById("sigMeta").textContent="Blended B/S "+(p.bsProb*100).toFixed(1)+"% · Top digit score share "+(p.order[0].p*100).toFixed(1)+"% · 55% digit + 45% all 60 strategy ensemble ("+rows.length+" local rounds)";
+  document.getElementById("sigMeta").textContent="Blended B/S "+(p.bsProb*100).toFixed(1)+"% · Top digit score share "+(p.order[0].p*100).toFixed(1)+"% · 55% digit + 45% all 60 strategy ensemble ("+rows.length+(state.mode==="cloud"?" merged cloud + local rounds":" local rounds")+")";
 
   let streak=1;for(let i=bits.length-2;i>=0&&bits[i]===bits[bits.length-1];i--)streak++;
   let alt=0;for(let i=Math.max(1,rows.length-6);i<rows.length;i++)if((rows[i].number%2)!==(rows[i-1].number%2))alt++;

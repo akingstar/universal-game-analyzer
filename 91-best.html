@@ -547,6 +547,19 @@ function patternFusionAt(rows,bits,end){
   let knBig=0,knTotal=0;
   for(let i=Math.max(5,end-260);i<end;i++){let dist=0;for(let k=1;k<=4;k++)if(rows[i-k].number!==rows[end-k].number)dist++;if(dist>2)continue;const w=Math.pow(.48,dist)*Math.pow(.995,end-i);knTotal+=w;if(bits[i])knBig+=w;}
   if(knTotal>=1){const prob=(knBig+2)/(knTotal+4);experts.push({name:"digit KNN",prob,total:knTotal,weight:.14*knTotal/(knTotal+8)});}
+  // Overdue 3-bit completion gap: tracks which completion (BIG vs SMALL) hasn't appeared for longer
+  if(end>=12){
+    let gapB=end-start,gapS=end-start;
+    for(let i=end-1;i>=start+3;i--){
+      if(bits[i-3]===bits[end-3]&&bits[i-2]===bits[end-2]&&bits[i-1]===bits[end-1]){
+        if(bits[i]===1&&gapB===end-start)gapB=end-i;
+        if(bits[i]===0&&gapS===end-start)gapS=end-i;
+        if(gapB<end-start&&gapS<end-start)break;
+      }
+    }
+    const gTot=gapB+gapS;
+    if(gTot>0)experts.push({name:"pattern gap",prob:.5+(gapB-gapS)/(2*gTot)*.35,total:gTot,weight:.12});
+  }
   let weighted=0,totalWeight=0,samples=0;
   for(const e of experts){weighted+=(e.prob-.5)*e.weight;totalWeight+=e.weight;samples+=e.total;}
   const prob=totalWeight?.5+weighted/totalWeight:.5;
@@ -1115,12 +1128,12 @@ function selfCorrectFromLedger(ledger,rows,bits){
   const recent=settled.slice(-8);
   let missBig=0,missSmall=0;
   for(const e of recent){if(e.status==="MISS"){if(e.call==="BIG")missBig++;else missSmall++;}}
-  if(consecMiss>=3){
-    return {shift:0,flip:true,consecMiss,consecMatch:0,reason:"Auto-Flipped ("+consecMiss+"x loss streak; anti-phase inverted)"};
+  if(consecMiss>=2){
+    return {shift:0,flip:true,consecMiss,consecMatch:0,reason:"Auto-Flipped ("+consecMiss+"x miss; early anti-phase inverted, "+lossStreakCount+" clusters)"};
   }
   if(consecMiss===1){
     const dirBias=missSmall-missBig;
-    const shift=Math.abs(dirBias)>=2?(dirBias>0?.03:-.03):(last.call==="BIG"?-.02:.02);
+    const shift=Math.abs(dirBias)>=2?(dirBias>0?.06:-.06):(last.call==="BIG"?-.05:.05);
     return {shift,flip:false,consecMiss,consecMatch:0,reason:"Noticed miss ("+last.call+"→"+sizeOf(last.actual)+", "+(shift>0?"+":"")+(shift*100).toFixed(0)+"% adjust)"};
   }
   const net=missSmall-missBig;

@@ -544,20 +544,27 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
     const acc35=t35?h35/t35:.5,acc12=t12?h12/t12:acc35;
     const acc=.60*acc12+.40*acc35;
     const call=callAt(end,id);
-    const edge=Math.max(0,acc-.48);
     const total=mem.hits[id]+mem.misses[id];
     const lifetime=(mem.hits[id]+1)/(total+2);
     const recent=Array.isArray(mem.recent)&&Array.isArray(mem.recent[id])?mem.recent[id]:[];
-    const r20=recent.slice(-20),r20Rate=(r20.reduce((a,v)=>a+v,0)+4)/(r20.length+8);
-    const recentRate=(recent.reduce((a,v)=>a+v,0)+4)/(recent.length+8);
-    const learned=r20.length>=8?.55*r20Rate+.25*recentRate+.20*lifetime:recent.length>=12?.75*recentRate+.25*lifetime:lifetime;
-    const life=useLearned?learned:(end===rows.length?learned:.5);
-    const w=Math.max(.001,edge*edge*120)*(.35+.65*life);
-    cands.push({call,w,acc});if(call===bits[end-1])agree++;topAcc=Math.max(topAcc,acc);sumAcc+=acc;
-    if(end===rows.length)stratList.push({name:STRATS[id],call,acc,status:acc>=.6?"HOT":acc<=.4?"COLD":"NEUTRAL"});
+    const r12=recent.slice(-12),r20=recent.slice(-20),r40=recent.slice(-40);
+    const rate=(a,prior)=> (a.reduce((v,x)=>v+x,0)+prior)/(a.length+2*prior);
+    const r12Rate=rate(r12,3),r20Rate=rate(r20,4),r40Rate=rate(r40,8);
+    const learned=r20.length>=8?.45*r20Rate+.35*r40Rate+.20*lifetime:r40.length>=12?.75*r40Rate+.25*lifetime:lifetime;
+    // Loss-aware gate: a strategy must show both a current edge and a settled-history edge.
+    // The posterior shrinkage prevents 1-2 lucky calls from dominating the ensemble.
+    const liveLearning=end===rows.length;
+    const effective=liveLearning&&r20.length>=12?.60*learned+.25*r12Rate+.15*acc:acc;
+    const edge=Math.max(0,Math.min(acc,effective)-.50);
+    const life=liveLearning?learned:.5;
+    const support=Math.min(1,r40.length/24);
+    const w=edge*edge*120*(.20+.80*life)*support;
+    cands.push({call,w,acc:effective});if(call===bits[end-1])agree++;topAcc=Math.max(topAcc,effective);sumAcc+=effective;
+    if(end===rows.length)stratList.push({name:STRATS[id],call,acc:effective,windowAcc:acc,losses:r12.length-r12.reduce((a,v)=>a+v,0),status:effective>=.6?"HOT":effective<=.4?"COLD":"NEUTRAL"});
   }
   cands.forEach(c=>{wSum+=c.call*c.w;wTot+=c.w;});
   const ensProb=wTot?wSum/wTot:.5;
+  const activeExperts=cands.filter(c=>c.w>0).length;
   const ensW=chop>=.64?.70:.55,patW=.20,digW=1-ensW-patW;
   const baseBsProb=ensW*ensProb+patW*patProb+digW*dBsProb;
   // Current-regime learner: last 20 settled rounds, softly shrunk to avoid chasing noise.
@@ -584,7 +591,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   const exact=(sideOrder.length?sideOrder[0]:order[0]).d;
   const top3=(sideOrder.length>=3?sideOrder.slice(0,3):order.slice(0,3)).map(x=>x.d);
   return {probs,order,bsProb,baseBsProb,regimeProb,regimeWeight,regimeType,regimeN,regimeFlips,pattern,patternWeight,patternReliability,call,exact,top3,conf:displayScore,last,
-    ensemble:{avgAcc:sumAcc/N_STRAT,topAcc,agree:agree/N_STRAT},stratList:stratList.sort((a,b)=>b.acc-a.acc),topStrat:stratList.slice().sort((a,b)=>b.acc-a.acc)[0]};
+    ensemble:{avgAcc:sumAcc/N_STRAT,topAcc,agree:agree/N_STRAT,activeExperts},stratList:stratList.sort((a,b)=>b.acc-a.acc),topStrat:stratList.slice().sort((a,b)=>b.acc-a.acc)[0]};
 }
 function forecastNext3(rows,bits,mem){
   const simRows=rows.slice(),simBits=bits.slice(),out=[];

@@ -175,6 +175,7 @@ body.dark .bar{background:#263b2b}body.dark .bar i{background:#51d46c}
   <div class="controls">
     <button id="sndBtn" class="btn" onclick="toggleSound()">SOUND</button>
     <button id="themeBtn" class="btn" onclick="toggleTheme()">DARK</button>
+    <button id="reverseBtn" class="btn" onclick="toggleReverse()">NORMAL</button>
     <button class="btn" onclick="fetchLive(state.tf,true)">↻</button>
     <button class="btn" onclick="reset91()">RESET 91</button>
   </div>
@@ -408,8 +409,9 @@ const initH=readJson(HIST_KEY,{});
 const savedModeV2=localStorage.getItem("wingo91_mode_v2");
 const initialMode=savedModeV2==="local"?"local":"cloud";
 try{localStorage.setItem("wingo91_mode_v2",initialMode);localStorage.setItem("wingo91_mode_v1",initialMode);}catch(_){}
-const state={tf:"30s",mode:initialMode,cloudHist:{"30s":[],"1m":[]},cloudAt:{"30s":0,"1m":0},cloudSynced:{"30s":"","1m":""},cloudReady:{"30s":false,"1m":false},cloudStatus:{"30s":"SYNCING","1m":"SYNCING"},cloudError:{"30s":"","1m":""},cloudPushBusy:{"30s":false,"1m":false},predSync:{},sound:false,lastBeep:"",meta:{"30s":null,"1m":null},busy:{"30s":false,"1m":false},archAt:{"30s":0,"1m":0},lastLiveAt:{"30s":0,"1m":0},lastSlot:{"30s":0,"1m":0},history:{"30s":normAsc(initH["30s"]||[]),"1m":normAsc(initH["1m"]||[])}};
+const state={tf:"30s",mode:initialMode,reverse:localStorage.getItem("wingo91_reverse_v1")==="true",cloudHist:{"30s":[],"1m":[]},cloudAt:{"30s":0,"1m":0},cloudSynced:{"30s":"","1m":""},cloudReady:{"30s":false,"1m":false},cloudStatus:{"30s":"SYNCING","1m":"SYNCING"},cloudError:{"30s":"","1m":""},cloudPushBusy:{"30s":false,"1m":false},predSync:{},sound:false,lastBeep:"",meta:{"30s":null,"1m":null},busy:{"30s":false,"1m":false},archAt:{"30s":0,"1m":0},lastLiveAt:{"30s":0,"1m":0},lastSlot:{"30s":0,"1m":0},history:{"30s":normAsc(initH["30s"]||[]),"1m":normAsc(initH["1m"]||[])}};
 
+function toggleReverse(){state.reverse=!state.reverse;try{localStorage.setItem("wingo91_reverse_v1",String(state.reverse));}catch(_){}render();}
 function toggleSound(){state.sound=!state.sound;const b=document.getElementById("sndBtn");b.textContent=state.sound?"SOUND ON":"SOUND";b.className="btn"+(state.sound?" on":"");}
 function beep(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const x=new C(),o=x.createOscillator(),g=x.createGain();o.frequency.value=880;g.gain.value=.06;o.connect(g);g.connect(x.destination);o.start();setTimeout(()=>{o.stop();x.close();},130);}catch(_){}}
 async function reset91(){
@@ -702,10 +704,12 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   return {probs,order,bsProb,baseBsProb,regimeProb,regimeWeight,regimeType,regimeN,regimeFlips,pattern,patternWeight,patternReliability,streakModel,call,exact,top3,conf:displayScore,last,
     ensemble:{avgAcc:sumAcc/N_STRAT,topAcc,agree:agree/N_STRAT,activeExperts},stratList:stratList.sort((a,b)=>b.acc-a.acc),topStrat:stratList.slice().sort((a,b)=>b.acc-a.acc)[0]};
 }
-function forecastNext3(rows,bits,mem,useLearned=true){
+function reversePrediction(p){if(!p)return p;const out={...p,call:p.call==="BIG"?"SMALL":"BIG",exact:9-p.exact,top3:(p.top3||[]).map(d=>9-d),probs:Array.isArray(p.probs)?p.probs.slice().reverse():p.probs,order:Array.isArray(p.order)?p.order.map(x=>({...x,d:9-x.d})).reverse():p.order,bsProb:1-p.bsProb,baseBsProb:1-p.baseBsProb,regimeProb:1-p.regimeProb,pattern:p.pattern?{...p.pattern,prob:1-p.pattern.prob}:p.pattern,streakModel:p.streakModel?{...p.streakModel,prob:1-p.streakModel.prob}:p.streakModel,stratList:Array.isArray(p.stratList)?p.stratList.map(x=>({...x,call:1-x.call})):p.stratList,topStrat:p.topStrat?{...p.topStrat,call:1-p.topStrat.call}:p.topStrat};return out;}
+function reverseColourPrediction(p){return p?{...p,base:p.base==="RED"?"GREEN":"RED",red:p.green,green:p.red,violetCall:!p.violetCall}:p;}
+function forecastNext3(rows,bits,mem,useLearned=true,reverse=false){
   const simRows=rows.slice(),simBits=bits.slice(),out=[];
   for(let h=1;h<=3;h++){
-    const q=predictAt(simRows,simBits,simRows.length,mem,useLearned);
+    const raw=predictAt(simRows,simBits,simRows.length,mem,useLearned),q=reverse?reversePrediction(raw):raw;
     if(!q)break;
     out.push({horizon:h,exact:q.exact,top3:q.top3.slice(),call:q.call,score:q.conf});
     const period=String(BigInt(simRows[simRows.length-1].period)+1n);
@@ -714,7 +718,7 @@ function forecastNext3(rows,bits,mem,useLearned=true){
   }
   return out;
 }
-function settle91(tf,rows,p,liveOk,mem,useLearned=true){
+function settle91(tf,rows,p,liveOk,mem,useLearned=true,reverse=false){
   const all=readJson(LEDGER_KEY,{}),map=all[tf]&&typeof all[tf]==="object"?all[tf]:{};
   const byP=new Map(rows.map(r=>[r.period,r]));
   for(const[k,e]of Object.entries(map)){
@@ -724,7 +728,7 @@ function settle91(tf,rows,p,liveOk,mem,useLearned=true){
     else if(rows.length&&(BigInt(rows[rows.length-1].period)-BigInt(k))>60n)e.status="EXPIRED";
   }
   if(liveOk&&p&&rows.length){
-    const forecasts=forecastNext3(rows,rows.map(r=>r.number>=5?1:0),mem||loadMem(tf),useLearned);
+    const forecasts=forecastNext3(rows,rows.map(r=>r.number>=5?1:0),mem||loadMem(tf),useLearned,reverse);
     forecasts.forEach((fc,index)=>{const target=String(BigInt(rows[rows.length-1].period)+BigInt(index+1));if(!map[target])map[target]={period:target,horizon:index+1,call:fc.call,top3:fc.top3,exact:fc.exact,status:"PENDING"};});
   }
   const keys=Object.keys(map).sort((a,b)=>(BigInt(a)<BigInt(b)?1:-1)).slice(0,300);
@@ -998,7 +1002,7 @@ function render(){
   if(bC)bC.className="btn"+(state.mode==="cloud"?" on":"");
   if(stT)stT.textContent="Why This Prediction? ("+(state.mode==="cloud"?"Cloud":"Local")+" AI)";
   const colourMode=document.getElementById("colourModePill");if(colourMode)colourMode.textContent=state.mode==="cloud"?"CLOUD + LOCAL":"LOCAL ONLY";
-  const mKey=tf+"_"+state.mode;
+  const mKey=tf+"_"+state.mode+(state.reverse?"_reverse":"");
   const historyReady=state.mode!=="cloud"||state.cloudReady[tf];
   // Never seed the cloud learner with the tiny local cache while Firebase is still loading.
   const mem=historyReady?updateLearning(rows,bits,mKey):loadMem(mKey);
@@ -1007,16 +1011,17 @@ function render(){
   const audit=state.btCache.audit,win200=audit.windows[audit.windows.length-1];
   const adaptiveHasEvidence=Boolean(win200&&win200.n>=40&&win200.adaptiveBS>=win200.flatBS);
   const adaptiveRaw=predictAt(rows,bits,rows.length,mem,true),flatRaw=predictAt(rows,bits,rows.length,mem,false);
-  const p=adaptiveHasEvidence?adaptiveRaw:flatRaw;
+  const rawP=adaptiveHasEvidence?adaptiveRaw:flatRaw,p=state.reverse?reversePrediction(rawP):rawP;
   const m=state.meta[tf],liveOk=Boolean(m&&m.stale===false&&m.live===true&&m.signalAllowed===true&&(!Number.isFinite(Number(m.ageMinutes))||Number(m.ageMinutes)<=2));
+  const rb=document.getElementById("reverseBtn");if(rb){rb.textContent=state.reverse?"REVERSE ON":"NORMAL";rb.className="btn"+(state.reverse?" on":"");rb.title=state.reverse?"Predictions are inverted; scored in a separate ledger":"Original predictions and ledger";}
   const fp=document.getElementById("feedPill");
   fp.textContent=liveOk?(m&&m.ageMinutes!=null?("LIVE · "+m.ageMinutes+"m"):"LIVE · FAST"):(rows.length?"LOCAL":"SYNC");
   fp.className="pill"+(liveOk?" ok":"");
   const cloudCount=(state.cloudHist[tf]||[]).length,localCount=(state.history[tf]||[]).length;document.getElementById("histCount").textContent=state.mode==="cloud"?("CLOUD "+cloudCount+" + LOCAL "+localCount+" = "+rows.length):("LOCAL · "+localCount);document.getElementById("histCount").title=state.mode==="cloud"?(("Firebase records: "+cloudCount+" · Device records: "+localCount+" · Merged unique rounds: "+rows.length+" · History: "+state.cloudStatus[tf])+(state.cloudError[tf]?" · Error: "+state.cloudError[tf]:"")):"Saved on this device";
 
-  const pColour=predictColourAt(rows,rows.length);
-  const next3=forecastNext3(rows,bits,mem,adaptiveHasEvidence);
-  const ledger=settle91(mKey,rows,p,liveOk,mem,adaptiveHasEvidence);
+  const rawColour=predictColourAt(rows,rows.length),pColour=state.reverse?reverseColourPrediction(rawColour):rawColour;
+  const next3=forecastNext3(rows,bits,mem,adaptiveHasEvidence,state.reverse);
+  const ledger=settle91(mKey,rows,p,liveOk,mem,adaptiveHasEvidence,state.reverse);
   const next3Body=document.getElementById("next3Rows");
   if(next3Body)next3Body.innerHTML=next3.map((fc,i)=>{const period=String(BigInt(rows[rows.length-1].period)+BigInt(i+1));const entry=ledger[period],shown=entry||fc;const status=entry?(entry.status==="PENDING"?"PENDING":entry.status==="MATCH"?"HIT":entry.status==="MISS"?"MISS":entry.status):"PREVIEW";return '<tr><td>+'+(i+1)+'</td><td class="mono">'+period+'</td><td><b>'+shown.exact+'</b></td><td>'+(shown.top3||fc.top3).join(" · ")+'</td><td>'+shown.call+'</td><td>'+status+'</td></tr>';}).join("")||'<tr><td colspan="6">Not enough history</td></tr>';
   const predSync=state.predSync[mKey],predCloudEl=document.getElementById("predictionCloudStatus");

@@ -415,7 +415,7 @@ function toggleReverse(){state.reverse=!state.reverse;try{localStorage.setItem("
 function toggleSound(){state.sound=!state.sound;const b=document.getElementById("sndBtn");b.textContent=state.sound?"SOUND ON":"SOUND";b.className="btn"+(state.sound?" on":"");}
 function beep(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const x=new C(),o=x.createOscillator(),g=x.createGain();o.frequency.value=880;g.gain.value=.06;o.connect(g);g.connect(x.destination);o.start();setTimeout(()=>{o.stop();x.close();},130);}catch(_){}}
 async function reset91(){
-  const key=state.tf+"_"+state.mode,l=readJson(LEDGER_KEY,{}),c=readJson(COLOR_LEDGER_KEY,{});
+  const key=state.tf+"_"+state.mode+(state.reverse?"_reverse":""),l=readJson(LEDGER_KEY,{}),c=readJson(COLOR_LEDGER_KEY,{});
   const track=state.predSync[key]||(state.predSync[key]={busy:false,signature:"",status:"LOCAL",error:"",lastAttempt:0});
   track.resetting=true;track.resetFailed=false;track.signature="";track.status="RESETTING";track.error="";
   while(track.busy)await new Promise(resolve=>setTimeout(resolve,100));
@@ -1002,10 +1002,10 @@ function render(){
   if(bC)bC.className="btn"+(state.mode==="cloud"?" on":"");
   if(stT)stT.textContent="Why This Prediction? ("+(state.mode==="cloud"?"Cloud":"Local")+" AI)";
   const colourMode=document.getElementById("colourModePill");if(colourMode)colourMode.textContent=state.mode==="cloud"?"CLOUD + LOCAL":"LOCAL ONLY";
-  const mKey=tf+"_"+state.mode+(state.reverse?"_reverse":"");
+  const learnKey=tf+"_"+state.mode,mKey=learnKey+(state.reverse?"_reverse":"");
   const historyReady=state.mode!=="cloud"||state.cloudReady[tf];
   // Never seed the cloud learner with the tiny local cache while Firebase is still loading.
-  const mem=historyReady?updateLearning(rows,bits,mKey):loadMem(mKey);
+  const mem=historyReady?updateLearning(rows,bits,learnKey):loadMem(learnKey);
   const btKey=tf+":"+rows.length+":"+(rows.length?rows[rows.length-1].period:"");
   if(!state.btCache||state.btCache.key!==btKey)state.btCache={key:btKey,audit:buildWalkForwardAudit(rows,bits,200)};
   const audit=state.btCache.audit,win200=audit.windows[audit.windows.length-1];

@@ -183,7 +183,7 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
 </div>
 
 <div class="card">
-  <div class="head"><span class="title">91 Own Accuracy</span><div style="display:flex;align-items:center;gap:6px"><button id="sc24" class="btn on" style="padding:3px 7px;font-size:9px" onclick="setScope('24h')">24H</button><button id="scAll" class="btn" style="padding:3px 7px;font-size:9px" onclick="setScope('all')">ALL</button><span id="histCount" class="mono">0 saved</span></div></div>
+  <div class="head"><span class="title">91 Own Accuracy</span><div style="display:flex;align-items:center;gap:6px"><button id="scLocal" class="btn on" style="padding:3px 7px;font-size:9px" onclick="setMode('local')">LOCAL</button><button id="scCloud" class="btn" style="padding:3px 7px;font-size:9px" onclick="setMode('cloud')">CLOUD</button><span id="histCount" class="mono">0 saved</span></div></div>
   <div class="stats">
     <div class="st"><span class="lbl">91 Win</span><b id="myWin" class="bigc">0</b></div>
     <div class="st"><span class="lbl">91 Loss</span><b id="myLoss" class="smallc">0</b></div>
@@ -266,6 +266,7 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
 
 <script>
 const WORKER="https://quant-wingo-proxy.akingstar205.workers.dev";
+const FB91="https://fuck-u-1fd9c-default-rtdb.firebaseio.com/wingo91/history";
 const HIST_KEY="wingo91_hist_v1",LEDGER_KEY="wingo91_ledger_v1",LEARN_KEY="wingo91_selflearn_v1";
 const STRATS=["Freq-50","Freq-200","Recency-20","EMA-10","Markov-1","Markov-2","Markov-3","Streak-Follow","MeanRev-3","Alternation","Digit-Mean","Parity-Sync","Hot-Cold","Gap-Analysis","Momentum-3","Digit-Transition","Last-Repeat","Last-Avoid","Freq-Skew","Pattern-2","Pattern-3","Weighted-10","Volatility","Long-Reversion","Bayesian-30","Logistic-Trend","Momentum-5","Digit-Gap","Odd-Bias","Even-Bias","Long-Streak-Break","Anti-Markov"];
 
@@ -275,14 +276,23 @@ const sizeOf=n=>n>=5?"BIG":"SMALL";
 const colorOf=n=>n===0?"RED/VIOLET":n===5?"GREEN/VIOLET":n%2===0?"RED":"GREEN";
 
 function normAsc(raw){
-  const arr=Array.isArray(raw)?raw:(raw&&typeof raw==="object"?Object.values(raw):[]);
   const map=new Map();
-  for(const r of arr){
-    if(!r||typeof r!=="object")continue;
-    const p=String(r.period??r.issueNumber??r.issue??"").trim(),nStr=String(r.number??"").trim();
-    if(!/^\d+$/.test(p)||!/^[0-9]$/.test(nStr))continue;
-    const kp=BigInt(p).toString();
-    if(!map.has(kp))map.set(kp,{period:kp,number:Number(nStr)});
+  if(Array.isArray(raw)){
+    for(const r of raw){
+      if(!r||typeof r!=="object")continue;
+      const p=String(r.period??r.issueNumber??r.issue??"").trim(),nStr=String(r.number??"").trim();
+      if(!/^\d+$/.test(p)||!/^[0-9]$/.test(nStr))continue;
+      const kp=BigInt(p).toString();
+      if(!map.has(kp))map.set(kp,{period:kp,number:Number(nStr)});
+    }
+  }else if(raw&&typeof raw==="object"){
+    for(const [k,v] of Object.entries(raw)){
+      const p=typeof v==="object"&&v?String(v.period??v.issueNumber??v.issue??k).trim():String(k).trim();
+      const nStr=typeof v==="object"&&v?String(v.number??"").trim():String(v??"").trim();
+      if(!/^\d+$/.test(p)||!/^[0-9]$/.test(nStr))continue;
+      const kp=BigInt(p).toString();
+      if(!map.has(kp))map.set(kp,{period:kp,number:Number(nStr)});
+    }
   }
   return [...map.values()].sort((a,b)=>(BigInt(a.period)<BigInt(b.period)?-1:1));
 }
@@ -294,7 +304,7 @@ function saveOwnHist(tf,newRows){
 }
 
 const initH=readJson(HIST_KEY,{});
-const state={tf:"30s",scope:localStorage.getItem("wingo91_scope_v1")==="all"?"all":"24h",sound:false,lastBeep:"",meta:{"30s":null,"1m":null},busy:{"30s":false,"1m":false},archAt:{"30s":0,"1m":0},lastLiveAt:{"30s":0,"1m":0},lastSlot:{"30s":0,"1m":0},history:{"30s":normAsc(initH["30s"]||[]),"1m":normAsc(initH["1m"]||[])}};
+const state={tf:"30s",mode:localStorage.getItem("wingo91_mode_v1")==="cloud"?"cloud":"local",cloudHist:{"30s":[],"1m":[]},cloudAt:{"30s":0,"1m":0},cloudSynced:{"30s":"","1m":""},sound:false,lastBeep:"",meta:{"30s":null,"1m":null},busy:{"30s":false,"1m":false},archAt:{"30s":0,"1m":0},lastLiveAt:{"30s":0,"1m":0},lastSlot:{"30s":0,"1m":0},history:{"30s":normAsc(initH["30s"]||[]),"1m":normAsc(initH["1m"]||[])}};
 
 function toggleSound(){state.sound=!state.sound;const b=document.getElementById("sndBtn");b.textContent=state.sound?"SOUND ON":"SOUND";b.className="btn"+(state.sound?" on":"");}
 function beep(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const x=new C(),o=x.createOscillator(),g=x.createGain();o.frequency.value=880;g.gain.value=.06;o.connect(g);g.connect(x.destination);o.start();setTimeout(()=>{o.stop();x.close();},130);}catch(_){}}
@@ -394,28 +404,57 @@ function settle91(tf,rows,p,liveOk){
   all[tf]=trimmed;writeJson(LEDGER_KEY,all);return trimmed;
 }
 
-function scopeRows(tf){
-  const all=state.history[tf]||[];
-  if(state.scope==="all")return all;
-  return all.slice(-(tf==="1m"?1440:2880));
+function activeRows(tf){
+  const loc=state.history[tf]||[];
+  if(state.mode==="cloud"&&state.cloudHist[tf]&&state.cloudHist[tf].length){
+    return normAsc([...state.cloudHist[tf],...loc]);
+  }
+  return loc;
 }
-function setScope(sc){
-  state.scope=sc==="all"?"all":"24h";
-  try{localStorage.setItem("wingo91_scope_v1",state.scope);}catch(_){}
+async function fetchCloud91(tf,force){
+  const now=Date.now();
+  if(!force&&now-state.cloudAt[tf]<10000&&state.cloudHist[tf].length)return;
+  state.cloudAt[tf]=now;
+  try{
+    const r=await fetch(FB91+"/"+tf+".json",{cache:"no-store"});
+    if(r.ok){
+      const d=await r.json();
+      if(d&&typeof d==="object"){
+        state.cloudHist[tf]=normAsc(d);
+        if(tf===state.tf&&state.mode==="cloud")render();
+      }
+    }
+  }catch(_){}
+}
+function pushCloud91(tf,fresh){
+  if(!fresh||!fresh.length)return;
+  const lastP=fresh[fresh.length-1].period;
+  if(state.cloudSynced[tf]===lastP)return;
+  const patch={};
+  const slice=state.cloudSynced[tf]?fresh.filter(r=>BigInt(r.period)>BigInt(state.cloudSynced[tf])):fresh;
+  if(!slice.length){state.cloudSynced[tf]=lastP;return;}
+  slice.forEach(r=>{patch[r.period]=r.number;});
+  state.cloudSynced[tf]=lastP;
+  fetch(FB91+"/"+tf+".json",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch)}).catch(()=>{});
+}
+function setMode(md){
+  state.mode=md==="cloud"?"cloud":"local";
+  try{localStorage.setItem("wingo91_mode_v1",state.mode);}catch(_){}
+  if(state.mode==="cloud")fetchCloud91(state.tf,true);
   render();
 }
 function render(){
-  const tf=state.tf,allRows=state.history[tf]||[],rows=scopeRows(tf),bits=rows.map(r=>r.number>=5?1:0);
-  const b24=document.getElementById("sc24"),bAll=document.getElementById("scAll"),stT=document.getElementById("storyTitle");
-  if(b24)b24.className="btn"+(state.scope==="24h"?" on":"");
-  if(bAll)bAll.className="btn"+(state.scope==="all"?" on":"");
-  if(stT)stT.textContent="Why This Prediction? ("+(state.scope==="all"?"All-Time":"24H")+" Local AI)";
+  const tf=state.tf,rows=activeRows(tf),bits=rows.map(r=>r.number>=5?1:0);
+  const bL=document.getElementById("scLocal"),bC=document.getElementById("scCloud"),stT=document.getElementById("storyTitle");
+  if(bL)bL.className="btn"+(state.mode==="local"?" on":"");
+  if(bC)bC.className="btn"+(state.mode==="cloud"?" on":"");
+  if(stT)stT.textContent="Why This Prediction? ("+(state.mode==="cloud"?"Cloud":"Local")+" AI)";
   const mem=updateLearning(rows,bits,tf);
   const m=state.meta[tf],liveOk=Boolean((m&&m.stale===false&&m.live===true)||(state.lastLiveAt[tf]&&Date.now()-state.lastLiveAt[tf]<25000));
   const fp=document.getElementById("feedPill");
   fp.textContent=liveOk?(m&&m.ageMinutes!=null?("LIVE · "+m.ageMinutes+"m"):"LIVE · FAST"):(rows.length?"LOCAL":"SYNC");
   fp.className="pill"+(liveOk?" ok":"");
-  document.getElementById("histCount").textContent=(state.scope==="all"?"ALL · "+allRows.length:"24H · "+rows.length+"/"+allRows.length);
+  document.getElementById("histCount").textContent=(state.mode==="cloud"?"CLOUD · ":"LOCAL · ")+rows.length;
 
   const p=predictAt(rows,bits,rows.length,mem);
   const ledger=settle91(tf,rows,p,liveOk);
@@ -537,7 +576,7 @@ async function fetchLive(tf,force){
       }
       const d=await r.json();state.meta[tf]=d.meta||null;state.lastLiveAt[tf]=Date.now();
       const fresh=normAsc(d?.data?.list||d?.records||[]);
-      if(fresh.length)state.history[tf]=saveOwnHist(tf,fresh);
+      if(fresh.length){state.history[tf]=saveOwnHist(tf,fresh);pushCloud91(tf,fresh);}
       if(tf===state.tf)render();
     }
   }catch(_){}finally{
@@ -571,13 +610,13 @@ function tick(){
   else if(rawNow-state.lastLiveAt[tf]>(rem<=4||rem>=iv/1000-5?2500:4000)){fetchLive(tf);}
 }
 
-function setTf(tf){state.tf=tf;document.getElementById("t30").className="tab"+(tf==="30s"?" on":"");document.getElementById("t1m").className="tab"+(tf==="1m"?" on":"");render();fetchLive(tf);}
+function setTf(tf){state.tf=tf;document.getElementById("t30").className="tab"+(tf==="30s"?" on":"");document.getElementById("t1m").className="tab"+(tf==="1m"?" on":"");render();fetchLive(tf);if(state.mode==="cloud")fetchCloud91(tf,false);}
 function applyTheme(t){const d=t==="dark";document.body.classList.toggle("dark",d);const b=document.getElementById("themeBtn");if(b)b.textContent=d?"LIGHT":"DARK";writeJson("wingo91_theme",d?"dark":"light");}
 function toggleTheme(){applyTheme(document.body.classList.contains("dark")?"light":"dark");}
 applyTheme((()=>{try{return JSON.parse(localStorage.getItem("wingo91_theme")||'"light"');}catch(_){return"light";}})());
 render();setInterval(()=>{if(!document.hidden)tick();},1000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();fetchLive(state.tf);}});
-tick();fetchLive("30s");fetchLive("1m");
+tick();fetchLive("30s");fetchLive("1m");if(state.mode==="cloud")fetchCloud91(state.tf,true);
 </script>
 </body>
 </html>

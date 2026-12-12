@@ -187,6 +187,20 @@ body.dark .bar{background:#263b2b}body.dark .bar i{background:#51d46c}
   <button id="t1m" class="tab" onclick="setTf('1m')">WinGo 1m</button>
 </div>
 
+<div class="card">
+  <div class="head"><span class="title">91 Next Estimate</span><span id="edgeBadge" class="pill">SYNCING</span></div>
+  <div class="siggrid">
+    <div class="sigbox"><div class="lbl">Big / Small</div><div id="sigBS" class="val wait">—</div></div>
+    <div class="sigbox"><div class="lbl">Exact</div><div id="sigDigit" class="val cy">—</div></div>
+    <div class="sigbox"><div class="lbl">Top-3</div><div id="sigTop3" class="val pu" style="font-size:14px">—</div></div>
+  </div>
+  <div id="topStratBox" class="meta" style="margin-top:7px;display:flex;justify-content:space-between;align-items:center;gap:8px">
+    <span><b style="color:var(--cyan)">TOP STRATEGY · RECENT:</b> <span id="topStratName">—</span> (<span id="topStratAcc">0.0%</span>)</span>
+    <span id="topStratCall" class="chip">—</span>
+  </div>
+  <div id="sigMeta" class="meta">Loading instant local history & 60-strategy ensemble...</div>
+</div>
+
 <div class="card hero">
   <div class="head"><span class="title">Latest Result</span><span id="feedPill" class="pill">SYNC</span></div>
   <div class="main">
@@ -223,20 +237,6 @@ body.dark .bar{background:#263b2b}body.dark .bar i{background:#51d46c}
       <tbody id="topRows"></tbody>
     </table>
   </div>
-</div>
-
-<div class="card">
-  <div class="head"><span class="title">91 Next Estimate</span><span id="edgeBadge" class="pill">SYNCING</span></div>
-  <div class="siggrid">
-    <div class="sigbox"><div class="lbl">Big / Small</div><div id="sigBS" class="val wait">—</div></div>
-    <div class="sigbox"><div class="lbl">Exact</div><div id="sigDigit" class="val cy">—</div></div>
-    <div class="sigbox"><div class="lbl">Top-3</div><div id="sigTop3" class="val pu" style="font-size:14px">—</div></div>
-  </div>
-  <div id="topStratBox" class="meta" style="margin-top:7px;display:flex;justify-content:space-between;align-items:center;gap:8px">
-    <span><b style="color:var(--cyan)">TOP STRATEGY · RECENT:</b> <span id="topStratName">—</span> (<span id="topStratAcc">0.0%</span>)</span>
-    <span id="topStratCall" class="chip">—</span>
-  </div>
-  <div id="sigMeta" class="meta">Loading instant local history & 60-strategy ensemble...</div>
 </div>
 
 <div class="card">
@@ -566,6 +566,40 @@ function patternFusionAt(rows,bits,end,fullHistory=true){
       }
     }
   }
+  // Last-appearance comparison for current running Digit sequence (2d/3d) and B/S sequence (4b)
+  let lastMatchNote="";
+  if(end>=10){
+    let dAgo=0,dNext=-1,dLen=2;
+    for(let i=end-1;i>=start+3;i--){
+      if(rows[i-3].number===rows[end-3].number&&rows[i-2].number===rows[end-2].number&&rows[i-1].number===rows[end-1].number){
+        dAgo=end-i;dNext=rows[i].number;dLen=3;break;
+      }
+    }
+    if(!dAgo){
+      for(let i=end-1;i>=start+2;i--){
+        if(rows[i-2].number===rows[end-2].number&&rows[i-1].number===rows[end-1].number){
+          dAgo=end-i;dNext=rows[i].number;dLen=2;break;
+        }
+      }
+    }
+    let bAgo=0,bNext=-1;
+    for(let i=end-1;i>=start+4;i--){
+      if(bits[i-4]===bits[end-4]&&bits[i-3]===bits[end-3]&&bits[i-2]===bits[end-2]&&bits[i-1]===bits[end-1]){
+        bAgo=end-i;bNext=bits[i];break;
+      }
+    }
+    if(dAgo&&dNext>=0){
+      const dBit=dNext>=5?1:0;
+      experts.push({name:"last digit match",prob:dBit?.68:.32,total:dLen*2,weight:.12});
+    }
+    if(bAgo&&bNext>=0){
+      experts.push({name:"last bs match",prob:bNext?.64:.36,total:4,weight:.10});
+    }
+    const parts=[];
+    if(bAgo)parts.push("B/S 4b ("+bAgo+"x ago→"+(bNext?"BIG":"SMALL")+")");
+    if(dAgo)parts.push("Digit "+dLen+"d ("+dAgo+"x ago→"+dNext+" "+(dNext>=5?"BIG":"SMALL")+")");
+    if(parts.length)lastMatchNote="Last Same: "+parts.join(" · ");
+  }
   // Overdue 3-bit completion gap: tracks which completion (BIG vs SMALL) hasn't appeared for longer
   if(end>=12){
     let gapB=end-start,gapS=end-start;
@@ -586,7 +620,7 @@ function patternFusionAt(rows,bits,end,fullHistory=true){
   for(let i=Math.max(3,start);i<end;i++){const k=(bits[i-2]?"B":"S")+"-"+(bits[i-1]?"B":"S")+"-"+(bits[i]?"B":"S");p3Counts[k]=(p3Counts[k]||0)+1;}
   const p3Rank=Object.entries(p3Counts).sort((a,b)=>b[1]-a[1]);
   const patternSummary=p3Rank.length>=3?("Most: "+p3Rank[0][0]+" ("+p3Rank[0][1]+"x) · Mid: "+p3Rank[Math.floor(p3Rank.length/2)][0]+" ("+p3Rank[Math.floor(p3Rank.length/2)][1]+"x) · Least: "+p3Rank[p3Rank.length-1][0]+" ("+p3Rank[p3Rank.length-1][1]+"x)"):"";
-  return {prob:Math.max(.02,Math.min(.98,prob)),samples,experts:experts.length,call:prob>=.5?1:0,patternSummary,autoRule};
+  return {prob:Math.max(.02,Math.min(.98,prob)),samples,experts:experts.length,call:prob>=.5?1:0,patternSummary,autoRule,lastMatchNote};
 }
 function emptyMem(){return {hits:new Array(N_STRAT).fill(0),misses:new Array(N_STRAT).fill(0),recent:Array.from({length:N_STRAT},()=>[]),lastPeriod:"",rounds:0,patternVersion:0,patternHits:0,patternMisses:0,patternRecent:[],patternLastPeriod:""};}
 function loadMem(tf){
@@ -1402,7 +1436,7 @@ function render(){
   const bestId=mem.hits.map((h,id)=>({id,a:(h+1)/(h+mem.misses[id]+2)})).sort((a,b)=>b.a-a.a)[0];
   const misses=Object.values(ledger).filter(x=>x&&x.status==="MISS").slice(0,2);
   const mNote=misses.length?"Recent 91 misses: "+misses.map(x=>x.period.slice(-4)+" ("+x.call+"→"+sizeOf(x.actual)+")").join(", ")+".":"";
-  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+(p.pattern&&p.pattern.patternSummary?". "+p.pattern.patternSummary:"")+(p.pattern&&p.pattern.autoRule?". "+p.pattern.autoRule:"")+".<br><b>2. 60-strategy ensemble:</b> Best lifetime-learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" settled rounds). Recent Top Strategy above uses a separate 12/35-round score. Pattern Fusion AI: <b>"+(p.pattern.prob*100).toFixed(1)+"% BIG-side score</b> · "+p.pattern.experts+" pattern families · "+p.pattern.samples.toFixed(0)+" weighted matches · online hit rate "+patternRate+" ("+patternN+" calls) · blend "+(p.patternWeight*100).toFixed(1)+"%. Active locked call: <b>"+activeP.call+"</b>, Exact <b>"+activeP.exact+"</b> (Top-3: "+activeP.top3.join(",")+").<br><b>3. Colour model:</b> <b>"+(pColour?pColour.base:"—")+"</b> · Violet "+(pColour?(pColour.violet*100).toFixed(1):"—")+"%. Colour accuracy is tracked separately.<br><b>4. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight."+(sc.reason?" <b>"+sc.reason+".</b>":"");
+  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+(p.pattern&&p.pattern.patternSummary?". "+p.pattern.patternSummary:"")+(p.pattern&&p.pattern.autoRule?". "+p.pattern.autoRule:"")+(p.pattern&&p.pattern.lastMatchNote?". "+p.pattern.lastMatchNote:"")+".<br><b>2. 60-strategy ensemble:</b> Best lifetime-learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" settled rounds). Recent Top Strategy above uses a separate 12/35-round score. Pattern Fusion AI: <b>"+(p.pattern.prob*100).toFixed(1)+"% BIG-side score</b> · "+p.pattern.experts+" pattern families · "+p.pattern.samples.toFixed(0)+" weighted matches · online hit rate "+patternRate+" ("+patternN+" calls) · blend "+(p.patternWeight*100).toFixed(1)+"%. Active locked call: <b>"+activeP.call+"</b>, Exact <b>"+activeP.exact+"</b> (Top-3: "+activeP.top3.join(",")+").<br><b>3. Colour model:</b> <b>"+(pColour?pColour.base:"—")+"</b> · Violet "+(pColour?(pColour.violet*100).toFixed(1):"—")+"%. Colour accuracy is tracked separately.<br><b>4. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight."+(sc.reason?" <b>"+sc.reason+".</b>":"");
 }
 
 function sNow(){return Date.now()+(state.clockOffset||0);}

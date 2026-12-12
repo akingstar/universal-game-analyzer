@@ -365,7 +365,7 @@ const state={tf:"30s",mode:localStorage.getItem("wingo91_mode_v1")==="cloud"?"cl
 
 function toggleSound(){state.sound=!state.sound;const b=document.getElementById("sndBtn");b.textContent=state.sound?"SOUND ON":"SOUND";b.className="btn"+(state.sound?" on":"");}
 function beep(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const x=new C(),o=x.createOscillator(),g=x.createGain();o.frequency.value=880;g.gain.value=.06;o.connect(g);g.connect(x.destination);o.start();setTimeout(()=>{o.stop();x.close();},130);}catch(_){}}
-function reset91(){const key=state.tf,l=readJson(LEDGER_KEY,{}),c=readJson(COLOR_LEDGER_KEY,{});l[key]={};c[key]={};writeJson(LEDGER_KEY,l);writeJson(COLOR_LEDGER_KEY,c);state.btCache=null;render();}
+function reset91(){const key=state.tf+"_"+state.mode,l=readJson(LEDGER_KEY,{}),c=readJson(COLOR_LEDGER_KEY,{});l[key]={};c[key]={};writeJson(LEDGER_KEY,l);writeJson(COLOR_LEDGER_KEY,c);state.btCache=null;render();}
 
 function stratCallAt(rows,bits,end,id){
   const n=end;if(n<5)return 0;

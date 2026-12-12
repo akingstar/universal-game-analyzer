@@ -918,7 +918,9 @@ function render(){
   if(stT)stT.textContent="Why This Prediction? ("+(state.mode==="cloud"?"Cloud":"Local")+" AI)";
   const colourMode=document.getElementById("colourModePill");if(colourMode)colourMode.textContent=state.mode==="cloud"?"CLOUD + LOCAL":"LOCAL ONLY";
   const mKey=tf+"_"+state.mode;
-  const mem=updateLearning(rows,bits,mKey);
+  const historyReady=state.mode!=="cloud"||state.cloudReady[tf];
+  // Never seed the cloud learner with the tiny local cache while Firebase is still loading.
+  const mem=historyReady?updateLearning(rows,bits,mKey):loadMem(mKey);
   const m=state.meta[tf],liveOk=Boolean(m&&m.stale===false&&m.live===true&&(!Number.isFinite(Number(m.ageMinutes))||Number(m.ageMinutes)<=2));
   const fp=document.getElementById("feedPill");
   fp.textContent=liveOk?(m&&m.ageMinutes!=null?("LIVE · "+m.ageMinutes+"m"):"LIVE · FAST"):(rows.length?"LOCAL":"SYNC");

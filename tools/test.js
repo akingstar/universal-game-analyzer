@@ -2190,6 +2190,9 @@ function testWorkerFetchHandler() {
     "Fast feed must not mark non-empty but unconfirmed data as live");
   assert.doesNotMatch(fast, /live: list\.length > 0/,
     "A non-empty payload alone must never bypass freshness verification");
+  const deploy=fs.readFileSync(path.join(root,".github/workflows/deploy-worker.yml"),"utf8");
+  assert.match(deploy, /base \+ "\/fast\?game=" \+ game/,
+    "Worker deployment smoke test must verify the browser fast route for both timeframes");
 }
 
 function testPatternMatch() {

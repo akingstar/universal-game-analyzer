@@ -547,6 +547,25 @@ function patternFusionAt(rows,bits,end){
   let knBig=0,knTotal=0;
   for(let i=Math.max(5,end-260);i<end;i++){let dist=0;for(let k=1;k<=4;k++)if(rows[i-k].number!==rows[end-k].number)dist++;if(dist>2)continue;const w=Math.pow(.48,dist)*Math.pow(.995,end-i);knTotal+=w;if(bits[i])knBig+=w;}
   if(knTotal>=1){const prob=(knBig+2)/(knTotal+4);experts.push({name:"digit KNN",prob,total:knTotal,weight:.14*knTotal/(knTotal+8)});}
+  // Auto-discovered repeating 4-bit/5-bit B/S pattern rule (>=6 occurrences & >=62% directional hit)
+  let autoRule="";
+  for(const k of [5,4]){
+    if(end<k+12)continue;
+    let mBig=0,mTot=0;
+    for(let i=Math.max(k,start);i<end;i++){
+      let ok=true;for(let j=1;j<=k;j++)if(bits[i-j]!==bits[end-j]){ok=false;break;}
+      if(ok){mTot++;if(bits[i])mBig++;}
+    }
+    if(mTot>=6){
+      const r=mBig/mTot;
+      if(r>=.62||r<=.38){
+        const pat=bits.slice(end-k,end).map(b=>b?"B":"S").join("-");
+        const side=r>=.5?"BIG":"SMALL",pct=Math.round((r>=.5?r:1-r)*100);
+        experts.push({name:"auto rule "+k+"b",prob:(mBig+1.5)/(mTot+3),total:mTot,weight:.22*Math.min(1,mTot/14)});
+        if(!autoRule)autoRule="Auto-Rule: "+pat+" → "+side+" ("+pct+"% / "+mTot+"x)";
+      }
+    }
+  }
   // Overdue 3-bit completion gap: tracks which completion (BIG vs SMALL) hasn't appeared for longer
   if(end>=12){
     let gapB=end-start,gapS=end-start;
@@ -567,7 +586,7 @@ function patternFusionAt(rows,bits,end){
   for(let i=Math.max(3,start);i<end;i++){const k=(bits[i-2]?"B":"S")+"-"+(bits[i-1]?"B":"S")+"-"+(bits[i]?"B":"S");p3Counts[k]=(p3Counts[k]||0)+1;}
   const p3Rank=Object.entries(p3Counts).sort((a,b)=>b[1]-a[1]);
   const patternSummary=p3Rank.length>=3?("Most: "+p3Rank[0][0]+" ("+p3Rank[0][1]+"x) · Mid: "+p3Rank[Math.floor(p3Rank.length/2)][0]+" ("+p3Rank[Math.floor(p3Rank.length/2)][1]+"x) · Least: "+p3Rank[p3Rank.length-1][0]+" ("+p3Rank[p3Rank.length-1][1]+"x)"):"";
-  return {prob:Math.max(.02,Math.min(.98,prob)),samples,experts:experts.length,call:prob>=.5?1:0,patternSummary};
+  return {prob:Math.max(.02,Math.min(.98,prob)),samples,experts:experts.length,call:prob>=.5?1:0,patternSummary,autoRule};
 }
 function emptyMem(){return {hits:new Array(N_STRAT).fill(0),misses:new Array(N_STRAT).fill(0),recent:Array.from({length:N_STRAT},()=>[]),lastPeriod:"",rounds:0,patternVersion:0,patternHits:0,patternMisses:0,patternRecent:[],patternLastPeriod:""};}
 function loadMem(tf){
@@ -1383,7 +1402,7 @@ function render(){
   const bestId=mem.hits.map((h,id)=>({id,a:(h+1)/(h+mem.misses[id]+2)})).sort((a,b)=>b.a-a.a)[0];
   const misses=Object.values(ledger).filter(x=>x&&x.status==="MISS").slice(0,2);
   const mNote=misses.length?"Recent 91 misses: "+misses.map(x=>x.period.slice(-4)+" ("+x.call+"→"+sizeOf(x.actual)+")").join(", ")+".":"";
-  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+(p.pattern&&p.pattern.patternSummary?". "+p.pattern.patternSummary:"")+".<br><b>2. 60-strategy ensemble:</b> Best lifetime-learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" settled rounds). Recent Top Strategy above uses a separate 12/35-round score. Pattern Fusion AI: <b>"+(p.pattern.prob*100).toFixed(1)+"% BIG-side score</b> · "+p.pattern.experts+" pattern families · "+p.pattern.samples.toFixed(0)+" weighted matches · online hit rate "+patternRate+" ("+patternN+" calls) · blend "+(p.patternWeight*100).toFixed(1)+"%. Active locked call: <b>"+activeP.call+"</b>, Exact <b>"+activeP.exact+"</b> (Top-3: "+activeP.top3.join(",")+").<br><b>3. Colour model:</b> <b>"+(pColour?pColour.base:"—")+"</b> · Violet "+(pColour?(pColour.violet*100).toFixed(1):"—")+"%. Colour accuracy is tracked separately.<br><b>4. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight."+(sc.reason?" <b>"+sc.reason+".</b>":"");
+  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+(p.pattern&&p.pattern.patternSummary?". "+p.pattern.patternSummary:"")+(p.pattern&&p.pattern.autoRule?". "+p.pattern.autoRule:"")+".<br><b>2. 60-strategy ensemble:</b> Best lifetime-learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" settled rounds). Recent Top Strategy above uses a separate 12/35-round score. Pattern Fusion AI: <b>"+(p.pattern.prob*100).toFixed(1)+"% BIG-side score</b> · "+p.pattern.experts+" pattern families · "+p.pattern.samples.toFixed(0)+" weighted matches · online hit rate "+patternRate+" ("+patternN+" calls) · blend "+(p.patternWeight*100).toFixed(1)+"%. Active locked call: <b>"+activeP.call+"</b>, Exact <b>"+activeP.exact+"</b> (Top-3: "+activeP.top3.join(",")+").<br><b>3. Colour model:</b> <b>"+(pColour?pColour.base:"—")+"</b> · Violet "+(pColour?(pColour.violet*100).toFixed(1):"—")+"%. Colour accuracy is tracked separately.<br><b>4. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight."+(sc.reason?" <b>"+sc.reason+".</b>":"");
 }
 
 function sNow(){return Date.now()+(state.clockOffset||0);}

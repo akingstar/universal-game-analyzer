@@ -2384,7 +2384,7 @@ function test91WalkForwardAudit() {
   assert.match(match[1], /function settle91\(tf,rows,p,liveOk,mem,useLearned=true,reverse=false\)/, "Saved forecast ledger must accept the selected model");
   assert.match(match[1], /forecastNext3\(rows,rows\.map\(r=>r\.number>=5\?1:0\),mem\|\|loadMem\(tf\),useLearned,reverse\)/, "Saved forecasts must use the same evidence-selected model as the live forecasts");
   assert.match(match[1], /settle91\(mKey,rows,p,liveOk,mem,adaptiveHasEvidence,state\.reverse\)/, "Settlement must persist forecasts using the active model selection");
-  assert.match(match[1], /const ledger=settle91\(mKey,rows,p,liveOk,mem,adaptiveHasEvidence\);[\s\S]{0,220}const entry=ledger\[period\],shown=entry\|\|fc/, "Forecast table must render from the same locked ledger, learner memory and selected model as the active prediction");
+  assert.ok(match[1].includes("const ledger=settle91(mKey,rows,p,liveOk,mem,adaptiveHasEvidence,state.reverse);")&&match[1].includes("const entry=ledger[period],shown=entry||fc"), "Forecast table must render from the same locked normal or reverse ledger");
   assert.match(match[1], /forecasts\.forEach\(\(fc,index\)=>\{const target=String\(BigInt\(rows\[rows\.length-1\]\.period\)\+BigInt\(index\+1\)\)/, "Each forecast horizon must be saved against its own target period");
   assert.match(html, /id="next3Rows"/, "91 must display the upcoming three period forecasts");
   assert.match(match[1], /function buildWalkForwardAudit\(rows,bits,limit=200\)/,

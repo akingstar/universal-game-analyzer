@@ -360,7 +360,7 @@ function saveOwnHist(tf,newRows){
 }
 
 const initH=readJson(HIST_KEY,{});
-const state={tf:"30s",mode:localStorage.getItem("wingo91_mode_v1")==="cloud"?"cloud":"local",cloudHist:{"30s":[],"1m":[]},cloudAt:{"30s":0,"1m":0},cloudSynced:{"30s":"","1m":""},cloudReady:{"30s":false,"1m":false},cloudStatus:{"30s":"SYNCING","1m":"SYNCING"},cloudError:{"30s":"","1m":""},cloudPushBusy:{"30s":false,"1m":false},sound:false,lastBeep:"",meta:{"30s":null,"1m":null},busy:{"30s":false,"1m":false},archAt:{"30s":0,"1m":0},lastLiveAt:{"30s":0,"1m":0},lastSlot:{"30s":0,"1m":0},history:{"30s":normAsc(initH["30s"]||[]),"1m":normAsc(initH["1m"]||[])}};
+const state={tf:"30s",mode:localStorage.getItem("wingo91_mode_v1")==="cloud"?"cloud":"local",cloudHist:{"30s":[],"1m":[]},cloudAt:{"30s":0,"1m":0},cloudSynced:{"30s":"","1m":""},cloudReady:{"30s":false,"1m":false},cloudStatus:{"30s":"SYNCING","1m":"SYNCING"},cloudError:{"30s":"","1m":""},cloudPushBusy:{"30s":false,"1m":false},predSync:{},sound:false,lastBeep:"",meta:{"30s":null,"1m":null},busy:{"30s":false,"1m":false},archAt:{"30s":0,"1m":0},lastLiveAt:{"30s":0,"1m":0},lastSlot:{"30s":0,"1m":0},history:{"30s":normAsc(initH["30s"]||[]),"1m":normAsc(initH["1m"]||[])}};
 
 function toggleSound(){state.sound=!state.sound;const b=document.getElementById("sndBtn");b.textContent=state.sound?"SOUND ON":"SOUND";b.className="btn"+(state.sound?" on":"");}
 function beep(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const x=new C(),o=x.createOscillator(),g=x.createGain();o.frequency.value=880;g.gain.value=.06;o.connect(g);g.connect(x.destination);o.start();setTimeout(()=>{o.stop();x.close();},130);}catch(_){}}
@@ -603,7 +603,7 @@ function settle91(tf,rows,p,liveOk){
   for(const[k,e]of Object.entries(map)){
     if(!e||e.status!=="PENDING")continue;
     const act=byP.get(k);
-    if(act){e.actual=act.number;e.status=e.call===sizeOf(act.number)?"MATCH":"MISS";e.top3Hit=Array.isArray(e.top3)&&e.top3.includes(act.number);}
+    if(act){e.actual=act.number;e.bsHit=e.call===sizeOf(act.number);e.exactHit=e.exact===act.number;e.status=e.bsHit?"MATCH":"MISS";e.top3Hit=Array.isArray(e.top3)&&e.top3.includes(act.number);}
     else if(rows.length&&(BigInt(rows[rows.length-1].period)-BigInt(k))>60n)e.status="EXPIRED";
   }
   if(liveOk&&p&&rows.length){
@@ -782,6 +782,40 @@ async function pushCloud91(tf,fresh){
     if(tf===state.tf)render();
   }finally{state.cloudPushBusy[tf]=false;}
 }
+async function syncForecastCloud(tf,key,ledger){
+  if(!ledger||!Object.keys(ledger).length)return;
+  const slot=key,track=state.predSync[slot]||(state.predSync[slot]={busy:false,signature:"",status:"LOCAL",error:""});
+  const signature=JSON.stringify(ledger);
+  if(track.busy||track.signature===signature)return;
+  track.busy=true;track.status="SYNCING";
+  const url=FB91.slice(0,FB91.lastIndexOf("/history"))+"/predictions/"+encodeURIComponent(key)+".json";
+  try{
+    const get=await fetch(url,{cache:"no-store"});
+    if(!get.ok)throw new Error("Prediction cloud GET HTTP "+get.status);
+    const remote=await get.json()||{},merged={...remote};
+    for(const [period,local] of Object.entries(ledger)){
+      const cloud=merged[period];
+      if(!cloud||cloud.status==="PENDING"&&local.status!=="PENDING"||local.actual!=null&&cloud.actual==null)merged[period]=local;
+      else if(cloud.actual!=null&&local.actual==null)merged[period]=cloud;
+    }
+    const keys=Object.keys(merged).sort((a,b)=>BigInt(a)<BigInt(b)?1:-1).slice(0,300),trimmed={};
+    for(const period of keys)trimmed[period]=merged[period];
+    const patch=await fetch(url,{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(trimmed),cache:"no-store"});
+    if(!patch.ok)throw new Error("Prediction cloud PATCH HTTP "+patch.status);
+    const verify=await fetch(url,{cache:"no-store"});
+    if(!verify.ok)throw new Error("Prediction cloud verify HTTP "+verify.status);
+    const saved=await verify.json()||{};
+    for(const period of Object.keys(trimmed)){
+      if(!saved[period]||saved[period].status!==trimmed[period].status||saved[period].exact!==trimmed[period].exact)
+        throw new Error("Prediction cloud readback mismatch at "+period);
+    }
+    const all=readJson(LEDGER_KEY,{});all[key]=trimmed;writeJson(LEDGER_KEY,all);
+    track.signature=JSON.stringify(trimmed);track.status="SYNCED";track.error="";
+  }catch(err){
+    track.status="ERROR";track.error=String(err&&err.message||err||"Prediction cloud sync failed");
+    console.warn("91 prediction ledger cloud sync pending",key,track.error);
+  }finally{track.busy=false;}
+}
 function setMode(md){
   state.btCache=null;state.mode=md==="cloud"?"cloud":"local";
   try{localStorage.setItem("wingo91_mode_v1",state.mode);}catch(_){}
@@ -852,13 +886,14 @@ function render(){
   const fp=document.getElementById("feedPill");
   fp.textContent=liveOk?(m&&m.ageMinutes!=null?("LIVE · "+m.ageMinutes+"m"):"LIVE · FAST"):(rows.length?"LOCAL":"SYNC");
   fp.className="pill"+(liveOk?" ok":"");
-  const cloudCount=(state.cloudHist[tf]||[]).length,localCount=(state.history[tf]||[]).length;document.getElementById("histCount").textContent=state.mode==="cloud"?("CLOUD "+cloudCount+" + LOCAL "+localCount+" = "+rows.length):("LOCAL · "+localCount);document.getElementById("histCount").title=state.mode==="cloud"?(("Firebase records: "+cloudCount+" · Device records: "+localCount+" · Merged unique rounds: "+rows.length+" · Status: "+state.cloudStatus[tf])+(state.cloudError[tf]?" · Error: "+state.cloudError[tf]:"")):"Saved on this device";
+  const cloudCount=(state.cloudHist[tf]||[]).length,localCount=(state.history[tf]||[]).length;document.getElementById("histCount").textContent=state.mode==="cloud"?("CLOUD "+cloudCount+" + LOCAL "+localCount+" = "+rows.length):("LOCAL · "+localCount);document.getElementById("histCount").title=state.mode==="cloud"?(("Firebase records: "+cloudCount+" · Device records: "+localCount+" · Merged unique rounds: "+rows.length+" · History: "+state.cloudStatus[tf])+(state.cloudError[tf]?" · Error: "+state.cloudError[tf]:"")):"Saved on this device";
 
   const p=predictAt(rows,bits,rows.length,mem);
   const pColour=predictColourAt(rows,rows.length);
   const next3=forecastNext3(rows,bits,mem),next3Body=document.getElementById("next3Rows");
   if(next3Body)next3Body.innerHTML=next3.map((fc,i)=>{const period=String(BigInt(rows[rows.length-1].period)+BigInt(i+1));const saved=readJson(LEDGER_KEY,{}),entry=saved[tf]&&saved[tf][period],shown=entry||fc;const status=entry?(entry.status==="PENDING"?"PENDING":entry.status==="MATCH"?"HIT":entry.status==="MISS"?"MISS":entry.status):"PREVIEW";return '<tr><td>+'+(i+1)+'</td><td class="mono">'+period+'</td><td><b>'+shown.exact+'</b></td><td>'+(shown.top3||fc.top3).join(" · ")+'</td><td>'+shown.call+'</td><td>'+status+'</td></tr>';}).join("")||'<tr><td colspan="6">Not enough history</td></tr>';
   const ledger=settle91(mKey,rows,p,liveOk);
+  syncForecastCloud(tf,mKey,ledger);
   const colourLedger=settleColour91(mKey,rows,pColour,liveOk);
   let myW=0,myL=0,myT3=0;
   for(const r of Object.values(ledger)){if(r.status==="MATCH")myW++;else if(r.status==="MISS")myL++;if(r.top3Hit)myT3++;}

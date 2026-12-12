@@ -226,12 +226,12 @@ body.dark .bar{background:#263b2b}body.dark .bar i{background:#51d46c}
 <div class="card">
   <div class="head"><span class="title">91 Next Estimate</span><span id="edgeBadge" class="pill">SYNCING</span></div>
   <div class="siggrid">
-    <div class="sigbox"><div class="lbl">Big / Small</div><div id="sigBS" class="val wait">WAIT</div></div>
+    <div class="sigbox"><div class="lbl">Big / Small</div><div id="sigBS" class="val wait">—</div></div>
     <div class="sigbox"><div class="lbl">Exact</div><div id="sigDigit" class="val cy">—</div></div>
     <div class="sigbox"><div class="lbl">Top-3</div><div id="sigTop3" class="val pu" style="font-size:14px">—</div></div>
   </div>
   <div id="topStratBox" class="meta" style="margin-top:7px;display:flex;justify-content:space-between;align-items:center;gap:8px">
-    <span><b style="color:var(--cyan)">RECENT TOP STRATEGY (12/35):</b> <span id="topStratName">—</span> (<span id="topStratAcc">0.0%</span>)</span>
+    <span><b style="color:var(--cyan)">TOP STRATEGY · RECENT:</b> <span id="topStratName">—</span> (<span id="topStratAcc">0.0%</span>)</span>
     <span id="topStratCall" class="chip">—</span>
   </div>
   <div id="sigMeta" class="meta">Loading instant local history & 60-strategy ensemble...</div>
@@ -999,7 +999,7 @@ function render(){
   const historyReady=state.mode!=="cloud"||state.cloudReady[tf];
   // Never seed the cloud learner with the tiny local cache while Firebase is still loading.
   const mem=historyReady?updateLearning(rows,bits,mKey):loadMem(mKey);
-  const m=state.meta[tf],liveOk=Boolean(m&&m.stale===false&&m.live===true&&(!Number.isFinite(Number(m.ageMinutes))||Number(m.ageMinutes)<=2));
+  const m=state.meta[tf],liveOk=Boolean(m&&m.stale===false&&m.live===true&&m.signalAllowed===true&&(!Number.isFinite(Number(m.ageMinutes))||Number(m.ageMinutes)<=2));
   const fp=document.getElementById("feedPill");
   fp.textContent=liveOk?(m&&m.ageMinutes!=null?("LIVE · "+m.ageMinutes+"m"):"LIVE · FAST"):(rows.length?"LOCAL":"SYNC");
   fp.className="pill"+(liveOk?" ok":"");

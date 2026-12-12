@@ -1081,17 +1081,27 @@ function settlePendingOnly(map,rows){
   }
   return map;
 }
-function selfCorrectFromLedger(ledger,rows,bits){
+function selfCorrectFromLedger(ledger,rows,bits,rawCall){
   const settled=Object.values(ledger||{}).filter(e=>e&&(e.status==="MATCH"||e.status==="MISS")&&e.actual!=null).sort((a,b)=>(BigInt(a.period)<BigInt(b.period)?-1:1));
   if(!settled.length)return {shift:0,flip:false,consecMiss:0,consecMatch:0,reason:""};
   const idxByP=Array.isArray(rows)?new Map(rows.map((r,i)=>[r.period,i])):new Map();
+  const regAt=idx=>{
+    if(idx==null||!bits||idx<10)return "MIXED";
+    let fl=0;for(let k=idx-9;k<idx;k++)if(bits[k]!==bits[k-1])fl++;
+    if(fl>=6)return "CHOP";
+    return bits[idx-1]===bits[idx-2]?"STREAK":"MIXED";
+  };
   let consecMiss=0,consecMatch=0;
   for(let i=settled.length-1;i>=0&&settled[i].status==="MISS";i--)consecMiss++;
   for(let i=settled.length-1;i>=0&&settled[i].status==="MATCH";i--)consecMatch++;
   let streak=0,postWinLosses=0,sameCallTrap=0,flipTrap=0,chopBreak=0,antiTrendLoss=0,lossStreakCount=0,curLossRun=0;
+  const notes={};
   for(let i=0;i<settled.length;i++){
-    const e=settled[i],idx=idxByP.get(e.period);
-    const inChop=idx!=null&&bits&&idx>=10?(()=>{let fl=0;for(let k=idx-9;k<idx;k++)if(bits[k]!==bits[k-1])fl++;return fl>=6;})():false;
+    const e=settled[i],idx=idxByP.get(e.period),reg=regAt(idx),nk=reg+"_"+e.call;
+    const nt=notes[nk]||(notes[nk]={hits:0,misses:0,recent:[]});
+    if(e.status==="MATCH")nt.hits++;else nt.misses++;
+    nt.recent.push(e.status==="MATCH"?1:0);if(nt.recent.length>5)nt.recent.shift();
+    const inChop=reg==="CHOP";
     const gameStreak2=idx!=null&&bits&&idx>=2&&bits[idx-1]===bits[idx-2];
     if(e.status==="MATCH"){streak++;curLossRun=0;continue;}
     curLossRun++;if(curLossRun===2)lossStreakCount++;
@@ -1103,43 +1113,55 @@ function selfCorrectFromLedger(ledger,rows,bits){
     }
     streak=0;
   }
-  if(consecMiss===0){
-    if(consecMatch>=2){
-      const lastCall=settled[settled.length-1].call;
-      if(postWinLosses>=3&&sameCallTrap/postWinLosses>=.60){
-        const shift=lastCall==="BIG"?-.04:.04;
-        return {shift,flip:false,consecMiss:0,consecMatch,reason:"Win-Streak Guard ("+consecMatch+"x wins; learned "+sameCallTrap+"/"+postWinLosses+" post-win repeat traps, "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
-      }
-      if(postWinLosses>=3&&flipTrap/postWinLosses>=.60){
-        const shift=lastCall==="BIG"?.03:-.03;
-        return {shift,flip:false,consecMiss:0,consecMatch,reason:"Win-Streak Guard ("+consecMatch+"x wins; learned "+flipTrap+"/"+postWinLosses+" post-win flip traps, "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
-      }
-      if(postWinLosses>=2&&chopBreak/postWinLosses>=.60&&bits&&bits.length>=10){
-        let fl=0;for(let k=bits.length-9;k<bits.length;k++)if(bits[k]!==bits[k-1])fl++;
-        if(fl>=6){
-          const shift=bits[bits.length-1]===1?-.03:.03;
-          return {shift,flip:false,consecMiss:0,consecMatch,reason:"Win-Streak Guard ("+consecMatch+"x wins; CHOP-break history, "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
-        }
-      }
-    }
-    return {shift:0,flip:false,consecMiss:0,consecMatch,reason:""};
-  }
-  const last=settled[settled.length-1];
-  const recent=settled.slice(-8);
-  let missBig=0,missSmall=0;
-  for(const e of recent){if(e.status==="MISS"){if(e.call==="BIG")missBig++;else missSmall++;}}
+  const curReg=bits&&bits.length?regAt(bits.length):"MIXED";
+  const curNote=rawCall?notes[curReg+"_"+rawCall]:null;
+  const noteTot=curNote?curNote.hits+curNote.misses:0;
+  const noteLast3Miss=curNote?curNote.recent.slice(-3).filter(x=>x===0).length:0;
+  const noteLast2Miss=curNote&&curNote.recent.length>=2&&curNote.recent[curNote.recent.length-1]===0&&curNote.recent[curNote.recent.length-2]===0;
+  const isWeakSpot=Boolean(curNote&&((curNote.misses>=3&&curNote.misses/noteTot>=.60)||(curNote.recent.length>=3&&noteLast3Miss>=2)));
+  const isStrongSpot=Boolean(curNote&&noteTot>=4&&curNote.hits/noteTot>=.60&&noteLast3Miss<=1);
   if(consecMiss>=2){
     return {shift:0,flip:true,consecMiss,consecMatch:0,reason:"Auto-Flipped ("+consecMiss+"x miss; early anti-phase inverted, "+lossStreakCount+" clusters)"};
   }
   if(consecMiss===1){
-    const dirBias=missSmall-missBig;
-    const shift=Math.abs(dirBias)>=2?(dirBias>0?.06:-.06):(last.call==="BIG"?-.05:.05);
+    const recent=settled.slice(-8);let missBig=0,missSmall=0;
+    for(const e of recent){if(e.status==="MISS"){if(e.call==="BIG")missBig++;else missSmall++;}}
+    const last=settled[settled.length-1],dirBias=missSmall-missBig;
+    let shift=Math.abs(dirBias)>=2?(dirBias>0?.06:-.06):(last.call==="BIG"?-.05:.05);
+    if(isWeakSpot&&rawCall){
+      const wShift=rawCall==="BIG"?(noteLast2Miss?-.11:-.08):(noteLast2Miss?.11:.08);
+      if(Math.abs(wShift)>Math.abs(shift))shift=wShift;
+      return {shift,flip:false,consecMiss,consecMatch:0,reason:"Noted weak spot "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+") + miss adjust ("+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
+    }
     return {shift,flip:false,consecMiss,consecMatch:0,reason:"Noticed miss ("+last.call+"→"+sizeOf(last.actual)+", "+(shift>0?"+":"")+(shift*100).toFixed(0)+"% adjust)"};
   }
-  const net=missSmall-missBig;
-  const diag=antiTrendLoss>=2?"anti-trend trap":(missBig>=missSmall?"BIG→SMALL trap":"SMALL→BIG trap");
-  const shift=net!==0?Math.max(-.09,Math.min(.09,net*.04)):(last.call==="BIG"?-.08:.08);
-  return {shift,flip:false,consecMiss,consecMatch:0,reason:"Self-Corrected (2x miss · "+diag+" · "+lossStreakCount+" clusters, "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
+  if(isWeakSpot&&rawCall){
+    const shift=rawCall==="BIG"?(noteLast2Miss?-.11:-.08):(noteLast2Miss?.11:.08);
+    return {shift,flip:false,consecMiss:0,consecMatch,reason:"Noted weak spot: "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+" hit) → adjusted "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%"};
+  }
+  if(consecMatch>=2){
+    const lastCall=settled[settled.length-1].call;
+    if(postWinLosses>=3&&sameCallTrap/postWinLosses>=.60){
+      const shift=lastCall==="BIG"?-.04:.04;
+      return {shift,flip:false,consecMiss:0,consecMatch,reason:"Win-Streak Guard ("+consecMatch+"x wins; learned "+sameCallTrap+"/"+postWinLosses+" post-win repeat traps, "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
+    }
+    if(postWinLosses>=3&&flipTrap/postWinLosses>=.60){
+      const shift=lastCall==="BIG"?.03:-.03;
+      return {shift,flip:false,consecMiss:0,consecMatch,reason:"Win-Streak Guard ("+consecMatch+"x wins; learned "+flipTrap+"/"+postWinLosses+" post-win flip traps, "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
+    }
+    if(postWinLosses>=2&&chopBreak/postWinLosses>=.60&&bits&&bits.length>=10){
+      let fl=0;for(let k=bits.length-9;k<bits.length;k++)if(bits[k]!==bits[k-1])fl++;
+      if(fl>=6){
+        const shift=bits[bits.length-1]===1?-.03:.03;
+        return {shift,flip:false,consecMiss:0,consecMatch,reason:"Win-Streak Guard ("+consecMatch+"x wins; CHOP-break history, "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
+      }
+    }
+  }
+  if(isStrongSpot&&rawCall){
+    const shift=rawCall==="BIG"?.02:-.02;
+    return {shift,flip:false,consecMiss:0,consecMatch,reason:"Strong zone: "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+" hit, "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
+  }
+  return {shift:0,flip:false,consecMiss:0,consecMatch,reason:""};
 }
 function selfCorrectColour(cLedger){
   const settled=Object.values(cLedger||{}).filter(e=>e&&(e.baseStatus==="MATCH"||e.baseStatus==="MISS")&&e.actualBase).sort((a,b)=>(BigInt(a.period)<BigInt(b.period)?-1:1));
@@ -1182,8 +1204,8 @@ function render(){
   const adaptiveHasEvidence=Boolean(win200&&win200.n>=40&&win200.adaptiveBS>=win200.flatBS);
   const adaptiveRaw=predictAt(rows,bits,rows.length,mem,true),flatRaw=predictAt(rows,bits,rows.length,mem,false);
   const existingLedger=settlePendingOnly({...(readJson(LEDGER_KEY,{})[mKey]||{})},rows);
-  const sc=selfCorrectFromLedger(existingLedger,rows,bits);
   const baseRaw=adaptiveHasEvidence?adaptiveRaw:flatRaw;
+  const sc=selfCorrectFromLedger(existingLedger,rows,bits,baseRaw?baseRaw.call:"");
   let adjRaw=baseRaw;
   if(baseRaw&&(sc.flip||sc.shift!==0)){
     const adjBs=sc.flip?(1-baseRaw.bsProb):Math.max(.02,Math.min(.98,baseRaw.bsProb+sc.shift));

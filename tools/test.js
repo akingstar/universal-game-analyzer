@@ -2351,6 +2351,7 @@ function test91WalkForwardAudit() {
   assert.match(match[1], /textContent=activeP\.exact/, "91 hero digit must match the saved active prediction");
   assert.match(match[1], /textContent=activeP\.call/, "91 hero B/S must match the saved active prediction");
   assert.match(match[1], /function forecastNext3\(rows,bits,mem\)/, "91 must generate three rolling future-period estimates");
+  assert.match(match[1], /const q=predictAt\(simRows,simBits,simRows\.length,mem,true\)/, "Every forecast horizon must use the same past-settled adaptive learner memory as the live call");
   assert.match(match[1], /const ledger=settle91\(mKey,rows,p,liveOk,mem\);[\s\S]{0,220}const entry=ledger\[period\],shown=entry\|\|fc/, "Forecast table must render from the same locked ledger and learner memory as the active prediction");
   assert.match(match[1], /forecasts\.forEach\(\(fc,index\)=>\{const target=String\(BigInt\(rows\[rows\.length-1\]\.period\)\+BigInt\(index\+1\)\)/, "Each forecast horizon must be saved against its own target period");
   assert.match(html, /id="next3Rows"/, "91 must display the upcoming three period forecasts");

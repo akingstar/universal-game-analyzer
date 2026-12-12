@@ -1053,6 +1053,27 @@ function renderHonest(key,ledger,win200,audit){
   body.innerHTML=L.filter(Boolean).join("<br>");
 }
 
+function selfCorrectFromLedger(ledger){
+  const settled=Object.values(ledger||{}).filter(e=>e&&(e.status==="MATCH"||e.status==="MISS")&&e.actual!=null).sort((a,b)=>(BigInt(a.period)<BigInt(b.period)?-1:1));
+  if(!settled.length)return {shift:0,consecMiss:0,reason:""};
+  let consecMiss=0;
+  for(let i=settled.length-1;i>=0&&settled[i].status==="MISS";i--)consecMiss++;
+  const recent=settled.slice(-6);
+  let missBig=0,missSmall=0;
+  for(const e of recent){if(e.status==="MISS"){if(e.call==="BIG")missBig++;else missSmall++;}}
+  let shift=0,reason="";
+  if(consecMiss>=2||missBig>=3||missSmall>=3){
+    const net=missSmall-missBig;
+    if(net!==0){
+      shift=Math.max(-.10,Math.min(.10,net*.03));
+      reason="Self-Corrected ("+(consecMiss>=2?consecMiss+"x streak miss":"recent misses")+": "+(missBig>missSmall?"BIG→SMALL":"SMALL→BIG")+" trap, "+(shift>0?"+":"")+(shift*100).toFixed(1)+"%)";
+    }else if(consecMiss>=2){
+      reason="Caution ("+consecMiss+"x consecutive misses; raising skip threshold)";
+    }
+  }
+  return {shift,consecMiss,reason};
+}
+
 function render(){
   const tf=state.tf,rows=activeRows(tf),bits=rows.map(r=>r.number>=5?1:0);
   const bL=document.getElementById("scLocal"),bC=document.getElementById("scCloud"),stT=document.getElementById("storyTitle");
@@ -1069,7 +1090,17 @@ function render(){
   const audit=state.btCache.audit,win200=audit.windows[audit.windows.length-1];
   const adaptiveHasEvidence=Boolean(win200&&win200.n>=40&&win200.adaptiveBS>=win200.flatBS);
   const adaptiveRaw=predictAt(rows,bits,rows.length,mem,true),flatRaw=predictAt(rows,bits,rows.length,mem,false);
-  const rawP=adaptiveHasEvidence?adaptiveRaw:flatRaw,p=state.reverse?reversePrediction(rawP):rawP;
+  const existingLedger=(readJson(LEDGER_KEY,{})[mKey])||{};
+  const sc=selfCorrectFromLedger(existingLedger);
+  const baseRaw=adaptiveHasEvidence?adaptiveRaw:flatRaw;
+  let adjRaw=baseRaw;
+  if(baseRaw&&sc.shift!==0){
+    const adjBs=Math.max(.02,Math.min(.98,baseRaw.bsProb+sc.shift));
+    const adjCall=adjBs>=.5?"BIG":"SMALL";
+    const adjSide=baseRaw.order.filter(x=>(x.d>=5)===(adjCall==="BIG"));
+    adjRaw={...baseRaw,bsProb:adjBs,call:adjCall,exact:(adjSide.length?adjSide[0]:baseRaw.order[0]).d,top3:(adjSide.length>=3?adjSide.slice(0,3):baseRaw.order.slice(0,3)).map(x=>x.d),conf:.5+Math.abs(adjBs-.5)*.35};
+  }
+  const p=state.reverse?reversePrediction(adjRaw):adjRaw;
   const m=state.meta[tf],liveOk=Boolean((m&&m.stale===false&&m.live===true&&m.signalAllowed===true&&(!Number.isFinite(Number(m.ageMinutes))||Number(m.ageMinutes)<=2))||(!m&&state.lastLiveAt[tf]&&Date.now()-state.lastLiveAt[tf]<25000));
   const rb=document.getElementById("reverseBtn");if(rb){rb.textContent=state.reverse?"REVERSE ON":"NORMAL";rb.className="btn"+(state.reverse?" on":"");rb.title=state.reverse?"Predictions are inverted; scored in a separate ledger":"Original predictions and ledger";}
   const flb=document.getElementById("filterBtn");if(flb){flb.textContent=state.skipWeak?"SKIP WEAK":"ALL CALLS";flb.className="btn"+(state.skipWeak?" on":"");flb.title=state.skipWeak?"Skips uncertain <55% raw-lean rounds":"Predicts every round";}
@@ -1136,7 +1167,8 @@ function render(){
   const hco=document.getElementById("heroPredColor");hco.textContent=activeColour?(activeColour.base+(activeColour.violetCall?" + VIOLET":"")):colorOf(activeP.exact);hco.className="chip "+(activeColour&&activeColour.violetCall?"violet":activeColour&&activeColour.base==="RED"?"small":"big");
   document.getElementById("heroPredParity").textContent=activeP.exact%2===0?"EVEN":"ODD";
 
-  const isSkipped=Boolean(state.skipWeak&&!lockedCurrent&&Math.max(activeP.bsProb,1-activeP.bsProb)<.55);
+  const skipMin=sc.consecMiss>=3?.565:.55;
+  const isSkipped=Boolean(state.skipWeak&&!lockedCurrent&&Math.max(activeP.bsProb,1-activeP.bsProb)<skipMin);
   document.getElementById("sigBS").textContent=isSkipped?"SKIP":activeP.call;
   document.getElementById("sigBS").className="val "+(isSkipped?"wait":activeP.call==="BIG"?"bigc":"smallc");
   if(isSkipped){document.getElementById("heroPredNum").textContent="—";document.getElementById("heroPredSize").textContent="SKIP";document.getElementById("heroPredSize").className="chip";}
@@ -1163,7 +1195,7 @@ function render(){
   const learnedRounds=Number(mem.rounds)||0;
   const recentSamples=mem.recent.reduce((m,a)=>Math.max(m,a.length),0);
   const patternCalls=Array.isArray(mem.patternRecent)?mem.patternRecent:[],patternN=patternCalls.length,patternRate=patternN>=20?((patternCalls.reduce((a,v)=>a+v,0)/patternN)*100).toFixed(1)+"%":"warming up";
-  document.getElementById("sigMeta").textContent="Selected model: "+(adaptiveHasEvidence?"ADAPTIVE":"FLAT BASELINE (adaptive below baseline)")+" · B/S directional score "+(p.conf*100).toFixed(1)+"% (not calibrated probability) · Raw model "+(Math.max(p.bsProb,1-p.bsProb)*100).toFixed(1)+"% · Loss-aware experts "+p.ensemble.activeExperts+"/60 · Pattern AI "+patternRate+" / "+patternN+" calls · Pattern blend "+(p.patternWeight*100).toFixed(1)+"% · LAST 20: "+p.regimeType+" · SELF-LEARNING "+learnedRounds+" settled rounds";
+  document.getElementById("sigMeta").textContent="Selected model: "+(adaptiveHasEvidence?"ADAPTIVE":"FLAT BASELINE (adaptive below baseline)")+" · B/S directional score "+(p.conf*100).toFixed(1)+"% (not calibrated probability) · Raw model "+(Math.max(p.bsProb,1-p.bsProb)*100).toFixed(1)+"% · Loss-aware experts "+p.ensemble.activeExperts+"/60 · Pattern AI "+patternRate+" / "+patternN+" calls · Pattern blend "+(p.patternWeight*100).toFixed(1)+"% · LAST 20: "+p.regimeType+" · SELF-LEARNING "+learnedRounds+" settled rounds"+(sc.reason?" · "+sc.reason:"");
 
   let streak=1;for(let i=bits.length-2;i>=0&&bits[i]===bits[bits.length-1];i--)streak++;
   let alt=0;for(let i=Math.max(1,rows.length-6);i<rows.length;i++)if((rows[i].number%2)!==(rows[i-1].number%2))alt++;
@@ -1226,7 +1258,7 @@ function render(){
   const bestId=mem.hits.map((h,id)=>({id,a:(h+1)/(h+mem.misses[id]+2)})).sort((a,b)=>b.a-a.a)[0];
   const misses=Object.values(ledger).filter(x=>x&&x.status==="MISS").slice(0,2);
   const mNote=misses.length?"Recent 91 misses: "+misses.map(x=>x.period.slice(-4)+" ("+x.call+"→"+sizeOf(x.actual)+")").join(", ")+".":"";
-  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+".<br><b>2. 60-strategy ensemble:</b> Best lifetime-learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" settled rounds). Recent Top Strategy above uses a separate 12/35-round score. Pattern Fusion AI: <b>"+(p.pattern.prob*100).toFixed(1)+"% BIG-side score</b> · "+p.pattern.experts+" pattern families · "+p.pattern.samples.toFixed(0)+" weighted matches · online hit rate "+patternRate+" ("+patternN+" calls) · blend "+(p.patternWeight*100).toFixed(1)+"%. Active locked call: <b>"+activeP.call+"</b>, Exact <b>"+activeP.exact+"</b> (Top-3: "+activeP.top3.join(",")+").<br><b>3. Colour model:</b> <b>"+(pColour?pColour.base:"—")+"</b> · Violet "+(pColour?(pColour.violet*100).toFixed(1):"—")+"%. Colour accuracy is tracked separately.<br><b>4. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight.";
+  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+".<br><b>2. 60-strategy ensemble:</b> Best lifetime-learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" settled rounds). Recent Top Strategy above uses a separate 12/35-round score. Pattern Fusion AI: <b>"+(p.pattern.prob*100).toFixed(1)+"% BIG-side score</b> · "+p.pattern.experts+" pattern families · "+p.pattern.samples.toFixed(0)+" weighted matches · online hit rate "+patternRate+" ("+patternN+" calls) · blend "+(p.patternWeight*100).toFixed(1)+"%. Active locked call: <b>"+activeP.call+"</b>, Exact <b>"+activeP.exact+"</b> (Top-3: "+activeP.top3.join(",")+").<br><b>3. Colour model:</b> <b>"+(pColour?pColour.base:"—")+"</b> · Violet "+(pColour?(pColour.violet*100).toFixed(1):"—")+"%. Colour accuracy is tracked separately.<br><b>4. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight."+(sc.reason?" <b>"+sc.reason+".</b>":"");
 }
 
 function sNow(){return Date.now()+(state.clockOffset||0);}

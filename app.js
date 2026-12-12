@@ -443,8 +443,8 @@ function calculateHistoricalBacktest(records) {
     }
 
     const valid = [...byPeriod.values()].sort((a, b) => {
-        const x = BigInt(a.period);
-        const y = BigInt(b.period);
+        const x = a.period, y = b.period; /* normalised digit strings */
+        if (x.length !== y.length) return y.length - x.length;
         return x > y ? -1 : x < y ? 1 : 0;
     });
 
@@ -3358,8 +3358,9 @@ function renderStrategyHistory(records, baseBet) {
     const tfKey = globalState?.activeTimeframe || "30s";
     const cacheKey = makeStrategyHistoryCacheKey(records, tfKey);
     if (window.__strategyHtmlCache[cacheKey]) {
-        if (host.innerHTML !== window.__strategyHtmlCache[cacheKey]) {
+        if (host.__akKey !== cacheKey || host.__akCnt !== host.childElementCount) {
             host.innerHTML = window.__strategyHtmlCache[cacheKey];
+            host.__akKey = cacheKey; host.__akCnt = host.childElementCount;
         }
         window.__wingoLastCards = (window.__strategyCardsCache[cacheKey] || [])
             .map(__sanitizeCardMetrics);
@@ -5321,6 +5322,7 @@ function renderStrategyHistory(records, baseBet) {
         ? "HISTORICAL AGREEMENT · FLAT STAKE POLICY"
         : "ESTIMATE ONLY · LIVE ACTION DISABLED";
     window.__strategyHtmlCache[cacheKey] = host.innerHTML;
+    host.__akKey = cacheKey; host.__akCnt = host.childElementCount;
     window.__strategyCardsCache[cacheKey] = window.__wingoLastCards.map(__sanitizeCardMetrics);
     window.__strategyMetaCache[cacheKey] = {
         topBS,
@@ -7856,6 +7858,39 @@ function renderStrategyEnsemblePanel() {
             document.body.appendChild(o);
         }
         const p = document.getElementById("__perf");
-        o.textContent = "LONG TASKS ms: " + (longs.join(", ") || "none") + "\n" + (p ? p.textContent : "no render yet");
+        o.textContent = (window.__akCacheStat ? window.__akCacheStat() : "") + "LONG TASKS ms: " + (longs.join(", ") || "none") + "\n" + (p ? p.textContent : "no render yet");
     }, 1000);
+})();
+
+
+/* __akCachePruneV1: keep only the newest strategy caches (prevents memory growth) */
+window.__akCacheStat = function () {
+    try {
+        const c = window.__strategyHtmlCache || {};
+        const ks = Object.keys(c); let b = 0;
+        ks.forEach(k => { b += String(c[k] || "").length; });
+        return "STRAT CACHE keys=" + ks.length + " ~" + Math.round(b / 1024) + "KB\n";
+    } catch (e) { return ""; }
+};
+(function () {
+    const MAX = 4;
+    const orig = window.renderStrategyHistory;
+    if (typeof orig !== "function" || orig.__pruned) return;
+    function prune() {
+        const base = window.__strategyHtmlCache;
+        if (!base) return;
+        const keys = Object.keys(base);
+        if (keys.length <= MAX) return;
+        keys.slice(0, keys.length - MAX).forEach(k => {
+            ["__strategyHtmlCache", "__strategyCardsCache", "__strategyMetaCache"].forEach(n => {
+                if (window[n]) delete window[n][k];
+            });
+        });
+    }
+    const w = function () {
+        try { return orig.apply(this, arguments); }
+        finally { try { prune(); } catch (e) {} }
+    };
+    w.__pruned = true;
+    window.renderStrategyHistory = w;
 })();

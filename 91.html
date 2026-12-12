@@ -121,6 +121,49 @@ body.dark .pass{background:rgba(72,211,156,.12);color:#7ff0c1}
 body.dark .fail{background:rgba(255,117,137,.12);color:#ffa4b2}
 body.dark .act{background:rgba(100,200,238,.14);color:#64c8ee}
 body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
+
+/* Fresh quick-commerce inspired mobile UI refresh */
+:root{--bg:#f5f8f1;--card:#ffffff;--line:#e4ebdf;--text:#17251a;--muted:#718072;--green:#0c831f;--red:#d94343;--cyan:#167a42;--gold:#b87900;--violet:#7653a6}
+body{max-width:620px;padding:14px 12px 30px;background:var(--bg);background-image:radial-gradient(#dce9d8 0.7px,transparent .7px);background-size:14px 14px;font-family:Inter,system-ui,-apple-system,"Segoe UI",sans-serif}
+.top{align-items:center;margin:-14px -12px 12px;padding:15px 13px 13px;background:#fff;border:0;border-bottom:1px solid var(--line);box-shadow:0 2px 12px rgba(20,55,20,.05)}
+.brand{font-size:22px;letter-spacing:-.8px;color:#18351c}.brand span{color:#0c831f}
+.sub{letter-spacing:.5px;color:#728574}
+.controls{gap:4px}
+.btn{border-radius:999px;padding:7px 10px;background:#f4f8f1;border:1px solid #dce8d8;color:#315b37}
+.btn.on{background:#0c831f;border-color:#0c831f;color:#fff}
+.tabs{gap:8px;margin-bottom:12px}
+.tab{border-radius:12px;padding:12px;background:#fff;border:1px solid #e0e9dc;color:#48624a}
+.tab.on{background:#0c831f;border-color:#0c831f;color:#fff;box-shadow:0 4px 12px rgba(12,131,31,.18)}
+.card{border:1px solid #e5ece1;border-radius:16px;padding:14px;margin-bottom:11px;background:#fff;box-shadow:0 3px 14px rgba(26,65,28,.055)}
+.hero{border:1px solid #dce9d8;border-top:3px solid #0c831f}
+.title{color:#45634a;letter-spacing:.8px}
+.pill{border-radius:999px;background:#f1f7ed;border-color:#dce9d7;color:#55725a}
+.pill.ok{background:#e8f7e9;color:#087b22;border-color:#bde4c1}
+.chip{border-radius:999px;background:#f3f7f0;border-color:#e2ebde}
+.chip.big{background:#e9f7ec;color:#087b22;border-color:#bde4c1}
+.chip.small{background:#fff0f0;color:#bd3434;border-color:#f3caca}
+.sigbox,.st,.pat{border-radius:12px;background:#f7faf5;border-color:#e6eee2}
+.meta,.story{border-radius:12px;background:#f7faf5;border-color:#e4ede0}
+.story{border-left:3px solid #0c831f}
+.bar{background:#e7eee3}.bar i{background:#0c831f}
+summary{color:#0c831f}
+table{font-size:10px}
+th{color:#718272}
+td{color:#263a29}
+body.dark{--bg:#0d1710;--card:#142019;--line:#263b2b;--text:#edf7ee;--muted:#9aaf9d;--green:#51d46c;--cyan:#66d98a;background-color:var(--bg);background-image:radial-gradient(#203b26 .7px,transparent .7px)}
+body.dark .top{background:#142019;border-bottom-color:#263b2b}
+body.dark .brand{color:#edf7ee}
+body.dark .btn{background:#1a2b1e;border-color:#304a35;color:#b8d4bc}
+body.dark .btn.on,body.dark .tab.on{background:#168b2d;border-color:#168b2d;color:#fff}
+body.dark .tab{background:#142019;border-color:#263b2b;color:#a9c2ad}
+body.dark .card{background:#142019;border-color:#263b2b}
+body.dark .sigbox,body.dark .st,body.dark .pat,body.dark .meta,body.dark .story{background:#101b13;border-color:#263b2b}
+body.dark .pill,body.dark .chip{background:#1a2b1e;border-color:#304a35;color:#b8d4bc}
+body.dark .chip.big{background:#14321b;color:#8df0a0;border-color:#286b35}
+body.dark .chip.small{background:#351b1b;color:#ffaaaa;border-color:#703434}
+body.dark .bar{background:#263b2b}body.dark .bar i{background:#51d46c}
+@media(max-width:380px){body{padding:10px 9px 24px}.top{margin:-10px -9px 10px;padding:12px 9px}.brand{font-size:19px}.controls{max-width:175px}.btn{padding:6px 8px}.card{padding:11px;border-radius:14px}}
+
 </style>
 </head>
 <body>
@@ -530,6 +573,23 @@ function updateLearning(rows,bits,tf){
   const a=readJson(LEARN_KEY,{});a[tf]=mem;writeJson(LEARN_KEY,a);return mem;
 }
 
+function streakRegimeAt(bits,end){
+  if(end<3)return {prob:.5,weight:0,run:0,samples:0};
+  const side=bits[end-1];let run=1;
+  while(run<8&&end-run-1>=0&&bits[end-run-1]===side)run++;
+  if(run<2)return {prob:.5,weight:0,run,samples:0};
+  let same=0,flip=0;
+  for(let i=Math.max(run,end-300);i<end;i++){
+    let match=true;
+    for(let j=1;j<=run;j++)if(bits[i-j]!==side){match=false;break;}
+    if(match){if(bits[i]===side)same++;else flip++;}
+  }
+  const samples=same+flip,continuation=(same+2)/(samples+4);
+  const weight=samples>=4?Math.min(.18,.18*samples/(samples+8)):0;
+  const prob=side===1?continuation:1-continuation;
+  return {prob,weight,run,samples};
+}
+
 function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   const callAt=(i,id)=>callCache&&callCache[i]?callCache[i][id]:stratCallAt(rows,bits,i,id);
   if(end<5)return null;
@@ -610,7 +670,10 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   const patternLife=((Number(mem.patternHits)||0)+1)/((Number(mem.patternHits)||0)+(Number(mem.patternMisses)||0)+2);
   const patternReliability=.7*patternRecentRate+.3*patternLife;
   let patternLossStreak=0;for(let j=patternRecent.length-1;j>=0&&patternRecent[j]===0;j--)patternLossStreak++;const patternStreakPenalty=Math.pow(.65,patternLossStreak);const patternWeight=(useLearned||end===rows.length)&&patternRecent.length>=20&&pattern.samples>=6&&patternReliability>=.53?Math.min(.12,(patternReliability-.5)*.6)*patternStreakPenalty:0;
-  const bsProb=prePatternProb*(1-patternWeight)+pattern.prob*patternWeight;
+  const patternAdjusted=prePatternProb*(1-patternWeight)+pattern.prob*patternWeight;
+  // Learn what historically followed this exact-length BIG/SMALL run; shrink heavily on weak support.
+  const streakModel=streakRegimeAt(bits,end);
+  const bsProb=patternAdjusted*(1-streakModel.weight)+streakModel.prob*streakModel.weight;
   const regimeType=regimeFlips>=Math.max(1,regimeN-8)?"CHOP":regimeFlips<=Math.max(1,Math.floor(regimeN*.30))?"STREAK / BIAS":"MIXED";
   const call=bsProb>=.5?"BIG":"SMALL";
   // Display confidence is shrunk toward 50%; it is not a calibrated win probability.
@@ -618,7 +681,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   const sideOrder=order.filter(x=>(x.d>=5)===(call==="BIG"));
   const exact=(sideOrder.length?sideOrder[0]:order[0]).d;
   const top3=(sideOrder.length>=3?sideOrder.slice(0,3):order.slice(0,3)).map(x=>x.d);
-  return {probs,order,bsProb,baseBsProb,regimeProb,regimeWeight,regimeType,regimeN,regimeFlips,pattern,patternWeight,patternReliability,call,exact,top3,conf:displayScore,last,
+  return {probs,order,bsProb,baseBsProb,regimeProb,regimeWeight,regimeType,regimeN,regimeFlips,pattern,patternWeight,patternReliability,streakModel,call,exact,top3,conf:displayScore,last,
     ensemble:{avgAcc:sumAcc/N_STRAT,topAcc,agree:agree/N_STRAT,activeExperts},stratList:stratList.sort((a,b)=>b.acc-a.acc),topStrat:stratList.slice().sort((a,b)=>b.acc-a.acc)[0]};
 }
 function forecastNext3(rows,bits,mem){

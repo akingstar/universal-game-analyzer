@@ -2422,6 +2422,37 @@ function test91ColourModelNoFutureLeak() {
   assert.strictEqual(before.red,after.red,"RED/GREEN prediction must not inspect future results");
 }
 
+function test91PredictionModelNoFutureLeak() {
+  const html=fs.readFileSync(path.join(root,"91.html"),"utf8");
+  const inline=html.match(/<script>([\\s\\S]*?)<\\/script>/);
+  assert.ok(inline,"91 inline engine must exist");
+  const patternStart=inline[1].indexOf("function patternFusionAt(");
+  const patternEnd=inline[1].indexOf("\\nfunction emptyMem()",patternStart);
+  const modelStart=inline[1].indexOf("function streakRegimeAt(");
+  const modelEnd=inline[1].indexOf("\\nfunction forecastNext3(",modelStart);
+  assert.ok(patternStart>=0&&patternEnd>patternStart&&modelStart>=0&&modelEnd>modelStart,
+    "Pattern and B/S model helper boundaries must exist");
+  const n=60,sandbox={Math,N_STRAT:n,STRATS:Array.from({length:n},(_,i)=>"strategy-"+i),
+    sizeOf:x=>x>=5?"BIG":"SMALL",
+    stratCallAt:(rows,bits,i,id)=>((rows[i-1].number+id*3+i%5)%10)>=5?1:0
+  };
+  vm.runInNewContext(inline[1].slice(patternStart,patternEnd)+"\\n"+
+    inline[1].slice(modelStart,modelEnd)+"\\nthis.predictAt=predictAt;",sandbox);
+  const rows=Array.from({length:320},(_,i)=>({period:String(i+1),number:(i*7+Math.floor(i/9)*3)%10}));
+  const bits=rows.map(x=>x.number>=5?1:0),mem={
+    hits:Array(n).fill(24),misses:Array(n).fill(16),
+    recent:Array.from({length:n},(_,id)=>Array.from({length:40},(_,i)=>(i+id)%5?1:0)),
+    patternHits:28,patternMisses:22,patternRecent:Array.from({length:50},(_,i)=>i%4?1:0)
+  };
+  const cutoff=270,first=sandbox.predictAt(rows,bits,cutoff,mem,true);
+  const changed=rows.map((x,i)=>i<cutoff?x:{period:x.period,number:(x.number+5)%10});
+  const second=sandbox.predictAt(changed,changed.map(x=>x.number>=5?1:0),cutoff,mem,true);
+  const pick=q=>({call:q.call,exact:q.exact,top3:q.top3,bsProb:q.bsProb,patternProb:q.pattern.prob,
+    patternSamples:q.pattern.samples,experts:q.ensemble.activeExperts});
+  assert.deepStrictEqual(JSON.parse(JSON.stringify(pick(first))),JSON.parse(JSON.stringify(pick(second))),
+    "Full B/S, digit and pattern ensemble must not inspect outcomes after its target cutoff");
+}
+
 function test91PatternFusionNoFutureLeak() {
   const html = fs.readFileSync(path.join(root, "91.html"), "utf8");
   const inline = html.match(/<script>([\s\S]*?)<\/script>/);
@@ -2460,6 +2491,7 @@ testIndexedDbStrategyHistory().then(() => {
   testCloudAndBigSmallDisplayRules();
   testWorkerFetchHandler();
   test91WalkForwardAudit();
+  test91PredictionModelNoFutureLeak();
   test91PatternFusionNoFutureLeak();
   test91StreakRegimeNoFutureLeak();
   test91ColourModelNoFutureLeak();

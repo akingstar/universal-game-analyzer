@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>91 Prediction · 24H Hardcore AI Quant</title>
+<title>91 Prediction · Independent 24/7 AI</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
 :root{--bg:#050914;--card:#0c1424;--b:#1e293b;--tx:#f1f5f9;--mu:#94a3b8;--em:#10b981;--ro:#f43f5e;--cy:#22d3ee;--am:#fbbf24;--pu:#a855f7}
@@ -51,7 +51,7 @@ summary{cursor:pointer;font-size:11px;font-weight:800;color:var(--cy);list-style
 <div class="row" style="margin-bottom:11px">
   <div>
     <div class="brand">91 PREDICTION AI</div>
-    <div style="font-size:10px;color:#64748b">24H Self-Correcting AI · Own Ledger</div>
+    <div style="font-size:10px;color:#64748b">100% Independent · Instant Local History</div>
   </div>
   <div class="row" style="gap:6px">
     <button id="sndBtn" class="btn" onclick="toggleSound()">Sound: OFF</button>
@@ -93,7 +93,7 @@ summary{cursor:pointer;font-size:11px;font-weight:800;color:var(--cy);list-style
     </div>
   </div>
 
-  <div id="sigMeta" class="meta">Loading 24h live + archive history...</div>
+  <div id="sigMeta" class="meta">Loading instant local history & live draw...</div>
   <div id="recentDots" class="dots"></div>
 </div>
 
@@ -102,14 +102,14 @@ summary{cursor:pointer;font-size:11px;font-weight:800;color:var(--cy);list-style
     <span style="font-size:12px;font-weight:800;color:#e2e8f0">24H HARDCORE AI STORY & DIAGNOSIS</span>
     <span id="aiRegimePill" class="pill">ANALYZING</span>
   </div>
-  <div id="aiStoryBox" class="aistory">Scanning 24h pass/fail regimes and self-correcting weights...</div>
+  <div id="aiStoryBox" class="aistory">Scanning 91 independent history & self-correcting weights...</div>
 </div>
 
 <div class="card">
   <div class="row">
     <span style="font-size:12px;font-weight:800;color:#e2e8f0">91 OWN ACCURACY</span>
     <div class="row" style="gap:6px">
-      <span id="cloudMini" class="mono" style="font-size:10px">Cloud: —</span>
+      <button class="btn" onclick="fetchLive(tf,true)">Refresh</button>
       <button class="btn" onclick="reset91()">Reset 91</button>
     </div>
   </div>
@@ -136,39 +136,70 @@ summary{cursor:pointer;font-size:11px;font-weight:800;color:var(--cy);list-style
 
 <div class="card">
   <div class="row">
-    <span style="font-size:12px;font-weight:800;color:#e2e8f0">LATEST 30 RESULTS (91 SCORED)</span>
+    <span style="font-size:12px;font-weight:800;color:#e2e8f0">91 OWN HISTORY (LATEST 30)</span>
     <span id="histCount" class="mono">0 rows</span>
   </div>
   <div id="histList" class="list"></div>
 </div>
 
-<div class="disc">WinGo draws are random. 91 AI analyzes 24h statistical regimes and scores its own calls; no future outcome is guaranteed.</div>
+<div class="disc">WinGo draws are random. 91 AI stores its own history & scores its own calls locally; no future outcome is guaranteed.</div>
 
 <script>
 const WORKER = "https://quant-wingo-proxy.akingstar205.workers.dev";
 const FB = "https://fuck-u-1fd9c-default-rtdb.firebaseio.com/universal-game-analyzer/history";
 const LEDGER_KEY = "wingo91_ledger_v1";
+const HIST_KEY = "wingo91_hist_v1";
 let tf = "30s", soundOn = false, lastBeepKey = "", lastCopied = "";
+
+function readJson(k, def) {
+  try {
+    const v = JSON.parse(localStorage.getItem(k) || "null");
+    return (v && typeof v === "object" && !Array.isArray(v)) ? v : def;
+  } catch (_) { return def; }
+}
+function writeJson(k, v) {
+  try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {}
+}
+
+function normRows(raw) {
+  const arr = Array.isArray(raw) ? raw : (raw && typeof raw === "object" ? Object.values(raw) : []);
+  const map = new Map();
+  for (const r of arr) {
+    if (!r || typeof r !== "object") continue;
+    const p = String(r.period ?? r.issueNumber ?? r.issue ?? "").trim();
+    const nStr = String(r.number ?? "").trim();
+    if (!/^\d+$/.test(p) || !/^[0-9]$/.test(nStr)) continue;
+    const n = Number(nStr), kp = BigInt(p).toString();
+    if (!map.has(kp)) {
+      map.set(kp, {
+        period: kp, number: n,
+        size: n >= 5 ? "BIG" : "SMALL",
+        color: n === 0 ? "RED/VIOLET" : n === 5 ? "GREEN/VIOLET" : (n % 2 === 0 ? "RED" : "GREEN")
+      });
+    }
+  }
+  return [...map.values()].sort((a, b) => (BigInt(a.period) < BigInt(b.period) ? 1 : -1));
+}
+
+function saveOwnHistory(targetTf, newRows) {
+  const store = readJson(HIST_KEY, {});
+  const cur = Array.isArray(store[targetTf]) ? store[targetTf] : [];
+  const merged = normRows([...newRows, ...cur]).slice(0, 1000);
+  store[targetTf] = merged;
+  writeJson(HIST_KEY, store);
+  return merged;
+}
+
+const initialHist = readJson(HIST_KEY, {});
 const state = {
-  "30s": { live: [], arch: [], archAt: 0, snap: null, snapAt: 0, meta: null, busy: false, lastSlot: -1 },
-  "1m":  { live: [], arch: [], archAt: 0, snap: null, snapAt: 0, meta: null, busy: false, lastSlot: -1 }
+  "30s": { rows: normRows(initialHist["30s"] || []), archAt: 0, lastLiveAt: 0, meta: null, busy: false, lastSlot: -1 },
+  "1m":  { rows: normRows(initialHist["1m"]  || []), archAt: 0, lastLiveAt: 0, meta: null, busy: false, lastSlot: -1 }
 };
 
-function readLedger() {
-  try {
-    const raw = JSON.parse(localStorage.getItem(LEDGER_KEY) || "{}");
-    return (raw && typeof raw === "object" && !Array.isArray(raw)) ? raw : {};
-  } catch (_) { return {}; }
-}
-
-function writeLedger(obj) {
-  try { localStorage.setItem(LEDGER_KEY, JSON.stringify(obj)); } catch (_) {}
-}
-
 function reset91() {
-  const l = readLedger();
+  const l = readJson(LEDGER_KEY, {});
   l[tf] = {};
-  writeLedger(l);
+  writeJson(LEDGER_KEY, l);
   render();
 }
 
@@ -199,32 +230,12 @@ function copySig() {
   }).catch(() => {});
 }
 
-function normRows(raw) {
-  const arr = Array.isArray(raw) ? raw : (raw && typeof raw === "object" ? Object.values(raw) : []);
-  const map = new Map();
-  for (const r of arr) {
-    if (!r || typeof r !== "object") continue;
-    const p = String(r.period ?? r.issueNumber ?? r.issue ?? "").trim();
-    const nStr = String(r.number ?? "").trim();
-    if (!/^\d+$/.test(p) || !/^[0-9]$/.test(nStr)) continue;
-    const n = Number(nStr), kp = BigInt(p).toString();
-    if (!map.has(kp)) {
-      map.set(kp, {
-        period: kp, number: n,
-        size: n >= 5 ? "BIG" : "SMALL",
-        color: n === 0 ? "RED/VIOLET" : n === 5 ? "GREEN/VIOLET" : (n % 2 === 0 ? "RED" : "GREEN")
-      });
-    }
-  }
-  return [...map.values()].sort((a, b) => (BigInt(a.period) < BigInt(b.period) ? 1 : -1));
-}
-
-function run24hHardcoreAI(ascRows, liveCount, archCount, ledgerMap) {
+function run24hHardcoreAI(ascRows, ledgerMap) {
   const n = ascRows.length;
   if (n < 30) {
     return { call: "WAIT", highEdge: false, top3: ["—"], col: "—", models: [], patNote: "", aiNote: "",
-      regime: "WARMUP", story: "Loading 24h rounds (" + liveCount + " live + " + archCount + " old)...",
-      note: "Need 30+ rounds for 24h AI analysis." };
+      regime: "WARMUP", story: "Collecting 91 local history (" + n + "/30 rounds)...",
+      note: "Need 30+ rounds for 91 AI (" + n + " saved)." };
   }
   const names = [
     "Freq-50", "Freq-200", "Recency-20", "EMA-10",
@@ -235,7 +246,6 @@ function run24hHardcoreAI(ascRows, liveCount, archCount, ledgerMap) {
   const start = Math.max(20, Math.floor(n * 0.25)), tot = n - start;
   const l15Start = Math.max(start, n - 15), l15Tot = Math.max(1, n - l15Start);
 
-  // Regime counters for 24h pass/fail story
   const reg = { chop: { w: 0, t: 0 }, streak: { w: 0, t: 0 }, norm: { w: 0, t: 0 } };
   const prefB = new Int32Array(n + 1), prefD = new Int32Array(n + 1);
   for (let i = 0; i < n; i++) {
@@ -304,7 +314,6 @@ function run24hHardcoreAI(ascRows, liveCount, archCount, ledgerMap) {
     return { name, acc, l15Acc, adaptScore, z, hits: h, tot, next: nextPreds[idx], status };
   }).sort((a, b) => b.adaptScore - a.adaptScore);
 
-  // Pattern-4 Match
   let patBig = 0, patTot = 0;
   const pKey = ascRows.slice(-4).map(r => r.number >= 5 ? "B" : "S").join("");
   for (let i = 4; i < n; i++) {
@@ -314,7 +323,6 @@ function run24hHardcoreAI(ascRows, liveCount, archCount, ledgerMap) {
   }
   const patCall = patTot >= 3 ? (patBig >= patTot / 2 ? 1 : 0) : -1;
 
-  // Online Logistic AI (last 150 rounds)
   let w0 = 0, w1 = 0, w2 = 0;
   for (let i = Math.max(2, n - 150); i < n; i++) {
     const x1 = ascRows[i - 1].number >= 5 ? 1 : -1, x2 = ascRows[i - 2].number >= 5 ? 1 : -1;
@@ -330,8 +338,7 @@ function run24hHardcoreAI(ascRows, liveCount, archCount, ledgerMap) {
 
   const predBit = vote >= 0 ? 1 : 0;
   const call = predBit === 1 ? "BIG" : "SMALL";
-  const best = models[0];
-  const worst = models[models.length - 1];
+  const best = models[0], worst = models[models.length - 1];
   const highEdge = best.z >= 1.64 && best.acc >= 0.54;
 
   const counts = Array(10).fill(0);
@@ -340,7 +347,6 @@ function run24hHardcoreAI(ascRows, liveCount, archCount, ledgerMap) {
   const top3 = pool.slice().sort((a, b) => counts[b] - counts[a]).slice(0, 3);
   const col = top3[0] % 2 === 1 ? "GREEN" : "RED";
 
-  // Build 24h AI Story (where passed, where failed, why next prediction)
   const pct = (w, t) => t ? (w * 100 / t).toFixed(1) + "% (" + w + "/" + t + ")" : "no data";
   const regList = [
     { k: "Chop/Flip", r: reg.chop }, { k: "Streak>=3", r: reg.streak }, { k: "Balanced", r: reg.norm }
@@ -350,27 +356,27 @@ function run24hHardcoreAI(ascRows, liveCount, archCount, ledgerMap) {
 
   const misses = Object.values(ledgerMap || {}).filter(x => x && x.status === "MISS").slice(0, 3);
   const missNote = misses.length
-    ? "Last 91 misses on periods " + misses.map(m => m.period.slice(-4) + " (" + m.call + "→" + m.actualSize + ")").join(", ") + " — AI down-weighted " + worst.name + " (L15: " + Math.round(worst.l15Acc * 100) + "%)."
-    : "24h weak spot: " + worst.name + " (" + (worst.acc * 100).toFixed(1) + "%) — AI automatically shifted weight to " + best.name + " (L15: " + Math.round(best.l15Acc * 100) + "%).";
+    ? "Recent 91 misses: " + misses.map(m => m.period.slice(-4) + " (" + m.call + "→" + m.actualSize + ")").join(", ") + " — shifted weight to " + best.name + "."
+    : "Weakest model: " + worst.name + " (" + (worst.acc * 100).toFixed(1) + "%) — boosted " + best.name + " (L15: " + Math.round(best.l15Acc * 100) + "%).";
 
   const story =
-    "<b>1. 24H Pass/Fail Map (" + n + " rounds):</b> " +
-    (bestReg ? "Strongest in <b>" + bestReg.k + "</b> at " + pct(bestReg.r.w, bestReg.r.t) : "Collecting regime data") +
-    (worstReg && worstReg !== bestReg ? " · Weakest in <b>" + worstReg.k + "</b> at " + pct(worstReg.r.w, worstReg.r.t) : "") + ".<br>" +
+    "<b>1. 91 Pass/Fail Map (" + n + " rounds):</b> " +
+    (bestReg ? "Strongest in <b>" + bestReg.k + "</b> " + pct(bestReg.r.w, bestReg.r.t) : "Collecting regime data") +
+    (worstReg && worstReg !== bestReg ? " · Weakest in <b>" + worstReg.k + "</b> " + pct(worstReg.r.w, worstReg.r.t) : "") + ".<br>" +
     "<b>2. Self-Correction:</b> " + missNote + "<br>" +
-    "<b>3. Next Prediction (" + call + " · #" + top3.join(",") + "):</b> Current mode is <b>" + curRegime + "</b>. Top model <b>" + best.name + "</b> (" + (best.acc * 100).toFixed(1) + "%), Logistic AI (" + (aiProb * 100).toFixed(0) + "% BIG)" +
-    (patTot ? ", aur Pattern-4 [" + pKey + "] (" + patBig + "/" + patTot + " BIG)" : "") + " vote <b>" + call + "</b>.";
+    "<b>3. Next Call (" + call + " · #" + top3.join(",") + "):</b> Mode <b>" + curRegime + "</b> · Top <b>" + best.name + "</b> (" + (best.acc * 100).toFixed(1) + "%), AI (" + (aiProb * 100).toFixed(0) + "% BIG)" +
+    (patTot ? ", Pattern-4 [" + pKey + "] (" + patBig + "/" + patTot + " BIG)" : "") + " → <b>" + call + "</b>.";
 
   return {
     call, highEdge, top3, col, models, regime: curRegime, story,
     patNote: "Pattern-4 [" + pKey + "]: " + (patTot ? (patBig + "/" + patTot + " BIG") : "0 exact hits"),
     aiNote: "Logistic AI: " + (aiProb * 100).toFixed(1) + "% BIG",
-    note: "24h Data: " + liveCount + " live + " + archCount + " old = " + n + " rounds · #1 " + best.name + " " + (best.acc * 100).toFixed(1) + "%"
+    note: "91 History: " + n + " rounds · #1 " + best.name + " " + (best.acc * 100).toFixed(1) + "% (L15: " + Math.round(best.l15Acc * 100) + "%)"
   };
 }
 
 function settleOwnLedger(tfKey, merged, sig, nextP, liveOk) {
-  const all = readLedger();
+  const all = readJson(LEDGER_KEY, {});
   const map = all[tfKey] && typeof all[tfKey] === "object" ? all[tfKey] : {};
   const byP = new Map(merged.map(r => [r.period, r]));
 
@@ -398,7 +404,7 @@ function settleOwnLedger(tfKey, merged, sig, nextP, liveOk) {
   const trimmed = {};
   for (const k of keys) trimmed[k] = map[k];
   all[tfKey] = trimmed;
-  writeLedger(all);
+  writeJson(LEDGER_KEY, all);
   return trimmed;
 }
 
@@ -410,20 +416,20 @@ function dotBg(n) {
 
 function render() {
   const s = state[tf];
-  const merged = normRows([...s.live, ...s.arch]);
+  const merged = s.rows;
   const liveOk = s.meta && s.meta.stale === false && s.meta.live === true;
   const fp = document.getElementById("feedPill");
-  fp.textContent = liveOk ? ("LIVE · " + (s.meta.ageMinutes ?? 0) + "m") : (s.live.length ? "STALE" : "WAIT");
+  fp.textContent = liveOk ? ("LIVE · " + (s.meta.ageMinutes ?? 0) + "m") : (merged.length ? "LOCAL READY" : "SYNC");
   fp.className = "pill " + (liveOk ? "ok" : "err");
 
-  let ledger = readLedger()[tf] || {};
+  let ledger = readJson(LEDGER_KEY, {})[tf] || {};
   if (merged.length) {
     const latestP = BigInt(merged[0].period);
     const nextP = (latestP + 1n).toString().padStart(merged[0].period.length, "0");
     document.getElementById("nextPeriod").textContent = nextP;
 
-    const asc = merged.slice(0, 2000).reverse();
-    const sig = run24hHardcoreAI(asc, s.live.length, s.arch.length, ledger);
+    const asc = merged.slice(0, 1000).reverse();
+    const sig = run24hHardcoreAI(asc, ledger);
     ledger = settleOwnLedger(tf, merged, sig, nextP, liveOk);
 
     const bsEl = document.getElementById("sigBS");
@@ -461,17 +467,11 @@ function render() {
   document.getElementById("myRate").textContent = (myW + myL) ? ((myW * 100 / (myW + myL)).toFixed(1) + "%") : "0.0%";
   document.getElementById("myTop3").textContent = myT3;
 
-  if (s.snap && s.snap.ok) {
-    let cw = 0, cl = 0;
-    for (const r of (s.snap.bigSmallLocked || [])) { if (r.status === "MATCH") cw++; else if (r.status === "MISS") cl++; }
-    document.getElementById("cloudMini").textContent = "Cloud: " + cw + "W/" + cl + "L";
-  }
-
   document.getElementById("recentDots").innerHTML = merged.slice(0, 14).map(r =>
     '<span class="dot" style="background:' + dotBg(r.number) + '">' + r.number + '</span>'
   ).join("");
 
-  document.getElementById("histCount").textContent = merged.length + " rows";
+  document.getElementById("histCount").textContent = merged.length + " saved";
   document.getElementById("histList").innerHTML = merged.slice(0, 30).map(r => {
     const own = ledger[r.period];
     const st = own ? (own.status === "MATCH" ? "PASS" : own.status === "MISS" ? "FAIL" : own.status === "PENDING" ? "ACTIVE" : "NO CALL") : "NO CALL";
@@ -482,7 +482,7 @@ function render() {
   }).join("");
 }
 
-async function fetchLive(targetTf) {
+async function fetchLive(targetTf, force) {
   const s = state[targetTf];
   if (s.busy) return;
   s.busy = true;
@@ -491,24 +491,24 @@ async function fetchLive(targetTf) {
     if (res.ok) {
       const d = await res.json();
       s.meta = d.meta || null;
-      s.live = normRows(d?.data?.list || d?.records || []);
+      s.lastLiveAt = Date.now();
+      const fresh = normRows(d?.data?.list || d?.records || []);
+      if (fresh.length) s.rows = saveOwnHistory(targetTf, fresh);
       if (targetTf === tf) render();
     }
   } catch (_) {} finally { s.busy = false; }
 
   const now = Date.now();
-  if (now - s.archAt > 30000) {
+  if ((s.rows.length < 250 || force || now - s.archAt > 120000) && now - s.archAt > 15000) {
     s.archAt = now;
-    fetch(FB + "/wingo_" + targetTf + ".json?orderBy=%22%24key%22&limitToLast=2000", { cache: "no-store" })
+    fetch(FB + "/wingo_" + targetTf + ".json?orderBy=%22%24key%22&limitToLast=600", { cache: "no-store" })
       .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d) { s.arch = normRows(d); if (targetTf === tf) render(); } })
-      .catch(() => {});
-  }
-  if (now - s.snapAt > 20000) {
-    s.snapAt = now;
-    fetch(WORKER + "/predictions/snapshot?game=" + targetTf, { cache: "no-store" })
-      .then(r => r.ok ? r.json() : null)
-      .then(d => { if (d && d.ok) { s.snap = d; if (targetTf === tf) render(); } })
+      .then(d => {
+        if (d) {
+          s.rows = saveOwnHistory(targetTf, normRows(d));
+          if (targetTf === tf) render();
+        }
+      })
       .catch(() => {});
   }
 }
@@ -533,10 +533,13 @@ function tick() {
   if (soundOn && rem === 5 && lastBeepKey !== bKey) { lastBeepKey = bKey; beep(); }
   if (slot > state[tf].lastSlot) {
     state[tf].lastSlot = slot;
-    [500, 1400, 2600, 4200].forEach(ms => setTimeout(() => fetchLive(tf), ms));
+    [300, 900, 1800, 3000, 4500].forEach(ms => setTimeout(() => fetchLive(tf), ms));
+  } else if (now - state[tf].lastLiveAt > 8000) {
+    fetchLive(tf);
   }
 }
 
+render();
 setInterval(() => { if (!document.hidden) tick(); }, 1000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden) { tick(); fetchLive(tf); } });
 tick();

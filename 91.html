@@ -876,7 +876,7 @@ function toggleTheme(){applyTheme(document.body.classList.contains("dark")?"ligh
 applyTheme((()=>{try{return JSON.parse(localStorage.getItem("wingo91_theme")||'"light"');}catch(_){return"light";}})());
 render();setInterval(()=>{if(!document.hidden)tick();},1000);
 document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();fetchLive(state.tf);if(state.mode==="cloud")fetchCloud91(state.tf,true);}});
-if(state.mode==="cloud")setInterval(()=>{if(!document.hidden)fetchCloud91(state.tf,false);},30000);
+setInterval(()=>{if(!document.hidden&&state.mode==="cloud")fetchCloud91(state.tf,false);},30000);
 tick();fetchLive("30s");fetchLive("1m");if(state.mode==="cloud")fetchCloud91(state.tf,true);
 </script>
 </body>

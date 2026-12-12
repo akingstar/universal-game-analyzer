@@ -298,7 +298,7 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
           <tbody id="auditWindowRows"></tbody>
         </table>
       </div>
-      <div class="meta" id="auditNote">Every prediction uses only earlier settled rounds. Adaptive weights are updated after each target result.</div>
+      <div class="meta" id="auditNote">Every prediction uses only earlier settled rounds. Adaptive weights are warmed from up to 200 prior rounds, then updated after each target result.</div>
       <details style="margin-top:8px">
         <summary>60 Strategy Walk-Forward Score (last 200)</summary>
         <div class="scroll" style="margin-top:6px">
@@ -709,8 +709,8 @@ function setMode(md){
 }
 
 function buildWalkForwardAudit(rows,bits,limit=200){
-  const start=Math.max(5,rows.length-limit),mem=emptyMem(),samples=[],callCache=new Array(rows.length);
-  for(let i=5;i<rows.length;i++)callCache[i]=Array.from({length:N_STRAT},(_,id)=>stratCallAt(rows,bits,i,id));
+  const start=Math.max(5,rows.length-limit),warmStart=Math.max(5,start-200),mem=emptyMem(),samples=[],callCache=new Array(rows.length);
+  for(let i=warmStart;i<rows.length;i++)callCache[i]=Array.from({length:N_STRAT},(_,id)=>stratCallAt(rows,bits,i,id));
   const addOutcome=i=>{
     if(i<5||i>=rows.length)return;
     for(let id=0;id<N_STRAT;id++){
@@ -720,7 +720,7 @@ function buildWalkForwardAudit(rows,bits,limit=200){
     }
     mem.rounds++;mem.lastPeriod=rows[i].period;
   };
-  for(let i=5;i<start;i++)addOutcome(i);
+  for(let i=warmStart;i<start;i++)addOutcome(i);
   for(let i=start;i<rows.length;i++){
     const flat=predictAt(rows,bits,i,mem,false,callCache);
     const adaptive=predictAt(rows,bits,i,mem,true,callCache);

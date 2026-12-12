@@ -188,7 +188,7 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
     <div class="sigbox"><div class="lbl">Top-3</div><div id="sigTop3" class="val pu" style="font-size:14px">—</div></div>
   </div>
   <div id="topStratBox" class="meta" style="margin-top:7px;display:flex;justify-content:space-between;align-items:center;gap:8px">
-    <span><b style="color:var(--cyan)">TOP STRATEGY:</b> <span id="topStratName">—</span> (<span id="topStratAcc">0.0%</span>)</span>
+    <span><b style="color:var(--cyan)">RECENT TOP STRATEGY (12/35):</b> <span id="topStratName">—</span> (<span id="topStratAcc">0.0%</span>)</span>
     <span id="topStratCall" class="chip">—</span>
   </div>
   <div id="sigMeta" class="meta">Loading instant local history & 60-strategy ensemble...</div>
@@ -256,9 +256,9 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
         <div class="st"><span class="lbl">Avg Strategy</span><b id="ensAvg" class="cy">—</b></div>
         <div class="st"><span class="lbl">Top Strategy</span><b id="ensTop" class="bigc">—</b></div>
         <div class="st"><span class="lbl">Agreement</span><b id="ensAgree" class="pu">—</b></div>
-        <div class="st"><span class="lbl">Model Lean</span><b id="ensConf" class="cy">—</b></div>
+        <div class="st"><span class="lbl">Model score</span><b id="ensConf" class="cy">—</b></div>
       </div>
-      <div class="meta" id="ensNote">Final estimate = 55% digit model + 45% weighted all 60 strategy ensemble.</div>
+      <div class="meta" id="ensNote">Directional score only; not a calibrated probability. Strategy score is a 60% 12-round + 40% 35-round blend.</div>
     </div>
 
     <div class="card">
@@ -271,7 +271,7 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
         <summary>All 60 Strategies (live calls + recent score)</summary>
         <div class="scroll" style="margin-top:6px">
           <table>
-            <thead><tr><th>#</th><th>Strategy</th><th>Call</th><th>Recent Acc</th><th>Status</th></tr></thead>
+            <thead><tr><th>#</th><th>Strategy</th><th>Call</th><th>Recent score (12/35)</th><th>Status</th></tr></thead>
             <tbody id="modelRows"></tbody>
           </table>
         </div>
@@ -521,10 +521,12 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   const bsProb=baseBsProb*(1-regimeWeight)+regimeProb*regimeWeight;
   const regimeType=regimeFlips>=Math.max(1,regimeN-8)?"CHOP":regimeFlips<=Math.max(1,Math.floor(regimeN*.30))?"STREAK / BIAS":"MIXED";
   const call=bsProb>=.5?"BIG":"SMALL";
+  // Display confidence is shrunk toward 50%; it is not a calibrated win probability.
+  const displayScore=.5+Math.abs(bsProb-.5)*.35;
   const sideOrder=order.filter(x=>(x.d>=5)===(call==="BIG"));
   const exact=(sideOrder.length?sideOrder[0]:order[0]).d;
   const top3=(sideOrder.length>=3?sideOrder.slice(0,3):order.slice(0,3)).map(x=>x.d);
-  return {probs,order,bsProb,baseBsProb,regimeProb,regimeWeight,regimeType,regimeN,regimeFlips,call,exact,top3,conf:Math.max(bsProb,1-bsProb),last,
+  return {probs,order,bsProb,baseBsProb,regimeProb,regimeWeight,regimeType,regimeN,regimeFlips,call,exact,top3,conf:displayScore,last,
     ensemble:{avgAcc:sumAcc/N_STRAT,topAcc,agree:agree/N_STRAT},stratList:stratList.sort((a,b)=>b.acc-a.acc),topStrat:stratList.slice().sort((a,b)=>b.acc-a.acc)[0]};
 }
 function settle91(tf,rows,p,liveOk){
@@ -843,7 +845,7 @@ function render(){
     document.getElementById("colourProbMeta").textContent="Latest confirmed result used: "+pColour.lastPeriod+" · "+pColour.lastNumber+" · "+pColour.lastColour+" · "+pColour.lastSize+". RED "+(pColour.red*100).toFixed(1)+"% · GREEN "+(pColour.green*100).toFixed(1)+"% · VIOLET "+(pColour.violet*100).toFixed(1)+"% · Model: "+rows.length+(state.mode==="cloud"?" merged cloud + local rounds":" local rounds")+(pColour.exactSamples>=4?" · Same-number transition samples: "+pColour.exactSamples:"")+". Violet overlaps RED on 0 and GREEN on 5.";
   }
   const eb=document.getElementById("edgeBadge");
-  eb.textContent="MODEL LEAN "+(p.conf*100).toFixed(0)+"%";
+  eb.textContent="MODEL SCORE "+(p.conf*100).toFixed(0)+"%";
   eb.className="pill"+(p.conf>=.55?" ok":"");
   if(p.topStrat){
     document.getElementById("topStratName").textContent=p.topStrat.name;
@@ -854,7 +856,7 @@ function render(){
   }
   const learnedRounds=Number(mem.rounds)||0;
   const recentSamples=mem.recent.reduce((m,a)=>Math.max(m,a.length),0);
-  document.getElementById("sigMeta").textContent="B/S "+(p.bsProb*100).toFixed(1)+"% · LAST 20: "+p.regimeType+" · Regime blend "+(p.regimeWeight*100).toFixed(0)+"% · Top digit "+(p.order[0].p*100).toFixed(1)+"% · SELF-LEARNING "+learnedRounds+" settled rounds (rolling memory "+recentSamples+")";
+  document.getElementById("sigMeta").textContent="B/S directional score "+(p.conf*100).toFixed(1)+"% (not calibrated probability) · Raw model "+(Math.max(p.bsProb,1-p.bsProb)*100).toFixed(1)+"% · LAST 20: "+p.regimeType+" · Regime blend "+(p.regimeWeight*100).toFixed(0)+"% · SELF-LEARNING "+learnedRounds+" settled rounds (rolling memory "+recentSamples+")";
 
   let streak=1;for(let i=bits.length-2;i>=0&&bits[i]===bits[bits.length-1];i--)streak++;
   let alt=0;for(let i=Math.max(1,rows.length-6);i<rows.length;i++)if((rows[i].number%2)!==(rows[i-1].number%2))alt++;
@@ -876,7 +878,7 @@ function render(){
   document.getElementById("ensTop").textContent=(e.topAcc*100).toFixed(1)+"%";
   document.getElementById("ensAgree").textContent=(e.agree*100).toFixed(0)+"%";
   document.getElementById("ensConf").textContent=(p.conf*100).toFixed(0)+"%";
-  document.getElementById("ensemblePill").textContent=p.conf>=.58?"STRONG":p.conf>=.52?"MODERATE":"WEAK";
+  document.getElementById("ensemblePill").textContent=p.conf>=.58?"LEAN":p.conf>=.53?"SLIGHT LEAN":"NEAR 50/50";
   document.getElementById("modelRows").innerHTML=p.stratList.map((m,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+m.name+'</b></td><td>'+(m.call?"BIG":"SMALL")+'</td><td>'+(m.acc*100).toFixed(1)+'%</td><td class="'+(m.status==="HOT"?"bigc":m.status==="COLD"?"smallc":"")+'">'+m.status+'</td></tr>').join("");
 
   const btKey=tf+":"+rows.length+":"+(last?last.period:"");
@@ -898,25 +900,26 @@ function render(){
   document.getElementById("auditStrategyRows").innerHTML=audit.strategy.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+x.name+'</td><td>'+x.hits+'</td><td>'+(x.total-x.hits)+'</td><td>'+pct(x.rate)+'</td></tr>').join("");
   document.getElementById("auditNote").textContent="Strict walk-forward: each target is predicted before its result enters memory. Adaptive uses rolling + lifetime outcomes; flat uses equal strategy reliability. Colour and violet are scored separately. Results are historical, not a guarantee.";
 
-  if(rows.length>=40&&btN>0){
+  if(win200&&win200.n>=40){
     let n1=0,n0=0,runs=1;for(let i=0;i<bits.length;i++){bits[i]?n1++:n0++;if(i>0&&bits[i]!==bits[i-1])runs++;}
     const expR=2*n1*n0/bits.length+1,varR=(2*n1*n0*(2*n1*n0-bits.length))/(bits.length*bits.length*(bits.length-1));
     const rz=varR>0?(runs-expR)/Math.sqrt(varR):0;
     const rec=rows.slice(-100),f100=new Array(10).fill(0);rec.forEach(r=>f100[r.number]++);
     let chi=0;const exp=rec.length/10;f100.forEach(o=>chi+=Math.pow(o-exp,2)/exp);
-    const ez=(btBS/btN-.5)/Math.sqrt(.25/btN);
+    const auditRate=win200.adaptiveBS,auditN=win200.n;
+    const ez=(auditRate-.5)/Math.sqrt(.25/auditN);
     const verd=Math.abs(rz)<1.96&&chi<16.92&&ez<1.64?"NO REAL EDGE":ez>=1.64?"POSSIBLE EDGE":"WEAK / NOISY";
     document.getElementById("runsZ").textContent=rz.toFixed(2);
     document.getElementById("chiSq").textContent=chi.toFixed(1);
     document.getElementById("edgeZ").textContent=ez.toFixed(2);
-    document.getElementById("testN").textContent=btN;
+    document.getElementById("testN").textContent=auditN;
     document.getElementById("edgeVerdict").textContent=verd;
   }
 
   const bestId=mem.hits.map((h,id)=>({id,a:(h+1)/(h+mem.misses[id]+2)})).sort((a,b)=>b.a-a.a)[0];
   const misses=Object.values(ledger).filter(x=>x&&x.status==="MISS").slice(0,2);
   const mNote=misses.length?"Recent 91 misses: "+misses.map(x=>x.period.slice(-4)+" ("+x.call+"→"+sizeOf(x.actual)+")").join(", ")+".":"";
-  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+".<br><b>2. 60-strategy ensemble:</b> Best learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" rounds). Combined call: <b>"+p.call+"</b>, Exact <b>"+p.exact+"</b> (Top-3: "+p.top3.join(",")+").<br><b>3. Colour model:</b> <b>"+(pColour?pColour.base:"—")+"</b> · Violet "+(pColour?(pColour.violet*100).toFixed(1):"—")+"%. Colour accuracy is tracked separately.<br><b>4. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight.";
+  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+".<br><b>2. 60-strategy ensemble:</b> Best lifetime-learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" settled rounds). Recent Top Strategy above uses a separate 12/35-round score. Combined call: <b>"+p.call+"</b>, Exact <b>"+p.exact+"</b> (Top-3: "+p.top3.join(",")+").<br><b>3. Colour model:</b> <b>"+(pColour?pColour.base:"—")+"</b> · Violet "+(pColour?(pColour.violet*100).toFixed(1):"—")+"%. Colour accuracy is tracked separately.<br><b>4. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight.";
 }
 
 function sNow(){return Date.now()+(state.clockOffset||0);}

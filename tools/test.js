@@ -2296,6 +2296,7 @@ function test91WalkForwardAudit() {
   new vm.Script(match[1], { filename: "91.html" });
   assert.match(match[1], /const initialMode=savedModeV2==="local"\?"local":"cloud"/, "91 must default to cloud-backed history so model training does not silently use a tiny device-only sample");
   assert.match(match[1], /localStorage\.setItem\("wingo91_mode_v2",state\.mode\)/, "91 must persist an explicit user-selected history source after migration");
+  assert.match(match[1], /const historyReady=state\.mode!=="cloud"\|\|state\.cloudReady\[tf\];[\s\S]{0,180}historyReady\?updateLearning\(rows,bits,mKey\):loadMem\(mKey\)/, "91 must not seed cloud self-learning from the small local cache before Firebase history is ready");
   assert.match(match[1], /function patternFusionAt\(rows,bits,end\)/,
     "91 must include a multi-family pattern fusion expert");
   assert.match(match[1], /patternRecent.length>=20/,

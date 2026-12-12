@@ -907,7 +907,7 @@ function render(){
   }
   const learnedRounds=Number(mem.rounds)||0;
   const recentSamples=mem.recent.reduce((m,a)=>Math.max(m,a.length),0);
-  const patternN=patternRecent.length,patternRate=patternN?((patternRecent.reduce((a,v)=>a+v,0)/patternN)*100).toFixed(1)+"%":"warming up";
+  const patternCalls=Array.isArray(mem.patternRecent)?mem.patternRecent:[],patternN=patternCalls.length,patternRate=patternN>=20?((patternCalls.reduce((a,v)=>a+v,0)/patternN)*100).toFixed(1)+"%":"warming up";
   document.getElementById("sigMeta").textContent="B/S directional score "+(p.conf*100).toFixed(1)+"% (not calibrated probability) · Raw model "+(Math.max(p.bsProb,1-p.bsProb)*100).toFixed(1)+"% · Pattern AI "+patternRate+" / "+patternN+" calls · Pattern blend "+(p.patternWeight*100).toFixed(1)+"% · LAST 20: "+p.regimeType+" · SELF-LEARNING "+learnedRounds+" settled rounds";
 
   let streak=1;for(let i=bits.length-2;i>=0&&bits[i]===bits[bits.length-1];i--)streak++;

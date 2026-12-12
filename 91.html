@@ -944,17 +944,19 @@ function render(){
     document.getElementById("topRows").innerHTML=topHtml;
   }
   if(!p)return;
+  const currentTarget=last?String(BigInt(last.period)+1n):"",lockedCurrent=ledger[currentTarget],activeP=lockedCurrent&&lockedCurrent.status==="PENDING"?{...p,call:lockedCurrent.call,exact:lockedCurrent.exact,top3:Array.isArray(lockedCurrent.top3)?lockedCurrent.top3:p.top3}:p;
+  const lockedColour=colourLedger[currentTarget],activeColour=lockedColour?{base:lockedColour.baseCall,violetCall:lockedColour.violetCall}:pColour;
 
-  document.getElementById("heroPredNum").textContent=p.exact;
+  document.getElementById("heroPredNum").textContent=activeP.exact;
   if(last)document.getElementById("heroPredPeriod").textContent="PERIOD "+String(BigInt(last.period)+1n);
-  const hsz=document.getElementById("heroPredSize");hsz.textContent=p.call;hsz.className="chip "+(p.call==="BIG"?"big":"small");
-  const hco=document.getElementById("heroPredColor");hco.textContent=pColour?(pColour.base+(pColour.violetCall?" + VIOLET":"")):colorOf(p.exact);hco.className="chip "+(pColour&&pColour.violetCall?"violet":pColour&&pColour.base==="RED"?"small":"big");
-  document.getElementById("heroPredParity").textContent=p.exact%2===0?"EVEN":"ODD";
+  const hsz=document.getElementById("heroPredSize");hsz.textContent=activeP.call;hsz.className="chip "+(activeP.call==="BIG"?"big":"small");
+  const hco=document.getElementById("heroPredColor");hco.textContent=activeColour?(activeColour.base+(activeColour.violetCall?" + VIOLET":"")):colorOf(activeP.exact);hco.className="chip "+(activeColour&&activeColour.violetCall?"violet":activeColour&&activeColour.base==="RED"?"small":"big");
+  document.getElementById("heroPredParity").textContent=activeP.exact%2===0?"EVEN":"ODD";
 
-  document.getElementById("sigBS").textContent=p.call;
-  document.getElementById("sigBS").className="val "+(p.call==="BIG"?"bigc":"smallc");
-  document.getElementById("sigDigit").textContent=p.exact;
-  document.getElementById("sigTop3").textContent=p.top3.join(" · ");
+  document.getElementById("sigBS").textContent=activeP.call;
+  document.getElementById("sigBS").className="val "+(activeP.call==="BIG"?"bigc":"smallc");
+  document.getElementById("sigDigit").textContent=activeP.exact;
+  document.getElementById("sigTop3").textContent=activeP.top3.join(" · ");
   if(pColour){
     document.getElementById("colourBaseCall").textContent=pColour.base;
     document.getElementById("colourBaseCall").className="val "+(pColour.base==="RED"?"smallc":"bigc");

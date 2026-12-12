@@ -2370,7 +2370,10 @@ function test91WalkForwardAudit() {
   assert.match(match[1], /adaptiveHasEvidence=Boolean\(win200&&win200\.n>=40&&win200\.adaptiveBS>=win200\.flatBS\)/, "Live adaptive learning must be gated by past-only walk-forward performance against the flat baseline");
   assert.match(match[1], /forecastNext3\(rows,bits,mem,adaptiveHasEvidence\)/, "All three forecast horizons must use the same evidence-gated model as the active call");
   assert.match(match[1], /Selected model: "\+\(adaptiveHasEvidence\?"ADAPTIVE":"FLAT BASELINE \(adaptive below baseline\)"\)/, "The UI must disclose when the flat baseline is selected");
-  assert.match(match[1], /const q=predictAt\(simRows,simBits,simRows\.length,mem,true\)/, "Every forecast horizon must use the same past-settled adaptive learner memory as the live call");
+  assert.match(match[1], /const q=predictAt\(simRows,simBits,simRows\.length,mem,useLearned\)/, "Every forecast horizon must use the same evidence-selected model as the live call");
+  assert.match(match[1], /function settle91\(tf,rows,p,liveOk,mem,useLearned=true\)/, "Saved forecast ledger must accept the selected model");
+  assert.match(match[1], /forecastNext3\(rows,rows\.map\(r=>r\.number>=5\?1:0\),mem\|\|loadMem\(tf\),useLearned\)/, "Saved forecasts must use the same evidence-selected model as the live forecasts");
+  assert.match(match[1], /settle91\(mKey,rows,p,liveOk,mem,adaptiveHasEvidence\)/, "Settlement must persist forecasts using the active model selection");
   assert.match(match[1], /const ledger=settle91\(mKey,rows,p,liveOk,mem\);[\s\S]{0,220}const entry=ledger\[period\],shown=entry\|\|fc/, "Forecast table must render from the same locked ledger and learner memory as the active prediction");
   assert.match(match[1], /forecasts\.forEach\(\(fc,index\)=>\{const target=String\(BigInt\(rows\[rows\.length-1\]\.period\)\+BigInt\(index\+1\)\)/, "Each forecast horizon must be saved against its own target period");
   assert.match(html, /id="next3Rows"/, "91 must display the upcoming three period forecasts");

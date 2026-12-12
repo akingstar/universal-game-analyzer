@@ -563,7 +563,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
       if(i>=st12){if(hit)h12++;t12++;}
     }
     const acc35=t35?h35/t35:.5,acc12=t12?h12/t12:acc35;
-    const acc=.60*acc12+.40*acc35;
+    const acc=.60*((h12+3)/(t12+6))+.40*((h35+8.75)/(t35+17.5));
     const call=callAt(end,id);
     const total=mem.hits[id]+mem.misses[id];
     const lifetime=(mem.hits[id]+1)/(total+2);
@@ -957,7 +957,7 @@ function render(){
     const pending=ledger[pendingPeriod];
     if(pending&&pending.status==="PENDING"){
       const cp=colourLedger[pendingPeriod];
-      topHtml+='<tr><td class="mono">'+pendingPeriod+'</td><td>—</td><td>'+pending.call+'</td><td>'+colorOf(pending.exact)+'</td><td>'+pending.call+' · '+pending.exact+'</td><td>'+(cp?(cp.baseCall+(cp.violetCall?" + VIOLET":"")):"—")+'</td><td><span class="badge act">ACTIVE</span></td></tr>';
+      topHtml+='<tr><td class="mono">'+pendingPeriod+'</td><td>—</td><td>'+pending.call+'</td><td>—</td><td>'+pending.call+' · '+pending.exact+'</td><td>'+(cp?(cp.baseCall+(cp.violetCall?" + VIOLET":"")):"—")+'</td><td><span class="badge act">ACTIVE</span></td></tr>';
     }
     for(let i=rows.length-1;i>=Math.max(0,rows.length-12);i--){
       const r=rows[i],own=ledger[r.period],cOwn=colourLedger[r.period];
@@ -991,8 +991,8 @@ function render(){
     document.getElementById("colourProbMeta").textContent="Latest confirmed result used: "+pColour.lastPeriod+" · "+pColour.lastNumber+" · "+pColour.lastColour+" · "+pColour.lastSize+". RED "+(pColour.red*100).toFixed(1)+"% · GREEN "+(pColour.green*100).toFixed(1)+"% · VIOLET "+(pColour.violet*100).toFixed(1)+"% · Model: "+rows.length+(state.mode==="cloud"?" merged cloud + local rounds":" local rounds")+(pColour.exactSamples>=4?" · Same-number transition samples: "+pColour.exactSamples:"")+". Violet overlaps RED on 0 and GREEN on 5.";
   }
   const eb=document.getElementById("edgeBadge");
-  eb.textContent="MODEL SCORE "+(p.conf*100).toFixed(0)+"%";
-  eb.className="pill"+(p.conf>=.55?" ok":"");
+  eb.textContent="MODEL LEAN "+(p.conf*100).toFixed(0)+"%";
+  eb.className="pill";
   if(p.topStrat){
     document.getElementById("topStratName").textContent=p.topStrat.name;
     document.getElementById("topStratAcc").textContent=(p.topStrat.acc*100).toFixed(1)+"%";
@@ -1043,6 +1043,10 @@ function render(){
   document.getElementById("btViolet").textContent=win200?pct(win200.violet):"—";
   document.getElementById("btDelta").textContent=win200?((win200.adaptiveBS-win200.flatBS)*100).toFixed(1)+"pp":"—";
   document.getElementById("btNote").textContent="last "+Math.min(200,audit.samples)+" rounds · no future data";
+  const auditEdgeZ=win200&&win200.n?((win200.adaptiveBS-.5)/Math.sqrt(.25/win200.n)):0;
+  const verifiedEdge=Boolean(win200&&win200.n>=100&&win200.adaptiveBS>win200.flatBS&&auditEdgeZ>=1.64);
+  eb.textContent=(verifiedEdge?"EDGE TEST PASSED":"NO VERIFIED EDGE")+" · LEAN "+(p.conf*100).toFixed(0)+"%";
+  eb.className="pill"+(verifiedEdge?" ok":"");
   document.getElementById("auditWindowRows").innerHTML=audit.windows.map(w=>'<tr><td>'+w.size+'</td><td>'+pct(w.adaptiveBS)+'</td><td>'+pct(w.pattern)+'</td><td>'+pct(w.flatBS)+'</td><td>'+pct(w.exact)+'</td><td>'+pct(w.top3)+'</td><td>'+pct(w.colour)+'</td><td>'+pct(w.violet)+'</td><td>'+w.n+'</td></tr>').join("");
   document.getElementById("auditStrategyRows").innerHTML=audit.strategy.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+x.name+'</td><td>'+x.hits+'</td><td>'+(x.total-x.hits)+'</td><td>'+pct(x.rate)+'</td></tr>').join("");
   document.getElementById("auditNote").textContent="Strict walk-forward: each target is predicted before its result enters memory. Pattern AI is scored independently; its live blend stays small and is enabled only after at least 20 recent confident pattern calls at 53%+ hit rate. Colour and violet are separate. Results are historical, not a guarantee.";

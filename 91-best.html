@@ -1465,7 +1465,7 @@ async function fetchLive(tf,force){
       const d=await r.json();state.meta[tf]=d.meta||null;
       const fresh=normAsc(d?.data?.list||d?.records||[]);
       if((d.meta&&d.meta.live===true&&d.meta.stale===false)||(!d.meta&&fresh.length))state.lastLiveAt[tf]=Date.now();
-      if(fresh.length){state.history[tf]=saveOwnHist(tf,fresh);pushCloud91(tf,fresh);}
+      if(fresh.length){state.history[tf]=saveOwnHist(tf,fresh);if(state.cloudHist[tf]&&state.cloudHist[tf].length)state.cloudHist[tf]=normAsc([...state.cloudHist[tf],...fresh]);pushCloud91(tf,fresh);}
       if(tf===state.tf)render();
     }else{
       throw new Error("Fast feed HTTP "+r.status);
@@ -1492,7 +1492,7 @@ function tick(){
   if(slot>state.lastSlot[tf]){
     state.lastSlot[tf]=slot;
     const prevP=state.history[tf].length?state.history[tf][state.history[tf].length-1].period:"";
-    const delays=[200,600,1100,1800,2600,3600,4800,6200,8000];
+    const delays=[80,250,500,800,1200,1700,2300,3000,4000,5200,6600,8200];
     let idx=0;
     const poll=()=>{
       if(idx>=delays.length)return;

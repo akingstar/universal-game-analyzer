@@ -563,7 +563,11 @@ function patternFusionAt(rows,bits,end){
   let weighted=0,totalWeight=0,samples=0;
   for(const e of experts){weighted+=(e.prob-.5)*e.weight;totalWeight+=e.weight;samples+=e.total;}
   const prob=totalWeight?.5+weighted/totalWeight:.5;
-  return {prob:Math.max(.02,Math.min(.98,prob)),samples,experts:experts.length,call:prob>=.5?1:0};
+  const p3Counts={};
+  for(let i=Math.max(3,start);i<end;i++){const k=(bits[i-2]?"B":"S")+"-"+(bits[i-1]?"B":"S")+"-"+(bits[i]?"B":"S");p3Counts[k]=(p3Counts[k]||0)+1;}
+  const p3Rank=Object.entries(p3Counts).sort((a,b)=>b[1]-a[1]);
+  const patternSummary=p3Rank.length>=3?("Most: "+p3Rank[0][0]+" ("+p3Rank[0][1]+"x) · Mid: "+p3Rank[Math.floor(p3Rank.length/2)][0]+" ("+p3Rank[Math.floor(p3Rank.length/2)][1]+"x) · Least: "+p3Rank[p3Rank.length-1][0]+" ("+p3Rank[p3Rank.length-1][1]+"x)"):"";
+  return {prob:Math.max(.02,Math.min(.98,prob)),samples,experts:experts.length,call:prob>=.5?1:0,patternSummary};
 }
 function emptyMem(){return {hits:new Array(N_STRAT).fill(0),misses:new Array(N_STRAT).fill(0),recent:Array.from({length:N_STRAT},()=>[]),lastPeriod:"",rounds:0,patternVersion:0,patternHits:0,patternMisses:0,patternRecent:[],patternLastPeriod:""};}
 function loadMem(tf){
@@ -669,7 +673,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
 
   let wSum=0,wTot=0,agree=0,topAcc=0,sumAcc=0,streakPressure=0;
   const currentRegime=marketRegimeAt(bits,end),contextIndices=[];
-  if(useLearned||end===rows.length){for(let j=Math.max(5,end-60);j<end;j++)if(marketRegimeAt(bits,j)===currentRegime)contextIndices.push(j);}
+  if(useLearned||end===rows.length){for(let j=Math.max(5,end-120);j<end;j++)if(marketRegimeAt(bits,j)===currentRegime)contextIndices.push(j);}
   const stratList=[],cands=[];
   for(let id=0;id<N_STRAT;id++){
     let h35=0,t35=0,h20=0,t20=0,h10=0,t10=0;
@@ -694,7 +698,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
     const learnedBase=liveLearning&&r20.length>=12?.60*learned+.25*r12Rate+.15*acc:acc;
     let contextHits=0;for(const j of contextIndices)if(callAt(j,id)===bits[j])contextHits++;
     const contextN=contextIndices.length,contextRate=(contextHits+6)/(contextN+12);
-    const contextBlend=liveLearning&&contextN>=12?Math.min(.25,contextN/(contextN+36)*.25):0;
+    const contextBlend=liveLearning&&contextN>=10?Math.min(.45,contextN/(contextN+24)*.45):0;
     const effective=learnedBase*(1-contextBlend)+contextRate*contextBlend;
     const scoreBase=liveLearning?(.5*acc+.5*effective):acc;
     const edge=scoreBase>.50?(scoreBase-.50):0;
@@ -1131,13 +1135,13 @@ function selfCorrectFromLedger(ledger,rows,bits,rawCall){
     if(isWeakSpot&&rawCall){
       const wShift=rawCall==="BIG"?(noteLast2Miss?-.11:-.08):(noteLast2Miss?.11:.08);
       if(Math.abs(wShift)>Math.abs(shift))shift=wShift;
-      return {shift,flip:false,consecMiss,consecMatch:0,reason:"Noted weak spot "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+") + miss adjust ("+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
+      return {shift,flip:false,consecMiss,consecMatch:0,blockWeak:Boolean(noteTot>=4&&curNote.hits/noteTot<.42),reason:"Noted weak spot "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+") + miss adjust ("+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
     }
     return {shift,flip:false,consecMiss,consecMatch:0,reason:"Noticed miss ("+last.call+"→"+sizeOf(last.actual)+", "+(shift>0?"+":"")+(shift*100).toFixed(0)+"% adjust)"};
   }
   if(isWeakSpot&&rawCall){
     const shift=rawCall==="BIG"?(noteLast2Miss?-.11:-.08):(noteLast2Miss?.11:.08);
-    return {shift,flip:false,consecMiss:0,consecMatch,reason:"Noted weak spot: "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+" hit) → adjusted "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%"};
+    return {shift,flip:false,consecMiss:0,consecMatch,blockWeak:Boolean(noteTot>=4&&curNote.hits/noteTot<.42),reason:"Noted weak spot: "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+" hit) → adjusted "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%"};
   }
   if(consecMatch>=2){
     const lastCall=settled[settled.length-1].call;
@@ -1288,7 +1292,7 @@ function render(){
   document.getElementById("heroPredParity").textContent=activeP.exact%2===0?"EVEN":"ODD";
 
   const skipMin=sc.consecMiss>=2?.62:.57;
-  const weakConviction=Math.max(activeP.bsProb,1-activeP.bsProb)<skipMin||(activeP.activeExperts||0)<12;
+  const weakConviction=Math.max(activeP.bsProb,1-activeP.bsProb)<skipMin||(activeP.activeExperts||0)<12||Boolean(sc.blockWeak);
   const isSkipped=Boolean(state.skipWeak&&!lockedCurrent&&weakConviction);
   document.getElementById("sigBS").textContent=isSkipped?"SKIP":activeP.call;
   document.getElementById("sigBS").className="val "+(isSkipped?"wait":activeP.call==="BIG"?"bigc":"smallc");
@@ -1379,7 +1383,7 @@ function render(){
   const bestId=mem.hits.map((h,id)=>({id,a:(h+1)/(h+mem.misses[id]+2)})).sort((a,b)=>b.a-a.a)[0];
   const misses=Object.values(ledger).filter(x=>x&&x.status==="MISS").slice(0,2);
   const mNote=misses.length?"Recent 91 misses: "+misses.map(x=>x.period.slice(-4)+" ("+x.call+"→"+sizeOf(x.actual)+")").join(", ")+".":"";
-  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+".<br><b>2. 60-strategy ensemble:</b> Best lifetime-learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" settled rounds). Recent Top Strategy above uses a separate 12/35-round score. Pattern Fusion AI: <b>"+(p.pattern.prob*100).toFixed(1)+"% BIG-side score</b> · "+p.pattern.experts+" pattern families · "+p.pattern.samples.toFixed(0)+" weighted matches · online hit rate "+patternRate+" ("+patternN+" calls) · blend "+(p.patternWeight*100).toFixed(1)+"%. Active locked call: <b>"+activeP.call+"</b>, Exact <b>"+activeP.exact+"</b> (Top-3: "+activeP.top3.join(",")+").<br><b>3. Colour model:</b> <b>"+(pColour?pColour.base:"—")+"</b> · Violet "+(pColour?(pColour.violet*100).toFixed(1):"—")+"%. Colour accuracy is tracked separately.<br><b>4. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight."+(sc.reason?" <b>"+sc.reason+".</b>":"");
+  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+(p.pattern&&p.pattern.patternSummary?". "+p.pattern.patternSummary:"")+".<br><b>2. 60-strategy ensemble:</b> Best lifetime-learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" settled rounds). Recent Top Strategy above uses a separate 12/35-round score. Pattern Fusion AI: <b>"+(p.pattern.prob*100).toFixed(1)+"% BIG-side score</b> · "+p.pattern.experts+" pattern families · "+p.pattern.samples.toFixed(0)+" weighted matches · online hit rate "+patternRate+" ("+patternN+" calls) · blend "+(p.patternWeight*100).toFixed(1)+"%. Active locked call: <b>"+activeP.call+"</b>, Exact <b>"+activeP.exact+"</b> (Top-3: "+activeP.top3.join(",")+").<br><b>3. Colour model:</b> <b>"+(pColour?pColour.base:"—")+"</b> · Violet "+(pColour?(pColour.violet*100).toFixed(1):"—")+"%. Colour accuracy is tracked separately.<br><b>4. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight."+(sc.reason?" <b>"+sc.reason+".</b>":"");
 }
 
 function sNow(){return Date.now()+(state.clockOffset||0);}

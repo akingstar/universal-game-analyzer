@@ -2182,6 +2182,14 @@ function testWorkerFetchHandler() {
     "Cloudflare Module Worker must expose the required fetch handler");
   assert.doesNotMatch(worker, /export default\s*\{\s*async fetchNoStore\(/,
     "A helper name must not replace the Cloudflare fetch entry point");
+  const fast=worker.slice(worker.indexOf('requestUrl.pathname.endsWith("/fast")'),
+    worker.indexOf('requestUrl.pathname.endsWith("/predictions/snapshot")'));
+  assert.match(fast, /fetchUpstreamWithRetry\\(game, env\\)/,
+    "Fast feed must use the validated upstream and Firebase period-advance monitor");
+  assert.match(fast, /live: validation\\.live === true && validation\\.signalAllowed === true/,
+    "Fast feed must not mark non-empty but unconfirmed data as live");
+  assert.doesNotMatch(fast, /live: list\\.length > 0/,
+    "A non-empty payload alone must never bypass freshness verification");
 }
 
 function testPatternMatch() {

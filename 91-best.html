@@ -695,19 +695,16 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   voters.forEach(c=>{const wt=c.w>0?c.w:Math.max(.001,c.acc-.40);wSum+=c.call*wt;wTot+=wt;});
   const ensProb=wTot?wSum/wTot:.5;
   const activeExperts=cands.filter(c=>c.w>0).length;
-  const ensW=chop>=.64?.70:.55,patW=.20,digW=1-ensW-patW;
-  const baseBsProb=ensW*ensProb+patW*patProb+digW*dBsProb;
-  // Current-regime learner: last 20 settled rounds, softly shrunk to avoid chasing noise.
-  const regimeStart=Math.max(0,end-20),regimeBits=bits.slice(regimeStart,end),regimeN=regimeBits.length;
-  const regimeBig=regimeBits.reduce((a,v)=>a+v,0),regimeRate=(regimeBig+2)/(regimeN+4);
-  let sameN=0,nextBig=0,regimeFlips=0;
-  for(let i=regimeStart+1;i<end;i++){if(bits[i]!==bits[i-1])regimeFlips++;if(bits[i-1]===b1){sameN++;if(bits[i])nextBig++;}}
-  const transitionBig=(nextBig+2)/(sameN+4);
-  const regimeProb=.65*transitionBig+.35*regimeRate;
-  const baseRegimeWeight=regimeN>=16?.35:regimeN>=8?.22:0;
-  // When many independent experts are simultaneously cold, trust the recent regime model a little more.
+  const ensW=chop>=.64?.78:.72,patW=1-ensW;
+  const baseBsProb=ensW*ensProb+patW*patProb;
+  // Pure transition-based regime learner (no lagging count bias).
+  const regimeStart=Math.max(0,end-20),regimeN=end-regimeStart;
+  let sameN=0,nextBig=0;
+  for(let i=regimeStart+1;i<end;i++){if(bits[i-1]===b1){sameN++;if(bits[i])nextBig++;}}
+  const regimeProb=(nextBig+2)/(sameN+4);
+  const baseRegimeWeight=regimeN>=16?.18:regimeN>=8?.12:0;
   const collectiveLossPressure=streakPressure/N_STRAT;
-  const regimeWeight=Math.min(.30,baseRegimeWeight+collectiveLossPressure*.18);
+  const regimeWeight=Math.min(.20,baseRegimeWeight+collectiveLossPressure*.10);
   const prePatternProb=baseBsProb*(1-regimeWeight)+regimeProb*regimeWeight;
   const pattern=patternFusionAt(rows,bits,end);
   const patternRecent=Array.isArray(mem.patternRecent)?mem.patternRecent:[];

@@ -2275,7 +2275,7 @@ function testStrategyAlgorithms() {
     "B/S prediction must be selected from the BIG_SMALL market ledger");
   assert.match(app, /bigSmallExplain/);
   assert.match(html, /id="bigSmallExplain"/);
-  assert.match(html, /<script defer src="https:\/\/cdn\.jsdelivr\.net\/npm\/@tailwindcss\/browser@4"><\/script>/,
+  assert.match(html, /<script defer src="https:\/\/cdn\.jsdelivr\.net\/npm\/@tailwindcss\/browser@4(?:\.\d+\.\d+)?"><\/script>/,
     "Tailwind runtime must not block initial HTML parsing");
   assert.match(app, /estimateWingoHistoricalPicks\._cache = new WeakMap\(\)/,
     "Historical estimates should be memoized by immutable history-array identity");

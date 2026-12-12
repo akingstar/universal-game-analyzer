@@ -532,7 +532,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   let flips=0;for(let i=Math.max(1,end-12);i<end;i++)if(bits[i]!==bits[i-1])flips++;
   const chop=flips/Math.max(1,Math.min(11,end-1));
 
-  let wSum=0,wTot=0,agree=0,topAcc=0,sumAcc=0;
+  let wSum=0,wTot=0,agree=0,topAcc=0,sumAcc=0,streakPressure=0;
   const stratList=[],cands=[];
   for(let id=0;id<N_STRAT;id++){
     let h35=0,t35=0,h12=0,t12=0;
@@ -558,7 +558,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
     const edge=Math.max(0,Math.min(acc,effective)-.50);
     const life=liveLearning?learned:.5;
     const support=Math.min(1,r40.length/24);
-    let trailingLosses=0;for(let j=recent.length-1;j>=0&&recent[j]===0;j--)trailingLosses++;const streakPenalty=Math.pow(.65,trailingLosses);const w=edge*edge*120*(.20+.80*life)*support*streakPenalty;
+    let trailingLosses=0;for(let j=recent.length-1;j>=0&&recent[j]===0;j--)trailingLosses++;streakPressure+=Math.min(5,trailingLosses)/5;const streakPenalty=Math.pow(.65,trailingLosses);const w=edge*edge*120*(.20+.80*life)*support*streakPenalty;
     cands.push({call,w,acc:effective});if(call===bits[end-1])agree++;topAcc=Math.max(topAcc,effective);sumAcc+=effective;
     if(end===rows.length)stratList.push({name:STRATS[id],call,acc:effective,windowAcc:acc,losses:r12.length-r12.reduce((a,v)=>a+v,0),status:effective>=.6?"HOT":effective<=.4?"COLD":"NEUTRAL"});
   }
@@ -574,7 +574,10 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   for(let i=regimeStart+1;i<end;i++){if(bits[i]!==bits[i-1])regimeFlips++;if(bits[i-1]===b1){sameN++;if(bits[i])nextBig++;}}
   const transitionBig=(nextBig+2)/(sameN+4);
   const regimeProb=.65*transitionBig+.35*regimeRate;
-  const regimeWeight=regimeN>=12?.12:regimeN>=8?.07:0;
+  const baseRegimeWeight=regimeN>=12?.12:regimeN>=8?.07:0;
+  // When many independent experts are simultaneously cold, trust the recent regime model a little more.
+  const collectiveLossPressure=streakPressure/N_STRAT;
+  const regimeWeight=Math.min(.30,baseRegimeWeight+collectiveLossPressure*.18);
   const prePatternProb=baseBsProb*(1-regimeWeight)+regimeProb*regimeWeight;
   const pattern=patternFusionAt(rows,bits,end);
   const patternRecent=Array.isArray(mem.patternRecent)?mem.patternRecent:[];

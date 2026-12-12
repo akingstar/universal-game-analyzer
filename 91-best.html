@@ -247,7 +247,7 @@ body.dark .bar{background:#263b2b}body.dark .bar i{background:#51d46c}
 </div>
 
 <div class="card">
-  <div class="head"><span class="title">91 Colour Prediction</span><span id="colourModePill" class="pill">CLOUD + LOCAL</span></div>
+  <div class="head"><span class="title">91 Colour Prediction</span><span id="colourModePill" class="pill">CLOUD ONLY</span></div>
   <div class="siggrid">
     <div class="sigbox"><div class="lbl">RED / GREEN</div><div id="colourBaseCall" class="val cy">—</div></div>
     <div class="sigbox"><div class="lbl">VIOLET</div><div id="colourVioletCall" class="val pu">—</div></div>
@@ -665,7 +665,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
       if(i>=st20){if(hit)h20++;t20++;}
       if(i>=st10){if(hit)h10++;t10++;}
     }
-    const acc=.45*((h20+5)/(t20+10))+.35*((h10+2.5)/(t10+5))+.20*((h35+8.75)/(t35+17.5));
+    const acc=.40*((h35+8.75)/(t35+17.5))+.35*((h20+5)/(t20+10))+.25*((h10+2.5)/(t10+5));
     const call=callAt(end,id);
     const total=mem.hits[id]+mem.misses[id];
     const lifetime=(mem.hits[id]+1)/(total+2);
@@ -686,7 +686,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
     const edge=scoreBase>.50?(scoreBase-.50):0;
     const life=liveLearning?learned:.5;
     const support=liveLearning?Math.max(.25,Math.min(1,r40.length/24)):1;
-    let trailingLosses=0;for(let j=recent.length-1;j>=0&&recent[j]===0;j--)trailingLosses++;streakPressure+=Math.min(5,trailingLosses)/5;const streakPenalty=Math.pow(.82,Math.min(3,trailingLosses));const w=edge*edge*120*(.20+.80*life)*support*streakPenalty;
+    let trailingLosses=0;for(let j=recent.length-1;j>=0&&recent[j]===0;j--)trailingLosses++;streakPressure+=Math.min(5,trailingLosses)/5;const streakPenalty=Math.pow(.82,Math.min(3,trailingLosses));const w=Math.pow(edge,1.2)*25*(.20+.80*life)*support*streakPenalty;
     cands.push({call,w,acc:effective});if(call===bits[end-1])agree++;topAcc=Math.max(topAcc,effective);sumAcc+=effective;
     if(end===rows.length)stratList.push({name:STRATS[id],call,acc:effective,windowAcc:acc,losses:r12.length-r12.reduce((a,v)=>a+v,0),status:effective>=.6?"HOT":effective<=.4?"COLD":"NEUTRAL"});
   }
@@ -815,11 +815,10 @@ function settleColour91(tf,rows,p,liveOk){
 }
 
 function activeRows(tf){
-  const loc=state.history[tf]||[];
-  if(state.mode==="cloud"&&state.cloudHist[tf]&&state.cloudHist[tf].length){
-    return normAsc([...state.cloudHist[tf],...loc]);
+  if(state.mode==="cloud"){
+    return (state.cloudHist[tf]&&state.cloudHist[tf].length)?normAsc(state.cloudHist[tf]):[];
   }
-  return loc;
+  return state.history[tf]||[];
 }
 async function fetchCloud91(tf,force){
   const now=Date.now();
@@ -1106,7 +1105,7 @@ function render(){
   if(bL)bL.className="btn"+(state.mode==="local"?" on":"");
   if(bC)bC.className="btn"+(state.mode==="cloud"?" on":"");
   if(stT)stT.textContent="Why This Prediction? ("+(state.mode==="cloud"?"Cloud":"Local")+" AI)";
-  const colourMode=document.getElementById("colourModePill");if(colourMode)colourMode.textContent=state.mode==="cloud"?"CLOUD + LOCAL":"LOCAL ONLY";
+  const colourMode=document.getElementById("colourModePill");if(colourMode)colourMode.textContent=state.mode==="cloud"?"CLOUD ONLY":"LOCAL ONLY";
   const learnKey=tf+"_"+state.mode,mKey=learnKey+(state.reverse?"_reverse":"");
   const historyReady=state.mode!=="cloud"||state.cloudReady[tf];
   // Never seed the cloud learner with the tiny local cache while Firebase is still loading.
@@ -1133,7 +1132,7 @@ function render(){
   const fp=document.getElementById("feedPill");
   fp.textContent=liveOk?(m&&m.ageMinutes!=null?("LIVE · "+m.ageMinutes+"m"):"LIVE · FAST"):(rows.length?"LOCAL":"SYNC");
   fp.className="pill"+(liveOk?" ok":"");
-  const cloudCount=(state.cloudHist[tf]||[]).length,localCount=(state.history[tf]||[]).length;document.getElementById("histCount").textContent=state.mode==="cloud"?("CLOUD "+cloudCount+" + LOCAL "+localCount+" = "+rows.length):("LOCAL · "+localCount);document.getElementById("histCount").title=state.mode==="cloud"?(("Firebase records: "+cloudCount+" · Device records: "+localCount+" · Merged unique rounds: "+rows.length+" · History: "+state.cloudStatus[tf])+(state.cloudError[tf]?" · Error: "+state.cloudError[tf]:"")):"Saved on this device";
+  const cloudCount=(state.cloudHist[tf]||[]).length,localCount=(state.history[tf]||[]).length;document.getElementById("histCount").textContent=state.mode==="cloud"?("CLOUD · "+cloudCount):("LOCAL · "+localCount);document.getElementById("histCount").title=state.mode==="cloud"?(("Firebase cloud records: "+cloudCount+" · History: "+state.cloudStatus[tf])+(state.cloudError[tf]?" · Error: "+state.cloudError[tf]:"")):"Saved on this device";
 
   const existingCLedger=(readJson(COLOR_LEDGER_KEY,{})[mKey])||{};
   const cShift=selfCorrectColour(existingCLedger);
@@ -1213,7 +1212,7 @@ function render(){
     document.getElementById("colourVioletCall").textContent=pColour.violetCall?"VIOLET":"NO";
     document.getElementById("colourVioletCall").className="val "+(pColour.violetCall?"pu":"cy");
     document.getElementById("colourLean").textContent=(Math.max(pColour.red,pColour.green)*100).toFixed(1)+"%";
-    document.getElementById("colourProbMeta").textContent="Latest confirmed result used: "+pColour.lastPeriod+" · "+pColour.lastNumber+" · "+pColour.lastColour+" · "+pColour.lastSize+". RED "+(pColour.red*100).toFixed(1)+"% · GREEN "+(pColour.green*100).toFixed(1)+"% · VIOLET "+(pColour.violet*100).toFixed(1)+"% · Model: "+rows.length+(state.mode==="cloud"?" merged cloud + local rounds":" local rounds")+(pColour.exactSamples>=4?" · Same-number transition samples: "+pColour.exactSamples:"")+". Violet overlaps RED on 0 and GREEN on 5.";
+    document.getElementById("colourProbMeta").textContent="Latest confirmed result used: "+pColour.lastPeriod+" · "+pColour.lastNumber+" · "+pColour.lastColour+" · "+pColour.lastSize+". RED "+(pColour.red*100).toFixed(1)+"% · GREEN "+(pColour.green*100).toFixed(1)+"% · VIOLET "+(pColour.violet*100).toFixed(1)+"% · Model: "+rows.length+(state.mode==="cloud"?" cloud rounds":" local rounds")+(pColour.exactSamples>=4?" · Same-number transition samples: "+pColour.exactSamples:"")+". Violet overlaps RED on 0 and GREEN on 5.";
   }
   const eb=document.getElementById("edgeBadge");
   eb.textContent="MODEL LEAN "+(p.conf*100).toFixed(0)+"%";

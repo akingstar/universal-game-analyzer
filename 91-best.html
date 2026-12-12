@@ -590,10 +590,10 @@ function patternFusionAt(rows,bits,end,fullHistory=true){
     }
     if(dAgo&&dNext>=0){
       const dBit=dNext>=5?1:0;
-      experts.push({name:"last digit match",prob:dBit?.68:.32,total:dLen*2,weight:.12});
+      experts.push({name:"last digit match",prob:dBit?.58:.42,total:dLen*2,weight:.03});
     }
     if(bAgo&&bNext>=0){
-      experts.push({name:"last bs match",prob:bNext?.64:.36,total:4,weight:.10});
+      experts.push({name:"last bs match",prob:bNext?.57:.43,total:4,weight:.03});
     }
     const parts=[];
     if(bAgo)parts.push("B/S 4b ("+bAgo+"x ago→"+(bNext?"BIG":"SMALL")+")");
@@ -611,7 +611,7 @@ function patternFusionAt(rows,bits,end,fullHistory=true){
       }
     }
     const gTot=gapB+gapS;
-    if(gTot>0)experts.push({name:"pattern gap",prob:.5+(gapB-gapS)/(2*gTot)*.35,total:gTot,weight:.12});
+    if(gTot>0)experts.push({name:"pattern gap",prob:.5+(gapB-gapS)/(2*gTot)*.25,total:gTot,weight:.05});
   }
   let weighted=0,totalWeight=0,samples=0;
   for(const e of experts){weighted+=(e.prob-.5)*e.weight;totalWeight+=e.weight;samples+=e.total;}
@@ -1186,14 +1186,16 @@ function selfCorrectFromLedger(ledger,rows,bits,rawCall){
     const last=settled[settled.length-1],dirBias=missSmall-missBig;
     let shift=Math.abs(dirBias)>=2?(dirBias>0?.06:-.06):(last.call==="BIG"?-.05:.05);
     if(isWeakSpot&&rawCall){
-      const wShift=rawCall==="BIG"?(noteLast2Miss?-.11:-.08):(noteLast2Miss?.11:.08);
+      if(noteLast2Miss)return {shift:0,flip:true,consecMiss,consecMatch:0,blockWeak:Boolean(noteTot>=4&&curNote.hits/noteTot<.42),reason:"Flipped weak spot "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+" hit; 2x zone miss)"};
+      const wShift=rawCall==="BIG"?-.08:.08;
       if(Math.abs(wShift)>Math.abs(shift))shift=wShift;
       return {shift,flip:false,consecMiss,consecMatch:0,blockWeak:Boolean(noteTot>=4&&curNote.hits/noteTot<.42),reason:"Noted weak spot "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+") + miss adjust ("+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
     }
     return {shift,flip:false,consecMiss,consecMatch:0,reason:"Noticed miss ("+last.call+"→"+sizeOf(last.actual)+", "+(shift>0?"+":"")+(shift*100).toFixed(0)+"% adjust)"};
   }
   if(isWeakSpot&&rawCall){
-    const shift=rawCall==="BIG"?(noteLast2Miss?-.11:-.08):(noteLast2Miss?.11:.08);
+    if(noteLast2Miss)return {shift:0,flip:true,consecMiss:0,consecMatch,blockWeak:Boolean(noteTot>=4&&curNote.hits/noteTot<.42),reason:"Flipped weak spot: "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+" hit; 2x zone miss)"};
+    const shift=rawCall==="BIG"?-.08:.08;
     return {shift,flip:false,consecMiss:0,consecMatch,blockWeak:Boolean(noteTot>=4&&curNote.hits/noteTot<.42),reason:"Noted weak spot: "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+" hit) → adjusted "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%"};
   }
   if(consecMatch>=2){

@@ -585,7 +585,10 @@ function streakRegimeAt(bits,end){
     if(match){if(bits[i]===side)same++;else flip++;}
   }
   const samples=same+flip,continuation=(same+2)/(samples+4);
-  const weight=samples>=4?Math.min(.18,.18*samples/(samples+8)):0;
+  // Strong anti-streak mode is enabled only when matched historical streaks
+  // repeatedly reversed; otherwise retain the conservative continuation model.
+  const reversalEvidence=samples>=12&&continuation<=.45;
+  const weight=reversalEvidence?Math.min(.30,.30*samples/(samples+12)):(samples>=4?Math.min(.18,.18*samples/(samples+8)):0);
   const prob=side===1?continuation:1-continuation;
   return {prob,weight,run,samples};
 }

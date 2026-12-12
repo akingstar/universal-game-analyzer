@@ -2328,6 +2328,10 @@ function test91WalkForwardAudit() {
   assert.match(match[1], /baseRegimeWeight=regimeN>=16\?\.28:regimeN>=8\?\.18:0/, "91 B/S model must give the latest 20-round regime a leading blend weight");
   assert.match(match[1], /\.55\*r20/, "91 colour model must prioritize the latest 20 settled outcomes");
   assert.match(match[1], /\.60\*violet20/, "91 violet model must prioritize the latest 20 settled outcomes");
+  assert.match(match[1], /violetCall:violet>=\\.50/, "Violet must require a majority model estimate, not a base-rate threshold near 20%");
+  assert.match(match[1], /function settle91\\(tf,rows,p,liveOk,mem\\)/, "Locked forecast generation must receive the active mode-specific learner memory");
+  assert.match(match[1], /forecastNext3\\(rows,rows\\.map\\(r=>r\\.number>=5\\?1:0\\),mem\\|\\|loadMem\\(tf\\)\\)/, "Locked forecasts must use the same learner memory as the active prediction");
+  assert.match(match[1], /settle91\\(mKey,rows,p,liveOk,mem\\)/, "Render must pass its active learner memory into the locked ledger");
   assert.match(match[1], /Math\.min\(acc,effective\)-\.50/, "91 must suppress strategies without both recent and current edge");
   assert.match(match[1], /const acc=\.60\*\(\(h12\+3\)\/\(t12\+6\)\)\+\.40\*\(\(h35\+8\.75\)\/\(t35\+17\.5\)\)/,
     "Recent strategy scores must be shrunk toward 50% to reduce small-window overfitting");

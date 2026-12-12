@@ -2353,10 +2353,10 @@ function test91WalkForwardAudit() {
   assert.ok(match[1].includes("function settle91(tf,rows,p,liveOk,mem,useLearned=true,reverse=false)"), "Locked forecast generation must support isolated reverse-mode scoring");
   assert.ok(match[1].includes("forecastNext3(rows,rows.map(r=>r.number>=5?1:0),mem||loadMem(tf),useLearned,reverse)"), "Locked forecasts must use the same learner memory, selected model and reverse setting");
   assert.ok(match[1].includes("settle91(mKey,rows,p,liveOk,mem,adaptiveHasEvidence,state.reverse)"), "Render must persist reverse-mode predictions into their own ledger");
-  assert.match(match[1], /function reversePrediction\\(p\\)/, "Reverse mode must invert exact digit, top-3 and B/S calls");
-  assert.match(match[1], /function reverseColourPrediction\\(p\\)/, "Reverse mode must invert RED/GREEN and Violet calls");
+  assert.ok(match[1].includes("function reversePrediction(p)"), "Reverse mode must invert exact digit, top-3 and B/S calls");
+  assert.ok(match[1].includes("function reverseColourPrediction(p)"), "Reverse mode must invert RED/GREEN and Violet calls");
   assert.match(match[1], /wingo91_reverse_v1/, "Reverse setting must persist across reloads");
-  assert.match(match[1], /const learnKey=tf\\+"_"\\+state\\.mode,mKey=learnKey/, "Reverse and normal ledgers must share the trained model memory");
+  assert.ok(match[1].includes('const learnKey=tf+"_"+state.mode,mKey=learnKey+(state.reverse?"_reverse":"");'), "Reverse and normal ledgers must share the trained model memory");
   assert.match(match[1], /Math\.min\(acc,effective\)-\.50/, "91 must suppress strategies without both recent and current edge");
   assert.match(match[1], /const acc=\.60\*\(\(h12\+3\)\/\(t12\+6\)\)\+\.40\*\(\(h35\+8\.75\)\/\(t35\+17\.5\)\)/,
     "Recent strategy scores must be shrunk toward 50% to reduce small-window overfitting");

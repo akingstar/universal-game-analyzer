@@ -6223,15 +6223,40 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             throw new Error("No valid " + tf + " live records");
         assertFreshWingoClientRecords(tf, liveRecords, sourceMeta);
 
-        // Archive history is analytics-only; live calls remain based on this
-        // separately freshness-checked upstream response.
-        let archivedRecords = [];
-        try {
-            archivedRecords = await settleWithin(
-                fetchWingoArchivedHistory(tf), 6800, []
-            );
-        } catch (archiveError) {
-            console.warn(tf + " archived history unavailable; using live page:", archiveError);
+        // Archive history is analytics-only; never block live results or predictions
+        // waiting on the full Firebase archive download.
+        window.__wingoArchivedRecordsByTimeframe = window.__wingoArchivedRecordsByTimeframe || {};
+        window.__wingoArchivedFetchedAt = window.__wingoArchivedFetchedAt || {};
+        window.__wingoArchivedFetching = window.__wingoArchivedFetching || {};
+        const archivedRecords = Array.isArray(window.__wingoArchivedRecordsByTimeframe[tf])
+            ? window.__wingoArchivedRecordsByTimeframe[tf]
+            : [];
+        const archiveAgeMs = Date.now() - (window.__wingoArchivedFetchedAt[tf] || 0);
+        if (!window.__wingoArchivedFetching[tf] && (!archivedRecords.length || archiveAgeMs > 30000)) {
+            window.__wingoArchivedFetching[tf] = true;
+            settleWithin(fetchWingoArchivedHistory(tf), 6800, [])
+                .then(freshArchive => {
+                    if (Array.isArray(freshArchive) && freshArchive.length) {
+                        window.__wingoArchivedRecordsByTimeframe[tf] = freshArchive;
+                        window.__wingoArchivedFetchedAt[tf] = Date.now();
+                        const curLive = latestLiveWingoRecordsByTimeframe[tf] || [];
+                        if (curLive.length) {
+                            const updatedMerged = mergeWingoRecords(freshArchive, curLive);
+                            latestWingoRecordsByTimeframe[tf] = updatedMerged;
+                            if (globalState.activeTimeframe === tf) {
+                                latestWingoRecords = updatedMerged;
+                                renderWingoHistory(updatedMerged);
+                                renderDashboard();
+                            }
+                        }
+                    }
+                })
+                .catch(archiveError => {
+                    console.warn(tf + " archived history unavailable; using live page:", archiveError);
+                })
+                .finally(() => {
+                    window.__wingoArchivedFetching[tf] = false;
+                });
         }
         const analyticsRecords = mergeWingoRecords(archivedRecords, liveRecords);
 
@@ -7312,8 +7337,8 @@ function fastFetchOnClose(tf) {
     const prevTop = latestLiveWingoRecordsByTimeframe?.[tf]?.[0]?.period || "";
     (window.__fastFetchTimers[tf] || []).forEach(clearTimeout);
     window.__fastFetchTimers[tf] = [];
-    setTimeout(() => fetchWingoHistory(tf), 900);
-    [2600, 4800, 7500].forEach(delay => {
+    setTimeout(() => fetchWingoHistory(tf), 600);
+    [1600, 3000, 5000].forEach(delay => {
         const tid = setTimeout(() => {
             const curTop = latestLiveWingoRecordsByTimeframe?.[tf]?.[0]?.period || "";
             if (!curTop || curTop === prevTop) fetchWingoHistory(tf);

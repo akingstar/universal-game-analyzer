@@ -498,8 +498,9 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
     const total=mem.hits[id]+mem.misses[id];
     const lifetime=(mem.hits[id]+1)/(total+2);
     const recent=Array.isArray(mem.recent)&&Array.isArray(mem.recent[id])?mem.recent[id]:[];
+    const r20=recent.slice(-20),r20Rate=(r20.reduce((a,v)=>a+v,0)+4)/(r20.length+8);
     const recentRate=(recent.reduce((a,v)=>a+v,0)+4)/(recent.length+8);
-    const learned=recent.length>=12?.75*recentRate+.25*lifetime:lifetime;
+    const learned=r20.length>=8?.55*r20Rate+.25*recentRate+.20*lifetime:recent.length>=12?.75*recentRate+.25*lifetime:lifetime;
     const life=useLearned?learned:(end===rows.length?learned:.5);
     const w=Math.max(.001,edge*edge*120)*(.35+.65*life);
     cands.push({call,w,acc});if(call===bits[end-1])agree++;topAcc=Math.max(topAcc,acc);sumAcc+=acc;
@@ -508,12 +509,22 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   cands.forEach(c=>{wSum+=c.call*c.w;wTot+=c.w;});
   const ensProb=wTot?wSum/wTot:.5;
   const ensW=chop>=.64?.70:.55,patW=.20,digW=1-ensW-patW;
-  const bsProb=ensW*ensProb+patW*patProb+digW*dBsProb;
+  const baseBsProb=ensW*ensProb+patW*patProb+digW*dBsProb;
+  // Current-regime learner: last 20 settled rounds, softly shrunk to avoid chasing noise.
+  const regimeStart=Math.max(0,end-20),regimeBits=bits.slice(regimeStart,end),regimeN=regimeBits.length;
+  const regimeBig=regimeBits.reduce((a,v)=>a+v,0),regimeRate=(regimeBig+2)/(regimeN+4);
+  let sameN=0,nextBig=0,regimeFlips=0;
+  for(let i=regimeStart+1;i<end;i++){if(bits[i]!==bits[i-1])regimeFlips++;if(bits[i-1]===b1){sameN++;if(bits[i])nextBig++;}}
+  const transitionBig=(nextBig+2)/(sameN+4);
+  const regimeProb=.65*transitionBig+.35*regimeRate;
+  const regimeWeight=regimeN>=12?.12:regimeN>=8?.07:0;
+  const bsProb=baseBsProb*(1-regimeWeight)+regimeProb*regimeWeight;
+  const regimeType=regimeFlips>=Math.max(1,regimeN-8)?"CHOP":regimeFlips<=Math.max(1,Math.floor(regimeN*.30))?"STREAK / BIAS":"MIXED";
   const call=bsProb>=.5?"BIG":"SMALL";
   const sideOrder=order.filter(x=>(x.d>=5)===(call==="BIG"));
   const exact=(sideOrder.length?sideOrder[0]:order[0]).d;
   const top3=(sideOrder.length>=3?sideOrder.slice(0,3):order.slice(0,3)).map(x=>x.d);
-  return {probs,order,bsProb,call,exact,top3,conf:Math.max(bsProb,1-bsProb),last,
+  return {probs,order,bsProb,baseBsProb,regimeProb,regimeWeight,regimeType,regimeN,regimeFlips,call,exact,top3,conf:Math.max(bsProb,1-bsProb),last,
     ensemble:{avgAcc:sumAcc/N_STRAT,topAcc,agree:agree/N_STRAT},stratList:stratList.sort((a,b)=>b.acc-a.acc),topStrat:stratList.slice().sort((a,b)=>b.acc-a.acc)[0]};
 }
 function settle91(tf,rows,p,liveOk){
@@ -731,7 +742,7 @@ function buildWalkForwardAudit(rows,bits,limit=200){
     }
     addOutcome(i);
   }
-  const windows=[50,100,200].map(size=>{
+  const windows=[20,50,100,200].map(size=>{
     const a=samples.slice(-size),n=a.length;
     if(!n)return {size,n:0};
     const rate=fn=>a.filter(fn).length/n;
@@ -843,7 +854,7 @@ function render(){
   }
   const learnedRounds=Number(mem.rounds)||0;
   const recentSamples=mem.recent.reduce((m,a)=>Math.max(m,a.length),0);
-  document.getElementById("sigMeta").textContent="Blended B/S "+(p.bsProb*100).toFixed(1)+"% · Top digit score share "+(p.order[0].p*100).toFixed(1)+"% · 55% digit + 45% 60-strategy ensemble · SELF-LEARNING "+learnedRounds+" settled rounds (rolling memory "+recentSamples+")";
+  document.getElementById("sigMeta").textContent="B/S "+(p.bsProb*100).toFixed(1)+"% · LAST 20: "+p.regimeType+" · Regime blend "+(p.regimeWeight*100).toFixed(0)+"% · Top digit "+(p.order[0].p*100).toFixed(1)+"% · SELF-LEARNING "+learnedRounds+" settled rounds (rolling memory "+recentSamples+")";
 
   let streak=1;for(let i=bits.length-2;i>=0&&bits[i]===bits[bits.length-1];i--)streak++;
   let alt=0;for(let i=Math.max(1,rows.length-6);i<rows.length;i++)if((rows[i].number%2)!==(rows[i-1].number%2))alt++;

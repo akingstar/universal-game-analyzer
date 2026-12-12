@@ -32,9 +32,15 @@ body{min-height:100vh;background-color:var(--bg);background-image:linear-gradien
 .pill.ok{color:#0e5b39;border-color:#94c7ad;background:#e6f3eb}
 .main{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:start}
 .bigNum{font-size:62px;font-weight:850;line-height:.85;letter-spacing:-3px;color:#16130f}
-.predHero{padding-left:12px;border-left:1px dashed #cfc7b6}
-body.dark .predHero{border-left-color:#2b3946}
-.predNum{font-size:62px;font-weight:850;line-height:.85;letter-spacing:-3px;color:var(--cyan)}
+.main{display:grid!important;grid-template-columns:1fr auto 1fr;gap:8px;align-items:start}
+.heroCol{min-width:0}
+.heroCol.right{text-align:right}
+.heroCol.right .chips{justify-content:flex-end}
+.main .timerbox{text-align:center;padding:4px 8px;min-width:74px;align-self:center;border-left:1px dashed #cfc7b6;border-right:1px dashed #cfc7b6}
+body.dark .main .timerbox{border-left-color:#2b3946;border-right-color:#2b3946}
+.main .period{font-size:8.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.main .chips{gap:4px}
+.main .chip{font-size:8px;padding:3px 5px}
 .period{font-size:10px;color:#837b6b;margin-top:5px;font-family:ui-monospace,monospace}
 .chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
 .chip{font-size:8.5px;font-weight:800;padding:4px 7px;border-radius:3px;background:#f5f0e4;border:1px solid #ddd5c5;color:#6f6858;text-transform:uppercase}
@@ -138,8 +144,8 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
 
 <div class="card hero">
   <div class="head"><span class="title">Latest Result</span><span id="feedPill" class="pill">SYNC</span></div>
-  <div class="main" style="gap:10px;align-items:flex-start">
-    <div>
+  <div class="main">
+    <div class="heroCol">
       <div class="lbl" style="margin-bottom:4px">Result</div>
       <div id="lastNumber" class="bigNum">—</div>
       <div id="lastPeriod" class="period">PERIOD —</div>
@@ -149,7 +155,12 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
         <span id="lastParity" class="chip">—</span>
       </div>
     </div>
-    <div class="predHero">
+    <div class="timerbox">
+      <div class="lbl">Next Draw</div>
+      <div id="timer" class="timer">--s</div>
+      <div class="mono" id="nextPeriod" style="font-size:9px">—</div>
+    </div>
+    <div class="heroCol right">
       <div class="lbl" style="margin-bottom:4px;color:var(--cyan)">91 Pred</div>
       <div id="heroPredNum" class="bigNum" style="color:var(--cyan)">—</div>
       <div id="heroPredPeriod" class="period">PERIOD —</div>
@@ -158,11 +169,6 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
         <span id="heroPredColor" class="chip">—</span>
         <span id="heroPredParity" class="chip">—</span>
       </div>
-    </div>
-    <div class="timerbox">
-      <div class="lbl">Next Draw</div>
-      <div id="timer" class="timer">--s</div>
-      <div class="mono" id="nextPeriod">—</div>
     </div>
   </div>
   <div id="recentDots" class="dots"></div>
@@ -310,7 +316,7 @@ const state={tf:"30s",mode:localStorage.getItem("wingo91_mode_v1")==="cloud"?"cl
 
 function toggleSound(){state.sound=!state.sound;const b=document.getElementById("sndBtn");b.textContent=state.sound?"SOUND ON":"SOUND";b.className="btn"+(state.sound?" on":"");}
 function beep(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const x=new C(),o=x.createOscillator(),g=x.createGain();o.frequency.value=880;g.gain.value=.06;o.connect(g);g.connect(x.destination);o.start();setTimeout(()=>{o.stop();x.close();},130);}catch(_){}}
-function reset91(){const l=readJson(LEDGER_KEY,{});l[state.tf]={};writeJson(LEDGER_KEY,l);render();}
+function reset91(){const l=readJson(LEDGER_KEY,{});l[state.tf+"_"+state.mode]={};writeJson(LEDGER_KEY,l);render();}
 
 function stratCallAt(rows,bits,end,id){
   const n=end;if(n<5)return 0;
@@ -451,7 +457,8 @@ function render(){
   if(bL)bL.className="btn"+(state.mode==="local"?" on":"");
   if(bC)bC.className="btn"+(state.mode==="cloud"?" on":"");
   if(stT)stT.textContent="Why This Prediction? ("+(state.mode==="cloud"?"Cloud":"Local")+" AI)";
-  const mem=updateLearning(rows,bits,tf);
+  const mKey=tf+"_"+state.mode;
+  const mem=updateLearning(rows,bits,mKey);
   const m=state.meta[tf],liveOk=Boolean((m&&m.stale===false&&m.live===true)||(state.lastLiveAt[tf]&&Date.now()-state.lastLiveAt[tf]<25000));
   const fp=document.getElementById("feedPill");
   fp.textContent=liveOk?(m&&m.ageMinutes!=null?("LIVE · "+m.ageMinutes+"m"):"LIVE · FAST"):(rows.length?"LOCAL":"SYNC");
@@ -459,7 +466,7 @@ function render(){
   document.getElementById("histCount").textContent=(state.mode==="cloud"?"CLOUD · ":"LOCAL · ")+rows.length;
 
   const p=predictAt(rows,bits,rows.length,mem);
-  const ledger=settle91(tf,rows,p,liveOk);
+  const ledger=settle91(mKey,rows,p,liveOk);
   let myW=0,myL=0,myT3=0;
   for(const r of Object.values(ledger)){if(r.status==="MATCH")myW++;else if(r.status==="MISS")myL++;if(r.top3Hit)myT3++;}
   document.getElementById("myWin").textContent=myW;

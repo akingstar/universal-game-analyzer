@@ -2305,6 +2305,12 @@ function test91WalkForwardAudit() {
   const match = html.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(match, "91 page inline prediction engine must exist");
   new vm.Script(match[1], { filename: "91.html" });
+  const rs=match[1].indexOf("function reversePrediction("),re=match[1].indexOf("function forecastNext3(",rs);
+  assert.ok(rs>=0&&re>rs,"Reverse transform helpers must exist");
+  const box={};vm.runInNewContext(match[1].slice(rs,re)+"\\nthis.reversePrediction=reversePrediction;this.reverseColourPrediction=reverseColourPrediction;",box);
+  const base={call:"SMALL",exact:2,top3:[1,2,3],probs:[.1,.2,.3,.4,.5,.6,.7,.8,.9,1],bsProb:.3,baseBsProb:.3,regimeProb:.4,pattern:{prob:.2},streakModel:{prob:.1},stratList:[{call:0}],topStrat:{call:0}};
+  const flipped=box.reversePrediction(base);assert.strictEqual(flipped.call,"BIG");assert.strictEqual(flipped.exact,7);assert.deepStrictEqual(Array.from(flipped.top3),[8,7,6]);assert.strictEqual(flipped.bsProb,.7);assert.deepStrictEqual(Array.from(flipped.probs),base.probs.slice().reverse());
+  const colour=box.reverseColourPrediction({base:"RED",red:.8,green:.2,violetCall:false});assert.strictEqual(colour.base,"GREEN");assert.strictEqual(colour.red,.2);assert.strictEqual(colour.violetCall,true);
   assert.match(match[1], /const initialMode=savedModeV2==="local"\?"local":"cloud"/, "91 must default to cloud-backed history so model training does not silently use a tiny device-only sample");
   assert.match(match[1], /localStorage\.setItem\("wingo91_mode_v2",state\.mode\)/, "91 must persist an explicit user-selected history source after migration");
   assert.match(match[1], /const historyReady=state\.mode!=="cloud"\|\|state\.cloudReady\[tf\];[\s\S]{0,180}historyReady\?updateLearning\(rows,bits,mKey\):loadMem\(mKey\)/, "91 must not seed cloud self-learning from the small local cache before Firebase history is ready");
@@ -2344,9 +2350,13 @@ function test91WalkForwardAudit() {
   assert.match(match[1], /\.55\*r20/, "91 colour model must prioritize the latest 20 settled outcomes");
   assert.match(match[1], /\.60\*violet20/, "91 violet model must prioritize the latest 20 settled outcomes");
   assert.ok(match[1].includes("violetCall:violet>=.50"), "Violet must require a majority model estimate, not a base-rate threshold near 20%");
-  assert.ok(match[1].includes("function settle91(tf,rows,p,liveOk,mem,useLearned=true)"), "Locked forecast generation must receive the active mode-specific learner memory and selected model");
-  assert.ok(match[1].includes("forecastNext3(rows,rows.map(r=>r.number>=5?1:0),mem||loadMem(tf),useLearned)"), "Locked forecasts must use the same learner memory and selected model as the active prediction");
-  assert.ok(match[1].includes("settle91(mKey,rows,p,liveOk,mem,adaptiveHasEvidence)"), "Render must pass its active learner memory and selected model into the locked ledger");
+  assert.ok(match[1].includes("function settle91(tf,rows,p,liveOk,mem,useLearned=true,reverse=false)"), "Locked forecast generation must support isolated reverse-mode scoring");
+  assert.ok(match[1].includes("forecastNext3(rows,rows.map(r=>r.number>=5?1:0),mem||loadMem(tf),useLearned,reverse)"), "Locked forecasts must use the same learner memory, selected model and reverse setting");
+  assert.ok(match[1].includes("settle91(mKey,rows,p,liveOk,mem,adaptiveHasEvidence,state.reverse)"), "Render must persist reverse-mode predictions into their own ledger");
+  assert.match(match[1], /function reversePrediction\\(p\\)/, "Reverse mode must invert exact digit, top-3 and B/S calls");
+  assert.match(match[1], /function reverseColourPrediction\\(p\\)/, "Reverse mode must invert RED/GREEN and Violet calls");
+  assert.match(match[1], /wingo91_reverse_v1/, "Reverse setting must persist across reloads");
+  assert.match(match[1], /const learnKey=tf\\+"_"\\+state\\.mode,mKey=learnKey/, "Reverse and normal ledgers must share the trained model memory");
   assert.match(match[1], /Math\.min\(acc,effective\)-\.50/, "91 must suppress strategies without both recent and current edge");
   assert.match(match[1], /const acc=\.60\*\(\(h12\+3\)\/\(t12\+6\)\)\+\.40\*\(\(h35\+8\.75\)\/\(t35\+17\.5\)\)/,
     "Recent strategy scores must be shrunk toward 50% to reduce small-window overfitting");

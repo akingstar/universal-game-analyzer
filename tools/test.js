@@ -174,8 +174,11 @@ async function saveWingoHistory(tf, records) {
   assert.doesNotMatch(workerSource, /No cached history fallback is used/);
   assert.ok(workerSource.includes("isUpstreamSnapshotMergeable(upstreamValidation.latestPeriod,existing)"));
   assert.match(workerSource, /91 Firebase sync failed; continuing WinGo collection/);
-  assert.match(workerSource, /try \{[\s\S]*?91 Firebase history changed concurrently; retry limit reached[\s\S]*?catch \(history91Error\)/,
-    "91 Club Firebase failures must be isolated from primary WinGo collection");
+  const syncStart = workerSource.indexOf('const history91Url = FIREBASE + "/wingo91/history/" + game + ".json";');
+  const primaryStart = workerSource.indexOf('const historyUrl =', syncStart);
+  const isolatedCatch = workerSource.indexOf('catch (history91Error)', syncStart);
+  assert.ok(syncStart >= 0 && isolatedCatch > syncStart && primaryStart > isolatedCatch,
+    "91 Club Firebase failures must be caught before primary WinGo archive starts");
 
 }
 

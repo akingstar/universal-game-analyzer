@@ -2307,7 +2307,7 @@ function test91WalkForwardAudit() {
   new vm.Script(match[1], { filename: "91.html" });
   const rs=match[1].indexOf("function reversePrediction("),re=match[1].indexOf("function forecastNext3(",rs);
   assert.ok(rs>=0&&re>rs,"Reverse transform helpers must exist");
-  const box={};vm.runInNewContext(match[1].slice(rs,re)+"\nthis.reversePrediction=reversePrediction;this.reverseColourPrediction=reverseColourPrediction;",box);
+  const box={};vm.runInNewContext(match[1].slice(rs,re)+String.fromCharCode(10)+"this.reversePrediction=reversePrediction;this.reverseColourPrediction=reverseColourPrediction;",box);
   const base={call:"SMALL",exact:2,top3:[1,2,3],probs:[.1,.2,.3,.4,.5,.6,.7,.8,.9,1],bsProb:.3,baseBsProb:.3,regimeProb:.4,pattern:{prob:.2},streakModel:{prob:.1},stratList:[{call:0}],topStrat:{call:0}};
   const flipped=box.reversePrediction(base);assert.strictEqual(flipped.call,"BIG");assert.strictEqual(flipped.exact,7);assert.deepStrictEqual(Array.from(flipped.top3),[8,7,6]);assert.strictEqual(flipped.bsProb,.7);assert.deepStrictEqual(Array.from(flipped.probs),base.probs.slice().reverse());
   const colour=box.reverseColourPrediction({base:"RED",red:.8,green:.2,violetCall:false});assert.strictEqual(colour.base,"GREEN");assert.strictEqual(colour.red,.2);assert.strictEqual(colour.violetCall,true);

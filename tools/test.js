@@ -2305,6 +2305,9 @@ function test91WalkForwardAudit() {
   assert.match(match[1], /async function syncForecastCloud\(tf,key,ledger\)/, "91 forecast ledger must sync to Firebase");
   assert.match(match[1], /Prediction cloud PATCH HTTP/, "91 forecast cloud writes must report failed writes");
   assert.match(match[1], /e\.exactHit=e\.exact===act\.number/, "91 settlement must score exact digit separately from B/S");
+  assert.match(match[1], /const r40=recent\.slice\(-40\)/, "91 strategy learning must inspect a 40-call loss window");
+  assert.match(match[1], /Math\.min\(acc,effective\)-\.50/, "91 must suppress strategies without both recent and current edge");
+  assert.match(match[1], /const support=Math\.min\(1,r40\.length\/24\)/, "91 must shrink low-sample strategy weights");
   assert.match(match[1], /function forecastNext3\(rows,bits,mem\)/, "91 must generate three rolling future-period estimates");
   assert.match(match[1], /forecasts\.forEach\(\(fc,index\)=>\{const target=String\(BigInt\(rows\[rows\.length-1\]\.period\)\+BigInt\(index\+1\)\)/, "Each forecast horizon must be saved against its own target period");
   assert.match(html, /id="next3Rows"/, "91 must display the upcoming three period forecasts");

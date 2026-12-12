@@ -2305,7 +2305,8 @@ function test91WalkForwardAudit() {
   assert.match(match[1], /async function syncForecastCloud\(tf,key,ledger\)/, "91 forecast ledger must sync to Firebase");
   assert.match(match[1], /async function reset91\(\)/, "91 reset must await cloud prediction-ledger deletion");
   assert.match(match[1], /method:"DELETE"/, "91 reset must delete the remote prediction ledger");
-  assert.match(match[1], /track\.resetting\|\|track\.busy/, "91 cloud sync must not race a remote reset");
+  assert.match(match[1], /track\\.resetting\\|\\|track\\.resetFailed\\|\\|track\\.busy/, "91 cloud sync must not race or undo a failed remote reset");
+  assert.match(match[1], /while\\(track\\.busy\\)await new Promise/, "91 reset must wait for any in-flight cloud write before deletion");
   assert.match(match[1], /Prediction cloud RESET readback not empty/, "91 cloud reset must verify deletion");
   assert.match(match[1], /Prediction cloud PATCH HTTP/, "91 forecast cloud writes must report failed writes");
   assert.match(match[1], /e\.exactHit=e\.exact===act\.number/, "91 settlement must score exact digit separately from B/S");

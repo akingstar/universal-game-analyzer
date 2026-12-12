@@ -2284,19 +2284,19 @@ function testStrategyAlgorithms() {
 
 function test91WalkForwardAudit() {
   const html = fs.readFileSync(path.join(root, "91.html"), "utf8");
-  const match = html.match(/<script>([\\s\\S]*?)<\\/script>/);
+  const match = html.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(match, "91 page inline prediction engine must exist");
   new vm.Script(match[1], { filename: "91.html" });
-  assert.match(match[1], /function buildWalkForwardAudit\\(rows,bits,limit=200\\)/,
+  assert.match(match[1], /function buildWalkForwardAudit\(rows,bits,limit=200\)/,
     "91 must expose a dedicated bounded walk-forward audit");
-  assert.match(match[1], /warmStart=Math\\.max\\(5,start-200\\)/,
+  assert.match(match[1], /warmStart=Math\.max\(5,start-200\)/,
     "Audit warmup must be bounded for mobile performance");
-  assert.match(match[1], /predictAt\\(rows,bits,i,mem,false,callCache\\)/);
-  assert.match(match[1], /predictAt\\(rows,bits,i,mem,true,callCache\\)/,
+  assert.match(match[1], /predictAt\(rows,bits,i,mem,false,callCache\)/);
+  assert.match(match[1], /predictAt\(rows,bits,i,mem,true,callCache\)/,
     "Flat and adaptive models must be compared using the same past-only target window");
-  assert.match(match[1], /predictColourAt\\(rows,i\\)/,
+  assert.match(match[1], /predictColourAt\(rows,i\)/,
     "Colour audit must predict before reading the target result");
-  assert.match(match[1], /actualBit:bits\\[i\\]/,
+  assert.match(match[1], /actualBit:bits\[i\]/,
     "Strategy hit scoring must compare each call to its target outcome");
   assert.match(match[1], /auditWindowRows/);
   assert.match(match[1], /auditStrategyRows/);

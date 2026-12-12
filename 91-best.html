@@ -751,10 +751,14 @@ function settle91(tf,rows,p,liveOk,mem,useLearned=true,reverse=false,preNext3=nu
     if(act){e.actual=act.number;e.bsHit=e.call===sizeOf(act.number);e.exactHit=e.exact===act.number;e.status=e.bsHit?"MATCH":"MISS";e.top3Hit=Array.isArray(e.top3)&&e.top3.includes(act.number);}
     else if(rows.length&&(BigInt(rows[rows.length-1].period)-BigInt(k))>60n)e.status="EXPIRED";
   }
+  if(rows.length){
+    const next1=String(BigInt(rows[rows.length-1].period)+1n);
+    for(const[k,e]of Object.entries(map)){if(e&&e.status==="PENDING"&&BigInt(k)>BigInt(next1))delete map[k];}
+  }
   const rawLean=p?Math.max(p.bsProb,1-p.bsProb):.5;
   if(liveOk&&p&&rows.length&&(!state.skipWeak||rawLean>=.55)){
-    const forecasts=Array.isArray(preNext3)&&preNext3.length?preNext3:forecastNext3(rows,rows.map(r=>r.number>=5?1:0),mem||loadMem(tf),useLearned,reverse);
-    forecasts.forEach((fc,index)=>{const target=String(BigInt(rows[rows.length-1].period)+BigInt(index+1));if(!map[target])map[target]={period:target,horizon:index+1,call:fc.call,top3:fc.top3,exact:fc.exact,status:"PENDING"};});
+    const target=String(BigInt(rows[rows.length-1].period)+1n);
+    if(!map[target])map[target]={period:target,horizon:1,call:p.call,top3:p.top3.slice(),exact:p.exact,status:"PENDING"};
   }
   const keys=Object.keys(map).sort((a,b)=>(BigInt(a)<BigInt(b)?1:-1)).slice(0,300);
   const trimmed={};for(const k of keys)trimmed[k]=map[k];
@@ -1055,24 +1059,24 @@ function renderHonest(key,ledger,win200,audit){
 
 function selfCorrectFromLedger(ledger){
   const settled=Object.values(ledger||{}).filter(e=>e&&(e.status==="MATCH"||e.status==="MISS")&&e.actual!=null).sort((a,b)=>(BigInt(a.period)<BigInt(b.period)?-1:1));
-  if(!settled.length)return {shift:0,consecMiss:0,reason:""};
+  if(!settled.length)return {shift:0,flip:false,consecMiss:0,reason:""};
   let consecMiss=0;
   for(let i=settled.length-1;i>=0&&settled[i].status==="MISS";i--)consecMiss++;
-  if(consecMiss===0)return {shift:0,consecMiss:0,reason:""};
+  if(consecMiss===0)return {shift:0,flip:false,consecMiss:0,reason:""};
   const last=settled[settled.length-1];
   const recent=settled.slice(-6);
   let missBig=0,missSmall=0;
   for(const e of recent){if(e.status==="MISS"){if(e.call==="BIG")missBig++;else missSmall++;}}
-  let shift=0,reason="";
-  if(consecMiss===1){
-    shift=last.call==="BIG"?-.015:.015;
-    reason="Noticed miss ("+last.call+"→"+sizeOf(last.actual)+", "+(shift>0?"+":"")+(shift*100).toFixed(1)+"% adjust)";
-  }else{
-    const net=missSmall-missBig;
-    shift=net!==0?Math.max(-.10,Math.min(.10,net*.03)):(last.call==="BIG"?-.04:.04);
-    reason="Self-Corrected ("+consecMiss+"x miss: "+(missBig>=missSmall?"BIG→SMALL":"SMALL→BIG")+" trap, "+(shift>0?"+":"")+(shift*100).toFixed(1)+"%)";
+  if(consecMiss>=3){
+    return {shift:0,flip:true,consecMiss,reason:"Auto-Flipped ("+consecMiss+"x anti-phase miss; inverted call)"};
   }
-  return {shift,consecMiss,reason};
+  if(consecMiss===1){
+    const shift=last.call==="BIG"?-.02:.02;
+    return {shift,flip:false,consecMiss,reason:"Noticed miss ("+last.call+"→"+sizeOf(last.actual)+", "+(shift>0?"+":"")+(shift*100).toFixed(0)+"% adjust)"};
+  }
+  const net=missSmall-missBig;
+  const shift=net!==0?Math.max(-.08,Math.min(.08,net*.03)):(last.call==="BIG"?-.05:.05);
+  return {shift,flip:false,consecMiss,reason:"Self-Corrected (2x miss: "+(missBig>=missSmall?"BIG→SMALL":"SMALL→BIG")+" trap, "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
 }
 function selfCorrectColour(cLedger){
   const settled=Object.values(cLedger||{}).filter(e=>e&&(e.baseStatus==="MATCH"||e.baseStatus==="MISS")&&e.actualBase).sort((a,b)=>(BigInt(a.period)<BigInt(b.period)?-1:1));
@@ -1105,8 +1109,8 @@ function render(){
   const sc=selfCorrectFromLedger(existingLedger);
   const baseRaw=adaptiveHasEvidence?adaptiveRaw:flatRaw;
   let adjRaw=baseRaw;
-  if(baseRaw&&sc.shift!==0){
-    const adjBs=Math.max(.02,Math.min(.98,baseRaw.bsProb+sc.shift));
+  if(baseRaw&&(sc.flip||sc.shift!==0)){
+    const adjBs=sc.flip?(1-baseRaw.bsProb):Math.max(.02,Math.min(.98,baseRaw.bsProb+sc.shift));
     const adjCall=adjBs>=.5?"BIG":"SMALL";
     const adjSide=baseRaw.order.filter(x=>(x.d>=5)===(adjCall==="BIG"));
     adjRaw={...baseRaw,bsProb:adjBs,call:adjCall,exact:(adjSide.length?adjSide[0]:baseRaw.order[0]).d,top3:(adjSide.length>=3?adjSide.slice(0,3):baseRaw.order.slice(0,3)).map(x=>x.d),conf:.5+Math.abs(adjBs-.5)*.35};
@@ -1185,7 +1189,7 @@ function render(){
   const hco=document.getElementById("heroPredColor");hco.textContent=activeColour?(activeColour.base+(activeColour.violetCall?" + VIOLET":"")):colorOf(activeP.exact);hco.className="chip "+(activeColour&&activeColour.violetCall?"violet":activeColour&&activeColour.base==="RED"?"small":"big");
   document.getElementById("heroPredParity").textContent=activeP.exact%2===0?"EVEN":"ODD";
 
-  const skipMin=sc.consecMiss>=3?.565:.55;
+  const skipMin=.55;
   const isSkipped=Boolean(state.skipWeak&&!lockedCurrent&&Math.max(activeP.bsProb,1-activeP.bsProb)<skipMin);
   document.getElementById("sigBS").textContent=isSkipped?"SKIP":activeP.call;
   document.getElementById("sigBS").className="val "+(isSkipped?"wait":activeP.call==="BIG"?"bigc":"smallc");

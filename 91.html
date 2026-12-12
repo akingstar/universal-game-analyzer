@@ -294,7 +294,7 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
       </div>
       <div class="scroll" style="margin-top:8px">
         <table>
-          <thead><tr><th>Window</th><th>Adaptive B/S</th><th>Flat B/S</th><th>Exact</th><th>Top-3</th><th>Colour</th><th>Violet</th><th>N</th></tr></thead>
+          <thead><tr><th>Window</th><th>Adaptive B/S</th><th>Pattern AI</th><th>Flat B/S</th><th>Exact</th><th>Top-3</th><th>Colour</th><th>Violet</th><th>N</th></tr></thead>
           <tbody id="auditWindowRows"></tbody>
         </table>
       </div>
@@ -425,7 +425,34 @@ function stratCallAt(rows,bits,end,id){
   if(id===58){const eq=rows[n-1].number===rows[n-3].number?1:0,st=Math.max(3,n-250);let b=0,s=0;for(let i=st;i<n;i++)if((rows[i-1].number===rows[i-3].number?1:0)===eq)(bits[i]?b++:s++);return b>=s?1:0;}
   const [b3,c3]=sumB(3),[b10,c10]=sumB(10),[b30,c30]=sumB(30);return (.4*(b3/c3)+.35*(b10/c10)+.25*(b30/c30))>=.5?1:0;
 }
-function emptyMem(){return {hits:new Array(N_STRAT).fill(0),misses:new Array(N_STRAT).fill(0),recent:Array.from({length:N_STRAT},()=>[]),lastPeriod:"",rounds:0};}
+function patternFusionAt(rows,bits,end){
+  if(end<6)return {prob:.5,samples:0,experts:0,call:bits[end-1]||0};
+  const start=Math.max(5,end-320),experts=[];
+  const add=(name,baseWeight,match)=>{
+    let big=0,total=0;
+    for(let i=start;i<end;i++){if(!match(i))continue;const w=Math.pow(.992,end-i);total+=w;if(bits[i])big+=w;}
+    if(total<1)return;
+    const prob=(big+2)/(total+4),support=total/(total+8);
+    experts.push({name,prob,total,weight:baseWeight*support});
+  };
+  for(let k=1;k<=5;k++)add("B/S context "+k,.18/(1+.18*(k-1)),i=>{for(let j=1;j<=k;j++)if(bits[i-j]!==bits[end-j])return false;return true;});
+  const last=rows[end-1].number,prev=rows[end-2].number;
+  add("same digit",.12,i=>rows[i-1].number===last);
+  add("digit pair",.12,i=>i>=2&&rows[i-2].number===prev&&rows[i-1].number===last);
+  const jump=Math.abs(last-prev),jumpBand=jump<=2?0:jump<=5?1:2,jumpDir=Math.sign(last-prev);
+  add("digit jump",.08,i=>{if(i<2)return false;const d=rows[i-1].number-rows[i-2].number,a=Math.abs(d)<=2?0:Math.abs(d)<=5?1:2;return a===jumpBand&&Math.sign(d)===jumpDir;});
+  let run=1;for(let i=end-2;i>=0&&bits[i]===bits[end-1];i--)run++;
+  const runBand=Math.min(4,run);
+  add("streak length",.08,i=>{let r=1;for(let j=i-2;j>=0&&bits[j]===bits[i-1]&&r<5;j--)r++;return bits[i-1]===bits[end-1]&&Math.min(4,r)===runBand;});
+  let knBig=0,knTotal=0;
+  for(let i=Math.max(5,end-260);i<end;i++){let dist=0;for(let k=1;k<=4;k++)if(rows[i-k].number!==rows[end-k].number)dist++;if(dist>2)continue;const w=Math.pow(.48,dist)*Math.pow(.995,end-i);knTotal+=w;if(bits[i])knBig+=w;}
+  if(knTotal>=1){const prob=(knBig+2)/(knTotal+4);experts.push({name:"digit KNN",prob,total:knTotal,weight:.14*knTotal/(knTotal+8)});}
+  let weighted=0,totalWeight=0,samples=0;
+  for(const e of experts){weighted+=(e.prob-.5)*e.weight;totalWeight+=e.weight;samples+=e.total;}
+  const prob=totalWeight?.5+weighted/totalWeight:.5;
+  return {prob:Math.max(.02,Math.min(.98,prob)),samples,experts:experts.length,call:prob>=.5?1:0};
+}
+function emptyMem(){return {hits:new Array(N_STRAT).fill(0),misses:new Array(N_STRAT).fill(0),recent:Array.from({length:N_STRAT},()=>[]),lastPeriod:"",rounds:0,patternVersion:0,patternHits:0,patternMisses:0,patternRecent:[],patternLastPeriod:""};}
 function loadMem(tf){
   const a=readJson(LEARN_KEY,{}),old=a[tf];
   if(!old||!Array.isArray(old.hits)||old.hits.length!==N_STRAT)return emptyMem();
@@ -442,17 +469,30 @@ function updateLearning(rows,bits,tf){
     if(idx>=0)start=idx+1;
     else { const fresh=emptyMem(); Object.assign(mem,fresh); start=Math.max(5,rows.length-1000); }
   }
-  if(start>=rows.length)return mem;
   for(let i=start;i<rows.length;i++){
     const act=bits[i];
     for(let id=0;id<N_STRAT;id++){
       const hit=stratCallAt(rows,bits,i,id)===act;
       if(hit)mem.hits[id]++;else mem.misses[id]++;
-      const recent=mem.recent[id];recent.push(hit?1:0);
-      if(recent.length>200)recent.splice(0,recent.length-200);
+      const recent=mem.recent[id];recent.push(hit?1:0);if(recent.length>200)recent.splice(0,recent.length-200);
     }
   }
-  mem.rounds=(Number(mem.rounds)||0)+(rows.length-start);mem.lastPeriod=rows[rows.length-1].period;
+  if(start<rows.length){mem.rounds=(Number(mem.rounds)||0)+(rows.length-start);mem.lastPeriod=rows[rows.length-1].period;}
+  let patternStart=5;
+  if(!mem.patternVersion){mem.patternHits=0;mem.patternMisses=0;mem.patternRecent=[];patternStart=Math.max(5,rows.length-200);mem.patternVersion=1;}
+  else if(mem.patternLastPeriod){
+    const pi=rows.findIndex(r=>r.period===mem.patternLastPeriod);
+    if(pi>=0)patternStart=pi+1;
+    else{mem.patternHits=0;mem.patternMisses=0;mem.patternRecent=[];patternStart=Math.max(5,rows.length-200);}
+  }else patternStart=Math.max(5,rows.length-200);
+  for(let i=patternStart;i<rows.length;i++){
+    const q=patternFusionAt(rows,bits,i);
+    if(q.samples<6||Math.abs(q.prob-.5)<.03)continue;
+    const hit=(q.prob>=.5?1:0)===bits[i];
+    if(hit)mem.patternHits++;else mem.patternMisses++;
+    mem.patternRecent.push(hit?1:0);if(mem.patternRecent.length>100)mem.patternRecent.shift();
+  }
+  mem.patternLastPeriod=rows[rows.length-1].period;
   const a=readJson(LEARN_KEY,{});a[tf]=mem;writeJson(LEARN_KEY,a);return mem;
 }
 
@@ -518,7 +558,14 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   const transitionBig=(nextBig+2)/(sameN+4);
   const regimeProb=.65*transitionBig+.35*regimeRate;
   const regimeWeight=regimeN>=12?.12:regimeN>=8?.07:0;
-  const bsProb=baseBsProb*(1-regimeWeight)+regimeProb*regimeWeight;
+  const prePatternProb=baseBsProb*(1-regimeWeight)+regimeProb*regimeWeight;
+  const pattern=patternFusionAt(rows,bits,end);
+  const patternRecent=Array.isArray(mem.patternRecent)?mem.patternRecent:[];
+  const patternRecentRate=(patternRecent.reduce((a,v)=>a+v,0)+4)/(patternRecent.length+8);
+  const patternLife=((Number(mem.patternHits)||0)+1)/((Number(mem.patternHits)||0)+(Number(mem.patternMisses)||0)+2);
+  const patternReliability=.7*patternRecentRate+.3*patternLife;
+  const patternWeight=patternRecent.length>=20&&pattern.samples>=6&&patternReliability>=.53?Math.min(.12,(patternReliability-.5)*.6):0;
+  const bsProb=prePatternProb*(1-patternWeight)+pattern.prob*patternWeight;
   const regimeType=regimeFlips>=Math.max(1,regimeN-8)?"CHOP":regimeFlips<=Math.max(1,Math.floor(regimeN*.30))?"STREAK / BIAS":"MIXED";
   const call=bsProb>=.5?"BIG":"SMALL";
   // Display confidence is shrunk toward 50%; it is not a calibrated win probability.
@@ -526,7 +573,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   const sideOrder=order.filter(x=>(x.d>=5)===(call==="BIG"));
   const exact=(sideOrder.length?sideOrder[0]:order[0]).d;
   const top3=(sideOrder.length>=3?sideOrder.slice(0,3):order.slice(0,3)).map(x=>x.d);
-  return {probs,order,bsProb,baseBsProb,regimeProb,regimeWeight,regimeType,regimeN,regimeFlips,call,exact,top3,conf:displayScore,last,
+  return {probs,order,bsProb,baseBsProb,regimeProb,regimeWeight,regimeType,regimeN,regimeFlips,pattern,patternWeight,patternReliability,call,exact,top3,conf:displayScore,last,
     ensemble:{avgAcc:sumAcc/N_STRAT,topAcc,agree:agree/N_STRAT},stratList:stratList.sort((a,b)=>b.acc-a.acc),topStrat:stratList.slice().sort((a,b)=>b.acc-a.acc)[0]};
 }
 function settle91(tf,rows,p,liveOk){
@@ -757,7 +804,8 @@ function buildWalkForwardAudit(rows,bits,limit=200){
       colour:rate(x=>x.colour.base===baseColorOf(x.actual)),
       violet:rate(x=>x.colour.violetCall===isVioletOf(x.actual)),
       adaptiveWins:a.filter(x=>x.adaptive.call===sizeOf(x.actual)).length,
-      flatWins:a.filter(x=>x.flat.call===sizeOf(x.actual)).length
+      flatWins:a.filter(x=>x.flat.call===sizeOf(x.actual)).length,
+      pattern:rate(x=>x.adaptive.pattern.call===(x.actual>=5?1:0))
     };
   });
   const recent=samples.slice(-200),strategy=Array.from({length:N_STRAT},(_,id)=>{
@@ -856,7 +904,8 @@ function render(){
   }
   const learnedRounds=Number(mem.rounds)||0;
   const recentSamples=mem.recent.reduce((m,a)=>Math.max(m,a.length),0);
-  document.getElementById("sigMeta").textContent="B/S directional score "+(p.conf*100).toFixed(1)+"% (not calibrated probability) · Raw model "+(Math.max(p.bsProb,1-p.bsProb)*100).toFixed(1)+"% · LAST 20: "+p.regimeType+" · Regime blend "+(p.regimeWeight*100).toFixed(0)+"% · SELF-LEARNING "+learnedRounds+" settled rounds (rolling memory "+recentSamples+")";
+  const patternN=patternRecent.length,patternRate=patternN?((patternRecent.reduce((a,v)=>a+v,0)/patternN)*100).toFixed(1)+"%":"warming up";
+  document.getElementById("sigMeta").textContent="B/S directional score "+(p.conf*100).toFixed(1)+"% (not calibrated probability) · Raw model "+(Math.max(p.bsProb,1-p.bsProb)*100).toFixed(1)+"% · Pattern AI "+patternRate+" / "+patternN+" calls · Pattern blend "+(p.patternWeight*100).toFixed(1)+"% · LAST 20: "+p.regimeType+" · SELF-LEARNING "+learnedRounds+" settled rounds";
 
   let streak=1;for(let i=bits.length-2;i>=0&&bits[i]===bits[bits.length-1];i--)streak++;
   let alt=0;for(let i=Math.max(1,rows.length-6);i<rows.length;i++)if((rows[i].number%2)!==(rows[i-1].number%2))alt++;
@@ -896,9 +945,9 @@ function render(){
   document.getElementById("btViolet").textContent=win200?pct(win200.violet):"—";
   document.getElementById("btDelta").textContent=win200?((win200.adaptiveBS-win200.flatBS)*100).toFixed(1)+"pp":"—";
   document.getElementById("btNote").textContent="last "+Math.min(200,audit.samples)+" rounds · no future data";
-  document.getElementById("auditWindowRows").innerHTML=audit.windows.map(w=>'<tr><td>'+w.size+'</td><td>'+pct(w.adaptiveBS)+'</td><td>'+pct(w.flatBS)+'</td><td>'+pct(w.exact)+'</td><td>'+pct(w.top3)+'</td><td>'+pct(w.colour)+'</td><td>'+pct(w.violet)+'</td><td>'+w.n+'</td></tr>').join("");
+  document.getElementById("auditWindowRows").innerHTML=audit.windows.map(w=>'<tr><td>'+w.size+'</td><td>'+pct(w.adaptiveBS)+'</td><td>'+pct(w.pattern)+'</td><td>'+pct(w.flatBS)+'</td><td>'+pct(w.exact)+'</td><td>'+pct(w.top3)+'</td><td>'+pct(w.colour)+'</td><td>'+pct(w.violet)+'</td><td>'+w.n+'</td></tr>').join("");
   document.getElementById("auditStrategyRows").innerHTML=audit.strategy.map((x,i)=>'<tr><td>'+(i+1)+'</td><td>'+x.name+'</td><td>'+x.hits+'</td><td>'+(x.total-x.hits)+'</td><td>'+pct(x.rate)+'</td></tr>').join("");
-  document.getElementById("auditNote").textContent="Strict walk-forward: each target is predicted before its result enters memory. Adaptive uses rolling + lifetime outcomes; flat uses equal strategy reliability. Colour and violet are scored separately. Results are historical, not a guarantee.";
+  document.getElementById("auditNote").textContent="Strict walk-forward: each target is predicted before its result enters memory. Pattern AI is scored independently; its live blend stays small and is enabled only after at least 20 recent confident pattern calls at 53%+ hit rate. Colour and violet are separate. Results are historical, not a guarantee.";
 
   if(win200&&win200.n>=40){
     let n1=0,n0=0,runs=1;for(let i=0;i<bits.length;i++){bits[i]?n1++:n0++;if(i>0&&bits[i]!==bits[i-1])runs++;}
@@ -919,7 +968,7 @@ function render(){
   const bestId=mem.hits.map((h,id)=>({id,a:(h+1)/(h+mem.misses[id]+2)})).sort((a,b)=>b.a-a.a)[0];
   const misses=Object.values(ledger).filter(x=>x&&x.status==="MISS").slice(0,2);
   const mNote=misses.length?"Recent 91 misses: "+misses.map(x=>x.period.slice(-4)+" ("+x.call+"→"+sizeOf(x.actual)+")").join(", ")+".":"";
-  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+".<br><b>2. 60-strategy ensemble:</b> Best lifetime-learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" settled rounds). Recent Top Strategy above uses a separate 12/35-round score. Combined call: <b>"+p.call+"</b>, Exact <b>"+p.exact+"</b> (Top-3: "+p.top3.join(",")+").<br><b>3. Colour model:</b> <b>"+(pColour?pColour.base:"—")+"</b> · Violet "+(pColour?(pColour.violet*100).toFixed(1):"—")+"%. Colour accuracy is tracked separately.<br><b>4. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight.";
+  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+".<br><b>2. 60-strategy ensemble:</b> Best lifetime-learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" settled rounds). Recent Top Strategy above uses a separate 12/35-round score. Pattern Fusion AI: <b>"+p.call+"</b>, Exact <b>"+p.exact+"</b> (Top-3: "+p.top3.join(",")+").<br><b>3. Colour model:</b> <b>"+(pColour?pColour.base:"—")+"</b> · Violet "+(pColour?(pColour.violet*100).toFixed(1):"—")+"%. Colour accuracy is tracked separately.<br><b>4. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight.";
 }
 
 function sNow(){return Date.now()+(state.clockOffset||0);}

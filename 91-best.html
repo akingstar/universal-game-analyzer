@@ -178,7 +178,7 @@ body.dark .bar{background:#263b2b}body.dark .bar i{background:#51d46c}
     <button id="reverseBtn" class="btn" onclick="toggleReverse()">NORMAL</button>
     <button id="filterBtn" class="btn on" onclick="toggleFilter()">SKIP WEAK</button>
     <button class="btn" onclick="fetchLive(state.tf,true)">↻</button>
-    <button class="btn" onclick="if(confirm('Reset this ledger and its live record? This also clears its saved predictions in the cloud.'))reset91()">RESET 91</button>
+    <button class="btn" onclick="if(confirm('Reset this ledger, local history, and its live record? This also clears its saved predictions in the cloud.'))reset91()">RESET 91</button>
   </div>
 </div>
 
@@ -435,6 +435,7 @@ async function reset91(){
   track.resetting=true;track.resetFailed=false;track.signature="";track.status="RESETTING";track.error="";
   while(track.busy)await new Promise(resolve=>setTimeout(resolve,100));
   l[key]={};c[key]={};writeJson(LEDGER_KEY,l);writeJson(COLOR_LEDGER_KEY,c);
+  state.history[state.tf]=[];writeJson(HIST_KEY,state.history);
   try{const hh=readJson(HONEST_KEY,{});delete hh[key];writeJson(HONEST_KEY,hh);}catch(_){}
   state.btCache=null;
   try{

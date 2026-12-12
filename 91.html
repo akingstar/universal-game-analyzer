@@ -454,12 +454,17 @@ function render(){
   document.getElementById("ensemblePill").textContent=p.conf>=.58?"STRONG":p.conf>=.52?"MODERATE":"WEAK";
   document.getElementById("modelRows").innerHTML=p.stratList.map((m,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+m.name+'</b></td><td>'+(m.call?"BIG":"SMALL")+'</td><td>'+(m.acc*100).toFixed(1)+'%</td><td class="'+(m.status==="HOT"?"bigc":m.status==="COLD"?"smallc":"")+'">'+m.status+'</td></tr>').join("");
 
-  const btSt=Math.max(30,rows.length-60);let btBS=0,btEx=0,btT3=0,btN=0;
-  for(let i=btSt;i<rows.length;i++){
-    const bp=predictAt(rows,bits,i,mem);if(!bp)continue;
-    const act=rows[i].number;
-    if(bp.call===sizeOf(act))btBS++;if(bp.exact===act)btEx++;if(bp.top3.includes(act))btT3++;btN++;
+  const btKey=tf+":"+rows.length+":"+(last?last.period:"");
+  if(!state.btCache||state.btCache.key!==btKey){
+    const btSt=Math.max(30,rows.length-50);let btBS=0,btEx=0,btT3=0,btN=0;
+    for(let i=btSt;i<rows.length;i++){
+      const bp=predictAt(rows,bits,i,mem);if(!bp)continue;
+      const act=rows[i].number;
+      if(bp.call===sizeOf(act))btBS++;if(bp.exact===act)btEx++;if(bp.top3.includes(act))btT3++;btN++;
+    }
+    state.btCache={key:btKey,btBS,btEx,btT3,btN};
   }
+  const {btBS,btEx,btT3,btN}=state.btCache;
   document.getElementById("btBS").textContent=btN?(btBS*100/btN).toFixed(1)+"%":"—";
   document.getElementById("btExact").textContent=btN?(btEx*100/btN).toFixed(1)+"%":"—";
   document.getElementById("btTop3").textContent=btN?(btT3*100/btN).toFixed(1)+"%":"—";
@@ -498,7 +503,7 @@ async function fetchLive(tf,force){
     }
   }catch(_){}finally{state.busy[tf]=false;}
   const now=Date.now();
-  if((state.history[tf].length<150||force||now-state.archAt[tf]>120000)&&now-state.archAt[tf]>15000){
+  if((state.history[tf].length<40||force)&&now-state.archAt[tf]>15000){
     state.archAt[tf]=now;
     fetch(FB+"/wingo_"+tf+".json?orderBy=%22%24key%22&limitToLast=600",{cache:"no-store"})
       .then(r=>r.ok?r.json():null)
@@ -514,7 +519,13 @@ function tick(){
   el.textContent=rem+"s";el.className="timer"+(rem<=5?" warn":"");
   const slot=Math.floor(now/iv),bk=tf+":"+slot;
   if(state.sound&&rem===5&&state.lastBeep!==bk){state.lastBeep=bk;beep();}
-  if(slot>state.lastSlot[tf]){state.lastSlot[tf]=slot;[300,900,1800,3000,4500].forEach(ms=>setTimeout(()=>fetchLive(tf),ms));}
+  if(slot>state.lastSlot[tf]){
+    state.lastSlot[tf]=slot;
+    const prevP=state.history[tf].length?state.history[tf][state.history[tf].length-1].period:"";
+    let tries=0;
+    const poll=()=>{if(tries++>=7)return;const curP=state.history[tf].length?state.history[tf][state.history[tf].length-1].period:"";if(tries>1&&curP&&curP!==prevP)return;fetchLive(tf);setTimeout(poll,1000);};
+    setTimeout(poll,350);
+  }
   else if(now-state.lastLiveAt[tf]>8000){fetchLive(tf);}
 }
 

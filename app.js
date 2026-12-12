@@ -6235,13 +6235,18 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
             ? window.__wingoArchivedRecordsByTimeframe[tf]
             : [];
         const archiveAgeMs = Date.now() - (window.__wingoArchivedFetchedAt[tf] || 0);
-        if (!window.__wingoArchivedFetching[tf] && (!archivedRecords.length || archiveAgeMs > 30000)) {
+        if (!window.__wingoArchivedFetching[tf] && (!archivedRecords.length || archiveAgeMs > 90000)) {
             window.__wingoArchivedFetching[tf] = true;
             settleWithin(fetchWingoArchivedHistory(tf), 6800, [])
                 .then(freshArchive => {
                     if (Array.isArray(freshArchive) && freshArchive.length) {
+                        const __prevArc = window.__wingoArchivedRecordsByTimeframe[tf];
+                        const __akSame = Array.isArray(__prevArc) && __prevArc.length === freshArchive.length &&
+                            String(__prevArc[0] && __prevArc[0].period) === String(freshArchive[0] && freshArchive[0].period) &&
+                            String(__prevArc[__prevArc.length - 1] && __prevArc[__prevArc.length - 1].period) === String(freshArchive[freshArchive.length - 1] && freshArchive[freshArchive.length - 1].period);
                         window.__wingoArchivedRecordsByTimeframe[tf] = freshArchive;
                         window.__wingoArchivedFetchedAt[tf] = Date.now();
+                        if (__akSame) return;
                         const curLive = latestLiveWingoRecordsByTimeframe[tf] || [];
                         if (curLive.length) {
                             const updatedMerged = mergeWingoRecords(freshArchive, curLive);

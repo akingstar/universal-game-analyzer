@@ -1,0 +1,306 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>91 Prediction · Fast Quant Live</title>
+<link rel="icon" href="favicon.svg" type="image/svg+xml">
+<style>
+:root{--bg:#060b16;--card:#0d1526;--b:#1e293b;--tx:#f1f5f9;--mu:#94a3b8;--em:#10b981;--ro:#f43f5e;--cy:#22d3ee;--am:#fbbf24;--pu:#a855f7}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:12px;max-width:540px;margin:0 auto;-webkit-tap-highlight-color:transparent}
+.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.card{background:var(--card);border:1px solid var(--b);border-radius:16px;padding:14px;margin-bottom:12px}
+.hdr{margin-bottom:12px}
+.brand{font-size:18px;font-weight:900;letter-spacing:.4px;background:linear-gradient(90deg,#34d399,#22d3ee);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
+.pill{font-size:10px;font-weight:800;padding:4px 8px;border-radius:999px;background:#0f172a;border:1px solid var(--b);color:var(--mu)}
+.pill.ok{color:var(--em);border-color:rgba(16,185,129,.4);background:rgba(16,185,129,.1)}
+.pill.err{color:var(--am);border-color:rgba(251,191,36,.4);background:rgba(251,191,36,.1)}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:12px}
+.tab{padding:10px;border-radius:12px;border:1px solid var(--b);background:#0f172a;color:var(--mu);font-weight:800;font-size:13px;cursor:pointer}
+.tab.on{background:var(--em);color:#020617;border-color:var(--em)}
+.timer{font-size:28px;font-weight:900;font-variant-numeric:tabular-nums;color:var(--cy)}
+.timer.warn{color:var(--am)}
+.siggrid{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:8px;margin-top:10px}
+.sigbox{background:#091020;border:1px solid var(--b);border-radius:12px;padding:10px;text-align:center}
+.lbl{font-size:10px;color:var(--mu);font-weight:700;text-transform:uppercase;margin-bottom:4px}
+.val{font-size:20px;font-weight:900}
+.big{color:var(--em)}.small{color:var(--ro)}.wait{color:var(--am)}.cy{color:var(--cy)}.pu{color:var(--pu)}
+.meta{font-size:11px;color:var(--mu);line-height:1.5;margin-top:10px;background:#091020;border-radius:10px;padding:9px 10px;border:1px solid #162238}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
+.st{background:#091020;border:1px solid var(--b);border-radius:10px;padding:8px 4px;text-align:center}
+.st b{display:block;font-size:14px;margin-top:2px}
+.dots{display:flex;gap:5px;flex-wrap:wrap;margin-top:10px}
+.dot{width:24px;height:24px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:#fff}
+.list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
+.item{display:grid;grid-template-columns:1.3fr auto auto auto;align-items:center;gap:8px;background:#091020;border:1px solid var(--b);border-radius:10px;padding:8px 10px;font-size:12px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:var(--mu)}
+.badge{font-size:10px;font-weight:800;padding:3px 7px;border-radius:7px}
+.pass{background:rgba(16,185,129,.15);color:#6ee7b7}.fail{background:rgba(244,63,94,.15);color:#fda4af}.nocall{background:rgba(148,163,184,.12);color:#94a3b8}
+a.lnk{color:var(--cy);font-size:11px;font-weight:700;text-decoration:none}
+.disc{font-size:10px;color:#64748b;text-align:center;margin-top:6px}
+</style>
+</head>
+<body>
+<div class="row hdr">
+  <div>
+    <div class="brand">91 PREDICTION</div>
+    <div style="font-size:10px;color:#64748b">Fast Quant Live · Zero-Lag Edition</div>
+  </div>
+  <div class="row">
+    <span id="feedPill" class="pill">CONNECTING</span>
+    <a class="lnk" href="./index.html">Full UI ↗</a>
+  </div>
+</div>
+
+<div class="tabs">
+  <button id="t30" class="tab on" onclick="setTf('30s')">WinGo 30s</button>
+  <button id="t1m" class="tab" onclick="setTf('1m')">WinGo 1m</button>
+</div>
+
+<div class="card">
+  <div class="row">
+    <div>
+      <div class="lbl">Next Period</div>
+      <div id="nextPeriod" class="mono" style="font-size:13px;color:#e2e8f0;font-weight:800">—</div>
+    </div>
+    <div style="text-align:right">
+      <div class="lbl">Next Draw</div>
+      <div id="timer" class="timer">--s</div>
+    </div>
+  </div>
+
+  <div class="siggrid">
+    <div class="sigbox">
+      <div class="lbl">B/S Signal</div>
+      <div id="sigBS" class="val wait">WAIT</div>
+    </div>
+    <div class="sigbox">
+      <div class="lbl">Top-3</div>
+      <div id="sigTop3" class="val cy" style="font-size:16px">—</div>
+    </div>
+    <div class="sigbox">
+      <div class="lbl">Colour</div>
+      <div id="sigCol" class="val pu" style="font-size:14px">—</div>
+    </div>
+  </div>
+
+  <div id="sigMeta" class="meta">Loading live feed & walk-forward ensemble...</div>
+  <div id="recentDots" class="dots"></div>
+</div>
+
+<div class="card">
+  <div class="row">
+    <span style="font-size:12px;font-weight:800;color:#e2e8f0">CLOUD LEDGER STATS</span>
+    <span id="cloudPill" class="pill">SYNCING</span>
+  </div>
+  <div class="stats">
+    <div class="st"><span class="lbl">B/S Win</span><b id="bsWin" class="big">0</b></div>
+    <div class="st"><span class="lbl">B/S Loss</span><b id="bsLoss" class="small">0</b></div>
+    <div class="st"><span class="lbl">B/S Rate</span><b id="bsRate" class="cy">0.0%</b></div>
+    <div class="st"><span class="lbl">Num Win</span><b id="numWin" class="pu">0</b></div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="row">
+    <span style="font-size:12px;font-weight:800;color:#e2e8f0">LATEST 20 RESULTS</span>
+    <span id="histCount" class="mono">0 rows</span>
+  </div>
+  <div id="histList" class="list"></div>
+</div>
+
+<div class="disc">WinGo draws are random. This tool shows walk-forward statistics on past draws only, not guaranteed outcomes.</div>
+
+<script>
+const WORKER = "https://quant-wingo-proxy.akingstar205.workers.dev";
+const FB = "https://fuck-u-1fd9c-default-rtdb.firebaseio.com/universal-game-analyzer/history";
+let tf = "30s";
+const state = {
+  "30s": { live: [], arch: [], archAt: 0, snap: null, snapAt: 0, meta: null, busy: false, lastSlot: -1 },
+  "1m":  { live: [], arch: [], archAt: 0, snap: null, snapAt: 0, meta: null, busy: false, lastSlot: -1 }
+};
+
+function normRows(raw) {
+  const arr = Array.isArray(raw) ? raw : (raw && typeof raw === "object" ? Object.values(raw) : []);
+  const map = new Map();
+  for (const r of arr) {
+    if (!r || typeof r !== "object") continue;
+    const p = String(r.period ?? r.issueNumber ?? r.issue ?? "").trim();
+    const nStr = String(r.number ?? "").trim();
+    if (!/^\d+$/.test(p) || !/^[0-9]$/.test(nStr)) continue;
+    const n = Number(nStr);
+    const kp = BigInt(p).toString();
+    if (!map.has(kp)) {
+      map.set(kp, {
+        period: kp, number: n,
+        size: n >= 5 ? "BIG" : "SMALL",
+        color: n === 0 ? "RED/VIOLET" : n === 5 ? "GREEN/VIOLET" : (n % 2 === 0 ? "RED" : "GREEN")
+      });
+    }
+  }
+  return [...map.values()].sort((a, b) => (BigInt(a.period) < BigInt(b.period) ? 1 : -1));
+}
+
+function runWalkForward(ascRows) {
+  const n = ascRows.length;
+  if (n < 30) return { bs: "WAIT", conf: 50, gate: false, top3: ["—"], col: "—", note: "Need 30+ rounds for walk-forward check (" + n + " loaded)." };
+  const seq = ascRows.map(r => r.number >= 5 ? 1 : 0);
+  const models = [
+    { name: "Freq", fn: i => { const w = seq.slice(Math.max(0, i - 50), i); const b = w.reduce((a, x) => a + x, 0); return b >= w.length / 2 ? 1 : 0; } },
+    { name: "Recency", fn: i => { let s = 0, w = 0; for (let k = Math.max(0, i - 20); k < i; k++) { const wt = k - Math.max(0, i - 20) + 1; s += seq[k] * wt; w += wt; } return s >= w / 2 ? 1 : 0; } },
+    { name: "Markov1", fn: i => { const last = seq[i - 1]; let b = 0, t = 0; for (let k = 1; k < i; k++) if (seq[k - 1] === last) { b += seq[k]; t++; } return t ? (b >= t / 2 ? 1 : 0) : last; } },
+    { name: "MeanRev", fn: i => { let st = 1; for (let k = i - 2; k >= 0 && seq[k] === seq[i - 1]; k--) st++; return st >= 3 ? (1 - seq[i - 1]) : seq[i - 1]; } }
+  ];
+  const start = Math.max(20, Math.floor(n * 0.4));
+  const scores = models.map(m => {
+    let hits = 0, tot = 0;
+    for (let i = start; i < n; i++) { if (m.fn(i) === seq[i]) hits++; tot++; }
+    const acc = tot ? hits / tot : 0.5;
+    const z = tot ? (hits - tot * 0.5) / Math.sqrt(tot * 0.25) : 0;
+    return { ...m, acc, z, hits, tot, next: m.fn(n) };
+  }).sort((a, b) => b.z - a.z);
+
+  const best = scores[0];
+  let voteBig = 0;
+  for (const s of scores) voteBig += (s.next === 1 ? 1 : -1) * Math.max(0.2, s.acc);
+  const predBit = voteBig >= 0 ? 1 : 0;
+  const gate = best.z >= 1.64 && best.acc >= 0.54;
+  const bs = gate ? (predBit === 1 ? "BIG" : "SMALL") : "WAIT";
+
+  const counts = Array(10).fill(0);
+  const recent = ascRows.slice(-120);
+  for (const r of recent) counts[r.number]++;
+  const targetPool = predBit === 1 ? [5, 6, 7, 8, 9] : [0, 1, 2, 3, 4];
+  const top3 = targetPool.slice().sort((a, b) => counts[b] - counts[a]).slice(0, 3);
+  const col = top3[0] % 2 === 1 ? "GREEN" : "RED";
+  return {
+    bs, gate, top3, col,
+    conf: (best.acc * 100).toFixed(1),
+    note: "Best: " + best.name + " " + (best.acc * 100).toFixed(1) + "% (" + best.hits + "/" + best.tot + ", z=" + best.z.toFixed(2) + ") · Gate: " + (gate ? "PASS" : "WAIT (<1.64z)")
+  };
+}
+
+function dotBg(n) {
+  if (n === 0) return "linear-gradient(135deg,#ef4444 50%,#a855f7 50%)";
+  if (n === 5) return "linear-gradient(135deg,#10b981 50%,#a855f7 50%)";
+  return n % 2 === 0 ? "#ef4444" : "#10b981";
+}
+
+function render() {
+  const s = state[tf];
+  const merged = normRows([...s.live, ...s.arch]);
+  const liveOk = s.meta && s.meta.stale === false && s.meta.live === true;
+  const fp = document.getElementById("feedPill");
+  fp.textContent = liveOk ? ("LIVE · " + (s.meta.ageMinutes ?? 0) + "m") : (s.live.length ? "STALE" : "WAIT");
+  fp.className = "pill " + (liveOk ? "ok" : "err");
+
+  if (merged.length) {
+    const latestP = BigInt(merged[0].period);
+    document.getElementById("nextPeriod").textContent = (latestP + 1n).toString().padStart(merged[0].period.length, "0");
+    const asc = merged.slice(0, 500).reverse();
+    const sig = runWalkForward(asc);
+    const bsEl = document.getElementById("sigBS");
+    bsEl.textContent = sig.bs;
+    bsEl.className = "val " + (sig.bs === "BIG" ? "big" : sig.bs === "SMALL" ? "small" : "wait");
+    document.getElementById("sigTop3").textContent = sig.top3.join(" · ");
+    document.getElementById("sigCol").textContent = sig.col;
+    document.getElementById("sigMeta").textContent = sig.note + " · " + asc.length + " rounds";
+  }
+
+  document.getElementById("recentDots").innerHTML = merged.slice(0, 12).map(r =>
+    '<span class="dot" style="background:' + dotBg(r.number) + '">' + r.number + '</span>'
+  ).join("");
+
+  const bsMap = new Map();
+  let bsW = 0, bsL = 0, numW = 0;
+  if (s.snap && s.snap.ok) {
+    document.getElementById("cloudPill").textContent = "CLOUD OK";
+    document.getElementById("cloudPill").className = "pill ok";
+    for (const row of (s.snap.bigSmallLocked || [])) {
+      if (!row || !row.period) continue;
+      const kp = BigInt(String(row.period)).toString();
+      bsMap.set(kp, row);
+      if (row.status === "MATCH") bsW++;
+      else if (row.status === "MISS") bsL++;
+    }
+    for (const row of (s.snap.indexedPerformance || [])) {
+      if (row && row.status === "MATCH") numW++;
+    }
+  }
+  document.getElementById("bsWin").textContent = bsW;
+  document.getElementById("bsLoss").textContent = bsL;
+  document.getElementById("bsRate").textContent = (bsW + bsL) ? ((bsW * 100 / (bsW + bsL)).toFixed(1) + "%") : "0.0%";
+  document.getElementById("numWin").textContent = numW;
+
+  document.getElementById("histCount").textContent = merged.length + " rows";
+  document.getElementById("histList").innerHTML = merged.slice(0, 20).map(r => {
+    const bs = bsMap.get(r.period);
+    const st = bs ? (bs.status === "MATCH" ? "PASS" : bs.status === "MISS" ? "FAIL" : bs.status) : "NO CALL";
+    const cls = st === "PASS" ? "pass" : st === "FAIL" ? "fail" : "nocall";
+    return '<div class="item"><span class="mono">' + r.period + '</span><b>' + r.number + ' · ' + r.size +
+      '</b><span style="font-size:10px;color:#94a3b8">' + r.color + '</span><span class="badge ' + cls + '">' + st + '</span></div>';
+  }).join("");
+}
+
+async function fetchLive(targetTf) {
+  const s = state[targetTf];
+  if (s.busy) return;
+  s.busy = true;
+  try {
+    const res = await fetch(WORKER + "/?game=" + targetTf + "&ts=" + Date.now(), { cache: "no-store" });
+    if (res.ok) {
+      const d = await res.json();
+      s.meta = d.meta || null;
+      s.live = normRows(d?.data?.list || d?.records || []);
+      if (targetTf === tf) render();
+    }
+  } catch (_) {} finally { s.busy = false; }
+
+  const now = Date.now();
+  if (now - s.archAt > 30000) {
+    s.archAt = now;
+    fetch(FB + "/wingo_" + targetTf + ".json?orderBy=%22%24key%22&limitToLast=500", { cache: "no-store" })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d) { s.arch = normRows(d); if (targetTf === tf) render(); } })
+      .catch(() => {});
+  }
+  if (now - s.snapAt > 15000) {
+    s.snapAt = now;
+    fetch(WORKER + "/predictions/snapshot?game=" + targetTf, { cache: "no-store" })
+      .then(r => r.ok ? r.json() : null)
+      .then(d => { if (d && d.ok) { s.snap = d; if (targetTf === tf) render(); } })
+      .catch(() => {});
+  }
+}
+
+function setTf(next) {
+  tf = next;
+  document.getElementById("t30").className = "tab" + (tf === "30s" ? " on" : "");
+  document.getElementById("t1m").className = "tab" + (tf === "1m" ? " on" : "");
+  render();
+  fetchLive(tf);
+}
+
+function tick() {
+  const now = Date.now();
+  const iv = tf === "1m" ? 60000 : 30000;
+  const rem = Math.ceil((iv - (now % iv)) / 1000);
+  const el = document.getElementById("timer");
+  el.textContent = rem + "s";
+  el.className = "timer" + (rem <= 5 ? " warn" : "");
+  const slot = Math.floor(now / iv);
+  if (slot > state[tf].lastSlot) {
+    state[tf].lastSlot = slot;
+    [500, 1400, 2600, 4200].forEach(ms => setTimeout(() => fetchLive(tf), ms));
+  }
+}
+
+setInterval(() => { if (!document.hidden) tick(); }, 1000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) { tick(); fetchLive(tf); } });
+tick();
+fetchLive("30s");
+fetchLive("1m");
+</script>
+</body>
+</html>

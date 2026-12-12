@@ -195,7 +195,7 @@ body.dark .bar{background:#263b2b}body.dark .bar i{background:#51d46c}
     <div class="sigbox"><div class="lbl">Top-3</div><div id="sigTop3" class="val pu" style="font-size:14px">—</div></div>
   </div>
   <div id="topStratBox" class="meta" style="margin-top:7px;display:flex;justify-content:space-between;align-items:center;gap:8px">
-    <span><b style="color:var(--cyan)">TOP STRATEGY · RECENT:</b> <span id="topStratName">—</span> (<span id="topStratAcc">0.0%</span>)</span>
+    <span><b style="color:var(--cyan)">BEST STRATEGY:</b> <span id="topStratName">—</span> (<span id="topStratAcc">0.0%</span>)</span>
     <span id="topStratCall" class="chip">—</span>
   </div>
   <div id="sigMeta" class="meta">Loading instant local history & 60-strategy ensemble...</div>
@@ -1369,10 +1369,10 @@ function render(){
     document.getElementById("topStratName").textContent=p.topStrat.name;
     const tsAll=Object.values(ledger||{}).filter(e=>e&&(e.status==="MATCH"||e.status==="MISS")&&e.topStratCall);
     const tsWin=tsAll.filter(e=>e.topStratHit===true).length,tsTot=tsAll.length;
-    const tsLiveTxt=tsTot?(" | Live: "+tsWin+"/"+tsTot+" ("+(tsWin/tsTot*100).toFixed(0)+"%)"):"";
+    const tsLiveTxt=tsTot?(" · Live Wins: "+tsWin+"/"+tsTot+" ("+(tsWin/tsTot*100).toFixed(0)+"%)"):"";
     const tsLifePct=p.topStrat.total?((p.topStrat.hits/p.topStrat.total*100).toFixed(1)+"%"):"";
-    const tsLifeTxt=p.topStrat.total?(" | History: "+p.topStrat.hits+"/"+p.topStrat.total+" ("+tsLifePct+")"):"";
-    document.getElementById("topStratAcc").textContent="Recent: "+(p.topStrat.acc*100).toFixed(1)+"%"+tsLiveTxt+tsLifeTxt;
+    const tsLifeTxt=p.topStrat.total?(" · All-Time: "+p.topStrat.hits+"/"+p.topStrat.total+" ("+tsLifePct+")"):"";
+    document.getElementById("topStratAcc").textContent="Last 35: "+(p.topStrat.acc*100).toFixed(1)+"%"+tsLiveTxt+tsLifeTxt;
     const tsc=document.getElementById("topStratCall");
     tsc.textContent=p.topStrat.call===1?"BIG":"SMALL";
     tsc.className="chip "+(p.topStrat.call===1?"big":"small");

@@ -82,7 +82,7 @@ summary{cursor:pointer;font-size:10.5px;font-weight:850;color:#1f5f85;list-style
 summary::-webkit-details-marker{display:none}
 .disc{font-size:9px;color:#837b6b;text-align:center;margin-top:8px;padding-bottom:10px;line-height:1.6}
 .scroll{overflow-x:auto}
-@media(max-width:380px){.bigNum{font-size:60px}.btn{font-size:9.5px;padding:6px 8px}}
+@media(max-width:420px){.bigNum{font-size:46px;letter-spacing:-2px}.timer{font-size:26px}.main .timerbox{min-width:64px;padding:4px 5px}.btn{font-size:9.5px;padding:6px 8px}}
 body.dark{--bg:#0b1016;--card:#121a22;--line:#26323e;--text:#e8eef6;--muted:#8b9aab;--green:#48d39c;--red:#ff7589;--cyan:#64c8ee;--gold:#f2c66e;--violet:#bda6ff;background-color:var(--bg);background-image:linear-gradient(rgba(255,255,255,.022) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.022) 1px,transparent 1px)}
 body.dark .top{border-bottom-color:#e8eef6}
 body.dark .btn{background:#16202a;border-color:#33424f;color:#a9b9c9}
@@ -472,13 +472,13 @@ function stratCallAt(rows,bits,end,id){
   if(id===15){let sa=0,df=0,ld=rows[n-1].number;for(let i=Math.max(1,n-250);i<n;i++)if(rows[i-1].number===ld)(bits[i]===p1?sa++:df++);return sa>=df?p1:1-p1;}
   if(id===16)return p1;
   if(id===17){let fl=0,st=Math.max(2,n-150);for(let i=st;i<n;i++)if(bits[i]!==bits[i-1]&&bits[i-1]!==bits[i-2])fl++;return fl>(n-st)/3?1-p1:p1;}
-  if(id===18){const[b,c]=sumB(n);return b>c-b?1:0;}
+  if(id===18){const[b,c]=sumB(300);return b>c-b?1:0;}
   if(id===19){const d1=rows[n-1].number,d2=rows[n-2].number,st=Math.max(2,n-300);let b=0,s=0;for(let i=st;i<n;i++)if(rows[i-2].number===d2&&rows[i-1].number===d1)(bits[i]?b++:s++);return (b+s)?(b>=s?1:0):p2;}
   if(id===20){const m=(rows[n-1].number+rows[n-2].number)%5,st=Math.max(2,n-250);let b=0,s=0;for(let i=st;i<n;i++)if((rows[i-1].number+rows[i-2].number)%5===m)(bits[i]?b++:s++);return b>=s?1:0;}
   if(id===21){let s=0,w=0,st=Math.max(0,n-10);for(let i=st;i<n;i++){const wt=i-st+1;s+=bits[i]*wt;w+=wt;}return s>=w/2?1:0;}
   if(id===22){let fl=0,st=Math.max(1,n-5);for(let i=st;i<n;i++)if(bits[i]!==bits[i-1])fl++;return fl>=3?1-p1:p1;}
   if(id===23){const[b,c]=sumB(100);return b>=c/2?0:1;}
-  if(id===24){const[b,c]=sumB(30),[ab,ac]=sumB(n),pr=ac?ab/ac:.5;return ((b+4*pr)/(c+4))>=.5?1:0;}
+  if(id===24){const[b,c]=sumB(30),[ab,ac]=sumB(300),pr=ac?ab/ac:.5;return ((b+4*pr)/(c+4))>=.5?1:0;}
   if(id===25){let e=.5,st=Math.max(0,n-25);for(let i=st;i<n;i++)e=.2*bits[i]+.8*e;return e>=.5?1:0;}
   if(id===26){const[b]=sumB(5);return b>=3?1:0;}
   if(id===27){const lastSeen=new Array(10).fill(-1);for(let i=n-1;i>=Math.max(0,n-150);i--){const d=rows[i].number;if(lastSeen[d]<0)lastSeen[d]=n-i;}let maxG=-1,maxD=0;for(let d=0;d<10;d++){const g=lastSeen[d]<0?151:lastSeen[d];if(g>maxG){maxG=g;maxD=d;}}return maxD>=5?1:0;}
@@ -622,7 +622,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   const callAt=(i,id)=>callCache&&callCache[i]?callCache[i][id]:stratCallAt(rows,bits,i,id);
   if(end<5)return null;
   const freq=new Array(10).fill(0),rec=new Array(10).fill(0),r50=new Array(10).fill(0),trans=new Array(10).fill(0),trans20=new Array(10).fill(0);
-  const s120=0,s50=Math.max(0,end-50),s20=Math.max(0,end-20),last=rows[end-1].number;
+  const s120=Math.max(0,end-200),s50=Math.max(0,end-50),s20=Math.max(0,end-20),last=rows[end-1].number;
   for(let i=s120;i<end;i++){const d=rows[i].number;freq[d]++;if(i>=s50)r50[d]++;if(i>=s20)rec[d]++;if(i>0&&rows[i-1].number===last){trans[d]++;if(i>=s20)trans20[d]++;}}
   const tTot=trans.reduce((a,b)=>a+b,0)||1,t20Tot=trans20.reduce((a,b)=>a+b,0)||1;
   // Latest 20 settled results lead digit ranking; longer history only stabilizes it.
@@ -647,7 +647,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
 
   let wSum=0,wTot=0,agree=0,topAcc=0,sumAcc=0,streakPressure=0;
   const currentRegime=marketRegimeAt(bits,end),contextIndices=[];
-  for(let j=Math.max(5,end-120);j<end;j++)if(marketRegimeAt(bits,j)===currentRegime)contextIndices.push(j);
+  if(useLearned||end===rows.length){for(let j=Math.max(5,end-60);j<end;j++)if(marketRegimeAt(bits,j)===currentRegime)contextIndices.push(j);}
   const stratList=[],cands=[];
   for(let id=0;id<N_STRAT;id++){
     let h35=0,t35=0,h12=0,t12=0;
@@ -894,15 +894,13 @@ async function pushCloud91(tf,fresh){
     const patch={};slice.forEach(r=>{patch[r.period]=r.number;});
     const write=await fetch(FB91+"/"+tf+".json",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch),cache:"no-store"});
     if(!write.ok)throw new Error("Firebase PATCH HTTP "+write.status);
-    const verify=await fetch(FB91+"/"+tf+".json",{cache:"no-store"});
+    const lastRow=slice[slice.length-1];
+    const verify=await fetch(FB91+"/"+tf+"/"+encodeURIComponent(lastRow.period)+".json",{cache:"no-store"});
     if(!verify.ok)throw new Error("Firebase verify GET HTTP "+verify.status);
-    const saved=await verify.json();
-    const savedRows=normAsc(saved||[]);
-    const savedMap=new Map(savedRows.map(r=>[r.period,r.number]));
-    for(const row of slice){
-      if(savedMap.get(row.period)!==row.number)
-        throw new Error("Firebase readback mismatch at period "+row.period);
-    }
+    const savedVal=await verify.json();
+    if(Number(savedVal)!==lastRow.number)
+      throw new Error("Firebase readback mismatch at period "+lastRow.period);
+    const savedRows=normAsc([...(state.cloudHist[tf]||[]),...slice]);
     state.cloudHist[tf]=savedRows;
     state.cloudSynced[tf]=savedRows.length?savedRows[savedRows.length-1].period:lastP;
     state.cloudReady[tf]=true;
@@ -1055,13 +1053,13 @@ function render(){
   const historyReady=state.mode!=="cloud"||state.cloudReady[tf];
   // Never seed the cloud learner with the tiny local cache while Firebase is still loading.
   const mem=historyReady?updateLearning(rows,bits,learnKey):loadMem(learnKey);
-  const btKey=tf+":"+rows.length+":"+(rows.length?rows[rows.length-1].period:"");
+  const btKey=tf+":"+state.mode+":"+rows.length+":"+(rows.length?rows[rows.length-1].period:"");
   if(!state.btCache||state.btCache.key!==btKey)state.btCache={key:btKey,audit:buildWalkForwardAudit(rows,bits,200)};
   const audit=state.btCache.audit,win200=audit.windows[audit.windows.length-1];
   const adaptiveHasEvidence=Boolean(win200&&win200.n>=40&&win200.adaptiveBS>=win200.flatBS);
   const adaptiveRaw=predictAt(rows,bits,rows.length,mem,true),flatRaw=predictAt(rows,bits,rows.length,mem,false);
   const rawP=adaptiveHasEvidence?adaptiveRaw:flatRaw,p=state.reverse?reversePrediction(rawP):rawP;
-  const m=state.meta[tf],liveOk=Boolean(m&&m.stale===false&&m.live===true&&m.signalAllowed===true&&(!Number.isFinite(Number(m.ageMinutes))||Number(m.ageMinutes)<=2));
+  const m=state.meta[tf],liveOk=Boolean((m&&m.stale===false&&m.live===true&&m.signalAllowed===true&&(!Number.isFinite(Number(m.ageMinutes))||Number(m.ageMinutes)<=2))||(!m&&state.lastLiveAt[tf]&&Date.now()-state.lastLiveAt[tf]<25000));
   const rb=document.getElementById("reverseBtn");if(rb){rb.textContent=state.reverse?"REVERSE ON":"NORMAL";rb.className="btn"+(state.reverse?" on":"");rb.title=state.reverse?"Predictions are inverted; scored in a separate ledger":"Original predictions and ledger";}
   const fp=document.getElementById("feedPill");
   fp.textContent=liveOk?(m&&m.ageMinutes!=null?("LIVE · "+m.ageMinutes+"m"):"LIVE · FAST"):(rows.length?"LOCAL":"SYNC");
@@ -1232,8 +1230,8 @@ async function fetchLive(tf,force){
         state.clockOffset=state.clockOffset?Math.round(state.clockOffset*0.4+off*0.6):off;
       }
       const d=await r.json();state.meta[tf]=d.meta||null;
-      if(d.meta&&d.meta.live===true&&d.meta.stale===false)state.lastLiveAt[tf]=Date.now();
       const fresh=normAsc(d?.data?.list||d?.records||[]);
+      if((d.meta&&d.meta.live===true&&d.meta.stale===false)||(!d.meta&&fresh.length))state.lastLiveAt[tf]=Date.now();
       if(fresh.length){state.history[tf]=saveOwnHist(tf,fresh);pushCloud91(tf,fresh);}
       if(tf===state.tf)render();
     }else{

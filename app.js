@@ -5395,8 +5395,12 @@ function renderDashboard() {
             if (document.hidden) return;
             try { renderLcgCard(); } catch (e) { console.warn("LCG card:", e); }
             try { renderHardcorePatternCard(); } catch (e) { console.warn("Hardcore card:", e); }
-            try { renderStrategyEnsemblePanel(); } catch (e) { console.warn("Ensemble panel:", e); }
-        }, 60);
+            clearTimeout(window.__ensembleTimer);
+            window.__ensembleTimer = setTimeout(() => {
+                if (document.hidden) return;
+                try { renderStrategyEnsemblePanel(); } catch (e) { console.warn("Ensemble panel:", e); }
+            }, 30);
+        }, 50);
         try {
             let b = document.getElementById("__perf");
             if (!b) {
@@ -6286,8 +6290,7 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
         const trustedLiveRecords = liveRecords;
         const merged = analyticsRecords;
         if (isActive()) {
-            latestWingoRecords = liveRecords;
-            renderWingoHistory(liveRecords);
+            latestWingoRecords = merged;
         }
 
         const automaticPredictionState =
@@ -6339,9 +6342,9 @@ async function fetchWingoHistory(tf = globalState.activeTimeframe) {
 
         // Keep cloud errors visible, but never hold the live-feed lock or UI
         // hostage while the remote ledger is being restored and verified.
-        renderWingoPerformanceDashboard();
+        if (isActive()) renderWingoPerformanceDashboard();
         cloudSyncPromise.then(cloudSyncResult => {
-            renderWingoPerformanceDashboard();
+            if (isActive()) renderWingoPerformanceDashboard();
             if (!isActive()) return;
             const currentTop = String(latestLiveWingoRecordsByTimeframe[tf]?.[0]?.period || "");
             if (currentTop !== newTopPeriod) return;

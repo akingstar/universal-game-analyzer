@@ -2313,7 +2313,7 @@ function test91WalkForwardAudit() {
   const colour=box.reverseColourPrediction({base:"RED",red:.8,green:.2,violetCall:false});assert.strictEqual(colour.base,"GREEN");assert.strictEqual(colour.red,.2);assert.strictEqual(colour.violetCall,true);
   assert.match(match[1], /const initialMode=savedModeV2==="local"\?"local":"cloud"/, "91 must default to cloud-backed history so model training does not silently use a tiny device-only sample");
   assert.match(match[1], /localStorage\.setItem\("wingo91_mode_v2",state\.mode\)/, "91 must persist an explicit user-selected history source after migration");
-  assert.match(match[1], /const historyReady=state\.mode!=="cloud"\|\|state\.cloudReady\[tf\];[\s\S]{0,300}historyReady?updateLearning(rows,bits,learnKey):loadMem(learnKey)/, "91 must not seed cloud self-learning from the small local cache before Firebase history is ready");
+  assert.match(match[1], /const historyReady=state\.mode!=="cloud"\|\|state\.cloudReady\[tf\];[\s\S]{0,300}historyReady\?updateLearning(rows,bits,learnKey):loadMem(learnKey)/, "91 must not seed cloud self-learning from the small local cache before Firebase history is ready");
   assert.match(match[1], /freshnessStatus:"request-failed",requestError:/, "A failed fast-feed request must clear stale LIVE state and disable signals");
   assert.match(match[1], /m&&m\.stale===false&&m\.live===true&&m\.signalAllowed===true/, "91 must not show LIVE or settle calls unless the Worker explicitly permits signals");
   assert.doesNotMatch(html, /RECENT TOP STRATEGY \(12\/35\)/, "Strategy label must not show a stale hard-coded sample count");

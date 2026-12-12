@@ -519,10 +519,10 @@ function stratCallAt(rows,bits,end,id){
 }
 function patternFusionAt(rows,bits,end){
   if(end<6)return {prob:.5,samples:0,experts:0,call:bits[end-1]||0};
-  const start=Math.max(5,end-320),experts=[];
+  const start=Math.max(5,end-600),experts=[];
   const add=(name,baseWeight,match)=>{
     let big=0,total=0;
-    for(let i=start;i<end;i++){if(!match(i))continue;const w=Math.pow(.986,end-i);total+=w;if(bits[i])big+=w;}
+    for(let i=start;i<end;i++){if(!match(i))continue;const w=Math.pow(.992,end-i);total+=w;if(bits[i])big+=w;}
     if(total<1)return;
     const prob=(big+2)/(total+4),support=total/(total+8);
     experts.push({name,prob,total,weight:baseWeight*support});
@@ -642,7 +642,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   // 2-bit and 3-bit cluster conditional probability (handles 1-1 chop & 2x/3x streaks)
   const b1=bits[end-1],b2=bits[end-2],b3=bits[end-3];
   let c2b=1,c2s=1,c3b=1,c3s=1;
-  for(let i=Math.max(3,end-250);i<end;i++){
+  for(let i=Math.max(3,end-500);i<end;i++){
     if(bits[i-2]===b2&&bits[i-1]===b1)(bits[i]?c2b++:c2s++);
     if(bits[i-3]===b3&&bits[i-2]===b2&&bits[i-1]===b1)(bits[i]?c3b++:c3s++);
   }
@@ -683,14 +683,16 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
     const contextBlend=liveLearning&&contextN>=12?Math.min(.25,contextN/(contextN+36)*.25):0;
     const effective=learnedBase*(1-contextBlend)+contextRate*contextBlend;
     const scoreBase=liveLearning?(.5*acc+.5*effective):acc;
-    const edge=Math.max(.005,scoreBase-.48);
+    const edge=scoreBase>.50?(scoreBase-.50):0;
     const life=liveLearning?learned:.5;
     const support=liveLearning?Math.max(.25,Math.min(1,r40.length/24)):1;
     let trailingLosses=0;for(let j=recent.length-1;j>=0&&recent[j]===0;j--)trailingLosses++;streakPressure+=Math.min(5,trailingLosses)/5;const streakPenalty=Math.pow(.82,Math.min(3,trailingLosses));const w=edge*edge*120*(.20+.80*life)*support*streakPenalty;
     cands.push({call,w,acc:effective});if(call===bits[end-1])agree++;topAcc=Math.max(topAcc,effective);sumAcc+=effective;
     if(end===rows.length)stratList.push({name:STRATS[id],call,acc:effective,windowAcc:acc,losses:r12.length-r12.reduce((a,v)=>a+v,0),status:effective>=.6?"HOT":effective<=.4?"COLD":"NEUTRAL"});
   }
-  cands.forEach(c=>{wSum+=c.call*c.w;wTot+=c.w;});
+  const working=cands.filter(c=>c.w>0);
+  const voters=working.length>=3?working:cands.slice().sort((a,b)=>b.acc-a.acc).slice(0,5);
+  voters.forEach(c=>{const wt=c.w>0?c.w:Math.max(.001,c.acc-.40);wSum+=c.call*wt;wTot+=wt;});
   const ensProb=wTot?wSum/wTot:.5;
   const activeExperts=cands.filter(c=>c.w>0).length;
   const ensW=chop>=.64?.70:.55,patW=.20,digW=1-ensW-patW;

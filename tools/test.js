@@ -2353,6 +2353,8 @@ function test91WalkForwardAudit() {
   assert.match(match[1], /predictAt\(rows,bits,i,mem,false,callCache\)/);
   assert.match(match[1], /predictAt\(rows,bits,i,mem,true,callCache\)/,
     "Flat and adaptive models must be compared using the same past-only target window");
+  assert.match(match[1], /const liveLearning=useLearned\|\|end===rows\.length;/,
+    "Walk-forward adaptive predictions must activate learned weights from prior settled outcomes, while flat predictions remain unlearned");
   assert.match(match[1], /predictColourAt\(rows,i\)/,
     "Colour audit must predict before reading the target result");
   assert.match(match[1], /actualBit:bits\[i\]/,

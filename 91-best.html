@@ -1178,7 +1178,11 @@ function selfCorrectFromLedger(ledger,rows,bits,rawCall){
   const isWeakSpot=Boolean(curNote&&((curNote.misses>=3&&curNote.misses/noteTot>=.60)||(curNote.recent.length>=3&&noteLast3Miss>=2)));
   const isStrongSpot=Boolean(curNote&&noteTot>=4&&curNote.hits/noteTot>=.60&&noteLast3Miss<=1);
   if(consecMiss>=2){
-    return {shift:0,flip:true,consecMiss,consecMatch:0,reason:"Auto-Flipped ("+consecMiss+"x miss; early anti-phase inverted, "+lossStreakCount+" clusters)"};
+    const lastCall=settled[settled.length-1].call;
+    if(!rawCall||rawCall===lastCall){
+      return {shift:0,flip:true,consecMiss,consecMatch:0,reason:"Auto-Flipped ("+consecMiss+"x miss; stopped repeating "+lastCall+", "+lossStreakCount+" clusters)"};
+    }
+    return {shift:0,flip:false,consecMiss,consecMatch:0,reason:"Loss-Guard ("+consecMiss+"x miss on "+lastCall+"; model already switched to "+rawCall+")"};
   }
   if(consecMiss===1){
     const recent=settled.slice(-8);let missBig=0,missSmall=0;

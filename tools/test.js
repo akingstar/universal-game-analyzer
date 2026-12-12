@@ -2312,6 +2312,10 @@ function test91WalkForwardAudit() {
   assert.match(match[1], /e\.exactHit=e\.exact===act\.number/, "91 settlement must score exact digit separately from B/S");
   assert.match(match[1], /async function reset91\(\)\{\s*const key=state\.tf\+"_"\+state\.mode,/, "RESET 91 must clear the active timeframe and mode ledger used by settlement");
   assert.match(match[1], /r40=recent\.slice\(-40\)/, "91 strategy learning must inspect a 40-call loss window");
+  assert.match(match[1], /rec\[d\]\/\(end-s20\)\)\*\.60/, "91 digit model must prioritize the latest 20 settled outcomes");
+  assert.match(match[1], /baseRegimeWeight=regimeN>=16\?\.28:regimeN>=8\?\.18:0/, "91 B/S model must give the latest 20-round regime a leading blend weight");
+  assert.match(match[1], /\.55\*r20/, "91 colour model must prioritize the latest 20 settled outcomes");
+  assert.match(match[1], /\.60\*violet20/, "91 violet model must prioritize the latest 20 settled outcomes");
   assert.match(match[1], /Math\.min\(acc,effective\)-\.50/, "91 must suppress strategies without both recent and current edge");
   assert.match(match[1], /const support=Math\.min\(1,r40\.length\/24\)/, "91 must shrink low-sample strategy weights");
   assert.match(match[1], /trailingLosses=0;for\(let j=recent\.length-1;j>=0&&recent\[j\]===0;j--\)trailingLosses\+\+/, "91 must detect consecutive losses for each strategy");

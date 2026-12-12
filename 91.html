@@ -183,7 +183,7 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
 </div>
 
 <div class="card">
-  <div class="head"><span class="title">91 Own Accuracy</span><span id="histCount" class="mono">0 saved</span></div>
+  <div class="head"><span class="title">91 Own Accuracy</span><div style="display:flex;align-items:center;gap:6px"><button id="sc24" class="btn on" style="padding:3px 7px;font-size:9px" onclick="setScope('24h')">24H</button><button id="scAll" class="btn" style="padding:3px 7px;font-size:9px" onclick="setScope('all')">ALL</button><span id="histCount" class="mono">0 saved</span></div></div>
   <div class="stats">
     <div class="st"><span class="lbl">91 Win</span><b id="myWin" class="bigc">0</b></div>
     <div class="st"><span class="lbl">91 Loss</span><b id="myLoss" class="smallc">0</b></div>
@@ -193,7 +193,7 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
 </div>
 
 <div class="card">
-  <div class="head"><span class="title">Why This Prediction? (24H AI Story)</span><span id="regimePill" class="pill">—</span></div>
+  <div class="head"><span id="storyTitle" class="title">Why This Prediction? (24H Local AI)</span><span id="regimePill" class="pill">—</span></div>
   <div id="aiStoryBox" class="story">Scanning 24h patterns & self-learning weights...</div>
 </div>
 
@@ -289,12 +289,12 @@ function normAsc(raw){
 
 function saveOwnHist(tf,newRows){
   const s=readJson(HIST_KEY,{});
-  const merged=normAsc([...(Array.isArray(s[tf])?s[tf]:[]),...newRows]).slice(-600);
+  const merged=normAsc([...(Array.isArray(s[tf])?s[tf]:[]),...newRows]).slice(-10000);
   s[tf]=merged;writeJson(HIST_KEY,s);return merged;
 }
 
 const initH=readJson(HIST_KEY,{});
-const state={tf:"30s",sound:false,lastBeep:"",meta:{"30s":null,"1m":null},busy:{"30s":false,"1m":false},archAt:{"30s":0,"1m":0},lastLiveAt:{"30s":0,"1m":0},lastSlot:{"30s":0,"1m":0},history:{"30s":normAsc(initH["30s"]||[]),"1m":normAsc(initH["1m"]||[])}};
+const state={tf:"30s",scope:localStorage.getItem("wingo91_scope_v1")==="all"?"all":"24h",sound:false,lastBeep:"",meta:{"30s":null,"1m":null},busy:{"30s":false,"1m":false},archAt:{"30s":0,"1m":0},lastLiveAt:{"30s":0,"1m":0},lastSlot:{"30s":0,"1m":0},history:{"30s":normAsc(initH["30s"]||[]),"1m":normAsc(initH["1m"]||[])}};
 
 function toggleSound(){state.sound=!state.sound;const b=document.getElementById("sndBtn");b.textContent=state.sound?"SOUND ON":"SOUND";b.className="btn"+(state.sound?" on":"");}
 function beep(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const x=new C(),o=x.createOscillator(),g=x.createGain();o.frequency.value=880;g.gain.value=.06;o.connect(g);g.connect(x.destination);o.start();setTimeout(()=>{o.stop();x.close();},130);}catch(_){}}
@@ -394,14 +394,28 @@ function settle91(tf,rows,p,liveOk){
   all[tf]=trimmed;writeJson(LEDGER_KEY,all);return trimmed;
 }
 
+function scopeRows(tf){
+  const all=state.history[tf]||[];
+  if(state.scope==="all")return all;
+  return all.slice(-(tf==="1m"?1440:2880));
+}
+function setScope(sc){
+  state.scope=sc==="all"?"all":"24h";
+  try{localStorage.setItem("wingo91_scope_v1",state.scope);}catch(_){}
+  render();
+}
 function render(){
-  const tf=state.tf,rows=state.history[tf],bits=rows.map(r=>r.number>=5?1:0);
+  const tf=state.tf,allRows=state.history[tf]||[],rows=scopeRows(tf),bits=rows.map(r=>r.number>=5?1:0);
+  const b24=document.getElementById("sc24"),bAll=document.getElementById("scAll"),stT=document.getElementById("storyTitle");
+  if(b24)b24.className="btn"+(state.scope==="24h"?" on":"");
+  if(bAll)bAll.className="btn"+(state.scope==="all"?" on":"");
+  if(stT)stT.textContent="Why This Prediction? ("+(state.scope==="all"?"All-Time":"24H")+" Local AI)";
   const mem=updateLearning(rows,bits,tf);
   const m=state.meta[tf],liveOk=Boolean((m&&m.stale===false&&m.live===true)||(state.lastLiveAt[tf]&&Date.now()-state.lastLiveAt[tf]<25000));
   const fp=document.getElementById("feedPill");
   fp.textContent=liveOk?(m&&m.ageMinutes!=null?("LIVE · "+m.ageMinutes+"m"):"LIVE · FAST"):(rows.length?"LOCAL":"SYNC");
   fp.className="pill"+(liveOk?" ok":"");
-  document.getElementById("histCount").textContent=rows.length+" saved";
+  document.getElementById("histCount").textContent=(state.scope==="all"?"ALL · "+allRows.length:"24H · "+rows.length+"/"+allRows.length);
 
   const p=predictAt(rows,bits,rows.length,mem);
   const ledger=settle91(tf,rows,p,liveOk);
@@ -530,14 +544,7 @@ async function fetchLive(tf,force){
     state.busy[tf]=false;
     if(state.queued&&state.queued[tf]){state.queued[tf]=false;setTimeout(()=>fetchLive(tf),120);}
   }
-  const now=Date.now();
-  if((state.history[tf].length<40||force)&&now-state.archAt[tf]>15000){
-    state.archAt[tf]=now;
-    fetch(FB+"/wingo_"+tf+".json?orderBy=%22%24key%22&limitToLast=600",{cache:"no-store"})
-      .then(r=>r.ok?r.json():null)
-      .then(d=>{if(d){state.history[tf]=saveOwnHist(tf,normAsc(d));if(tf===state.tf)render();}})
-      .catch(()=>{});
-  }
+
 }
 
 function tick(){

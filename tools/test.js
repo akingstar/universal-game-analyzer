@@ -2424,19 +2424,19 @@ function test91ColourModelNoFutureLeak() {
 
 function test91PredictionModelNoFutureLeak() {
   const html=fs.readFileSync(path.join(root,"91.html"),"utf8");
-  const inline=html.match(/<script>([\\s\\S]*?)<\\/script>/);
+  const inline=html.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(inline,"91 inline engine must exist");
   const patternStart=inline[1].indexOf("function patternFusionAt(");
-  const patternEnd=inline[1].indexOf("\\nfunction emptyMem()",patternStart);
+  const patternEnd=inline[1].indexOf("\nfunction emptyMem()",patternStart);
   const modelStart=inline[1].indexOf("function streakRegimeAt(");
-  const modelEnd=inline[1].indexOf("\\nfunction forecastNext3(",modelStart);
+  const modelEnd=inline[1].indexOf("\nfunction forecastNext3(",modelStart);
   assert.ok(patternStart>=0&&patternEnd>patternStart&&modelStart>=0&&modelEnd>modelStart,
     "Pattern and B/S model helper boundaries must exist");
   const n=60,sandbox={Math,N_STRAT:n,STRATS:Array.from({length:n},(_,i)=>"strategy-"+i),
     sizeOf:x=>x>=5?"BIG":"SMALL",
     stratCallAt:(rows,bits,i,id)=>((rows[i-1].number+id*3+i%5)%10)>=5?1:0
   };
-  vm.runInNewContext(inline[1].slice(patternStart,patternEnd)+"\\n"+
+  vm.runInNewContext(inline[1].slice(patternStart,patternEnd)+"\n"+
     inline[1].slice(modelStart,modelEnd)+"\\nthis.predictAt=predictAt;",sandbox);
   const rows=Array.from({length:320},(_,i)=>({period:String(i+1),number:(i*7+Math.floor(i/9)*3)%10}));
   const bits=rows.map(x=>x.number>=5?1:0),mem={

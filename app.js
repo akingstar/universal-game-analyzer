@@ -7808,7 +7808,7 @@ function renderStrategyEnsemblePanel() {
             <div class="text-[10px] text-slate-300 mt-0.5">Untouched walk-forward validation: ${h.hits}/${h.n} (${h.accuracy.toFixed(1)}%), z=${h.z.toFixed(2)}, p=${h.p.toExponential(2)}</div>
             <div class="text-[10px] text-amber-300 mt-1 font-semibold">Wingo random hai. Ye tool past results ka statistics dikhata hai, outcome predict nahi karta.</div>
         </div>
-        <details open class="mt-2.5">
+        <details class="mt-2.5">
             <summary class="cursor-pointer text-[11px] font-bold text-cyan-300 mb-1.5">▼ Strategy Report (${res.strategies.length} Strategies)</summary>
             <div class="overflow-x-auto">
                 <table class="w-full text-left text-[10px] min-w-[460px]">

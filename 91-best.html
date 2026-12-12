@@ -1086,7 +1086,7 @@ function selfCorrectFromLedger(ledger){
     return {shift,flip:false,consecMiss,reason:"Noticed miss ("+last.call+"→"+sizeOf(last.actual)+", "+(shift>0?"+":"")+(shift*100).toFixed(0)+"% adjust)"};
   }
   const net=missSmall-missBig;
-  const shift=net!==0?Math.max(-.08,Math.min(.08,net*.03)):(last.call==="BIG"?-.05:.05);
+  const shift=net!==0?Math.max(-.09,Math.min(.09,net*.04)):(last.call==="BIG"?-.08:.08);
   return {shift,flip:false,consecMiss,reason:"Self-Corrected (2x miss: "+(missBig>=missSmall?"BIG→SMALL":"SMALL→BIG")+" trap, "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
 }
 function selfCorrectColour(cLedger){
@@ -1200,8 +1200,9 @@ function render(){
   const hco=document.getElementById("heroPredColor");hco.textContent=activeColour?(activeColour.base+(activeColour.violetCall?" + VIOLET":"")):colorOf(activeP.exact);hco.className="chip "+(activeColour&&activeColour.violetCall?"violet":activeColour&&activeColour.base==="RED"?"small":"big");
   document.getElementById("heroPredParity").textContent=activeP.exact%2===0?"EVEN":"ODD";
 
-  const skipMin=.57;
-  const isSkipped=Boolean(state.skipWeak&&!lockedCurrent&&Math.max(activeP.bsProb,1-activeP.bsProb)<skipMin);
+  const skipMin=sc.consecMiss>=2?.62:.57;
+  const weakConviction=Math.max(activeP.bsProb,1-activeP.bsProb)<skipMin||(activeP.activeExperts||0)<12;
+  const isSkipped=Boolean(state.skipWeak&&!lockedCurrent&&weakConviction);
   document.getElementById("sigBS").textContent=isSkipped?"SKIP":activeP.call;
   document.getElementById("sigBS").className="val "+(isSkipped?"wait":activeP.call==="BIG"?"bigc":"smallc");
   if(isSkipped){document.getElementById("heroPredNum").textContent="—";document.getElementById("heroPredSize").textContent="SKIP";document.getElementById("heroPredSize").className="chip";document.getElementById("heroPredColor").textContent="—";document.getElementById("heroPredColor").className="chip";document.getElementById("heroPredParity").textContent="—";document.getElementById("sigDigit").textContent="—";document.getElementById("sigTop3").textContent="—";}

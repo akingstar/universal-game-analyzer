@@ -7838,20 +7838,24 @@ function renderStrategyEnsemblePanel() {
 }
 
 
-/* __akPatchV1: fetch in-flight guard */
+/* __akPerfV1: open the site with ?perf=1 to see render timings on screen */
 (function () {
-    const orig = window.fetchWingoHistory;
-    if (typeof orig !== 'function' || orig.__guarded) return;
-    const inflight = {};
-    const g = function (tf) {
-        let key = tf;
-        try { key = tf || globalState.activeTimeframe || '30s'; } catch (e) { key = tf || '30s'; }
-        if (inflight[key]) return inflight[key];
-        const p = Promise.resolve(orig.apply(this, arguments)).finally(() => { if (inflight[key] === p) delete inflight[key]; });
-        inflight[key] = p;
-        setTimeout(() => { if (inflight[key] === p) delete inflight[key]; }, 25000);
-        return p;
-    };
-    g.__guarded = true;
-    window.fetchWingoHistory = g;
+    if (!/[?&]perf=1/.test(location.search)) return;
+    const longs = [];
+    try {
+        new PerformanceObserver(list => {
+            list.getEntries().forEach(e => { longs.push(Math.round(e.duration)); if (longs.length > 10) longs.shift(); });
+        }).observe({ entryTypes: ["longtask"] });
+    } catch (e) {}
+    setInterval(() => {
+        let o = document.getElementById("__perf_view");
+        if (!o) {
+            o = document.createElement("div");
+            o.id = "__perf_view";
+            o.style.cssText = "position:fixed;left:0;right:0;bottom:0;z-index:99999;background:rgba(0,0,0,.85);color:#4ade80;font:10px monospace;padding:4px 6px;white-space:pre;max-height:35vh;overflow:auto;pointer-events:none";
+            document.body.appendChild(o);
+        }
+        const p = document.getElementById("__perf");
+        o.textContent = "LONG TASKS ms: " + (longs.join(", ") || "none") + "\n" + (p ? p.textContent : "no render yet");
+    }, 1000);
 })();

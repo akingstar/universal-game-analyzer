@@ -1369,9 +1369,10 @@ function render(){
     document.getElementById("topStratName").textContent=p.topStrat.name;
     const tsAll=Object.values(ledger||{}).filter(e=>e&&(e.status==="MATCH"||e.status==="MISS")&&e.topStratCall);
     const tsWin=tsAll.filter(e=>e.topStratHit===true).length,tsTot=tsAll.length;
-    const tsLiveTxt=tsTot?(" · Top Calls: "+tsWin+"/"+tsTot+" ("+(tsWin/tsTot*100).toFixed(0)+"%)"):"";
-    const tsLifeTxt=p.topStrat.total?(" · All: "+p.topStrat.hits+"/"+p.topStrat.total):"";
-    document.getElementById("topStratAcc").textContent=(p.topStrat.acc*100).toFixed(1)+"%"+tsLiveTxt+tsLifeTxt;
+    const tsLiveTxt=tsTot?(" | Live: "+tsWin+"/"+tsTot+" ("+(tsWin/tsTot*100).toFixed(0)+"%)"):"";
+    const tsLifePct=p.topStrat.total?((p.topStrat.hits/p.topStrat.total*100).toFixed(1)+"%"):"";
+    const tsLifeTxt=p.topStrat.total?(" | History: "+p.topStrat.hits+"/"+p.topStrat.total+" ("+tsLifePct+")"):"";
+    document.getElementById("topStratAcc").textContent="Recent: "+(p.topStrat.acc*100).toFixed(1)+"%"+tsLiveTxt+tsLifeTxt;
     const tsc=document.getElementById("topStratCall");
     tsc.textContent=p.topStrat.call===1?"BIG":"SMALL";
     tsc.className="chip "+(p.topStrat.call===1?"big":"small");

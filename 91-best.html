@@ -534,6 +534,13 @@ function patternFusionAt(rows,bits,end){
   let run=1;for(let i=end-2;i>=0&&bits[i]===bits[end-1];i--)run++;
   const runBand=Math.min(4,run);
   add("streak length",.08,i=>{let r=1;for(let j=i-2;j>=0&&bits[j]===bits[i-1]&&r<5;j--)r++;return bits[i-1]===bits[end-1]&&Math.min(4,r)===runBand;});
+  const runSeq=(idx)=>{const out=[];let cur=bits[idx-1],len=1;for(let j=idx-2;j>=0&&out.length<3;j--){if(bits[j]===cur)len++;else{out.push(Math.min(4,len));cur=bits[j];len=1;}}if(out.length<3)out.push(Math.min(4,len));return out;};
+  const curRuns=runSeq(end);
+  add("rhythm "+curRuns.slice(0,2).join("-"),.20,i=>{const r=runSeq(i);return bits[i-1]===bits[end-1]&&r[0]===curRuns[0]&&r[1]===curRuns[1];});
+  const pEnd1=rows[end-1].number%2,pEnd2=rows[end-2].number%2;
+  add("parity-size 2",.12,i=>i>=2&&bits[i-1]===bits[end-1]&&bits[i-2]===bits[end-2]&&(rows[i-1].number%2)===pEnd1&&(rows[i-2].number%2)===pEnd2);
+  const mir=9-last;
+  add("mirror digit",.10,i=>rows[i-1].number===mir);
   let knBig=0,knTotal=0;
   for(let i=Math.max(5,end-260);i<end;i++){let dist=0;for(let k=1;k<=4;k++)if(rows[i-k].number!==rows[end-k].number)dist++;if(dist>2)continue;const w=Math.pow(.48,dist)*Math.pow(.995,end-i);knTotal+=w;if(bits[i])knBig+=w;}
   if(knTotal>=1){const prob=(knBig+2)/(knTotal+4);experts.push({name:"digit KNN",prob,total:knTotal,weight:.14*knTotal/(knTotal+8)});}
@@ -678,7 +685,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
     const edge=Math.max(.005,scoreBase-.48);
     const life=liveLearning?learned:.5;
     const support=liveLearning?Math.max(.25,Math.min(1,r40.length/24)):1;
-    let trailingLosses=0;for(let j=recent.length-1;j>=0&&recent[j]===0;j--)trailingLosses++;streakPressure+=Math.min(5,trailingLosses)/5;const streakPenalty=Math.pow(.65,trailingLosses);const w=edge*edge*120*(.20+.80*life)*support*streakPenalty;
+    let trailingLosses=0;for(let j=recent.length-1;j>=0&&recent[j]===0;j--)trailingLosses++;streakPressure+=Math.min(5,trailingLosses)/5;const streakPenalty=Math.pow(.82,Math.min(3,trailingLosses));const w=edge*edge*120*(.20+.80*life)*support*streakPenalty;
     cands.push({call,w,acc:effective});if(call===bits[end-1])agree++;topAcc=Math.max(topAcc,effective);sumAcc+=effective;
     if(end===rows.length)stratList.push({name:STRATS[id],call,acc:effective,windowAcc:acc,losses:r12.length-r12.reduce((a,v)=>a+v,0),status:effective>=.6?"HOT":effective<=.4?"COLD":"NEUTRAL"});
   }
@@ -704,7 +711,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   const patternRecentRate=(patternRecent.reduce((a,v)=>a+v,0)+4)/(patternRecent.length+8);
   const patternLife=((Number(mem.patternHits)||0)+1)/((Number(mem.patternHits)||0)+(Number(mem.patternMisses)||0)+2);
   const patternReliability=.7*patternRecentRate+.3*patternLife;
-  let patternLossStreak=0;for(let j=patternRecent.length-1;j>=0&&patternRecent[j]===0;j--)patternLossStreak++;const patternStreakPenalty=Math.pow(.65,patternLossStreak);const patternWeight=(useLearned||end===rows.length)&&patternRecent.length>=20&&pattern.samples>=6&&patternReliability>=.53?Math.min(.12,(patternReliability-.5)*.6)*patternStreakPenalty:0;
+  let patternLossStreak=0;for(let j=patternRecent.length-1;j>=0&&patternRecent[j]===0;j--)patternLossStreak++;const patternStreakPenalty=Math.pow(.85,Math.min(3,patternLossStreak));const patternWeight=(useLearned||end===rows.length)&&patternRecent.length>=20&&pattern.samples>=6&&patternReliability>=.515?Math.min(.22,(patternReliability-.49)*1.4)*patternStreakPenalty:0;
   const patternAdjusted=prePatternProb*(1-patternWeight)+pattern.prob*patternWeight;
   // Learn what historically followed this exact-length BIG/SMALL run; shrink heavily on weak support.
   const streakModel=streakRegimeAt(bits,end);

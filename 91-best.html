@@ -713,7 +713,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   const patternRecentRate=(patternRecent.reduce((a,v)=>a+v,0)+4)/(patternRecent.length+8);
   const patternLife=((Number(mem.patternHits)||0)+1)/((Number(mem.patternHits)||0)+(Number(mem.patternMisses)||0)+2);
   const patternReliability=.7*patternRecentRate+.3*patternLife;
-  let patternLossStreak=0;for(let j=patternRecent.length-1;j>=0&&patternRecent[j]===0;j--)patternLossStreak++;const patternStreakPenalty=Math.pow(.85,Math.min(3,patternLossStreak));const patternWeight=(useLearned||end===rows.length)&&patternRecent.length>=20&&pattern.samples>=6&&patternReliability>=.515?Math.min(.22,(patternReliability-.49)*1.4)*patternStreakPenalty:0;
+  let patternLossStreak=0;for(let j=patternRecent.length-1;j>=0&&patternRecent[j]===0;j--)patternLossStreak++;const patternStreakPenalty=Math.pow(.85,Math.min(3,patternLossStreak));const patternWeight=(useLearned||end===rows.length)&&patternRecent.length>=20&&pattern.samples>=6&&patternReliability>=.515?Math.min(.35,(patternReliability-.49)*2.5)*patternStreakPenalty:0;
   const patternAdjusted=prePatternProb*(1-patternWeight)+pattern.prob*patternWeight;
   // Learn what historically followed this exact-length BIG/SMALL run; shrink heavily on weak support.
   const streakModel=streakRegimeAt(bits,end);
@@ -1060,6 +1060,16 @@ function renderHonest(key,ledger,win200,audit){
   body.innerHTML=L.filter(Boolean).join("<br>");
 }
 
+function settlePendingOnly(map,rows){
+  const byP=new Map(rows.map(r=>[r.period,r]));
+  for(const[k,e]of Object.entries(map)){
+    if(!e||e.status!=="PENDING")continue;
+    const act=byP.get(k);
+    if(act){e.actual=act.number;e.bsHit=e.call===sizeOf(act.number);e.exactHit=e.exact===act.number;e.status=e.bsHit?"MATCH":"MISS";e.top3Hit=Array.isArray(e.top3)&&e.top3.includes(act.number);}
+    else if(rows.length&&/^\d+$/.test(k)&&(BigInt(rows[rows.length-1].period)-BigInt(k))>60n)e.status="EXPIRED";
+  }
+  return map;
+}
 function selfCorrectFromLedger(ledger){
   const settled=Object.values(ledger||{}).filter(e=>e&&(e.status==="MATCH"||e.status==="MISS")&&e.actual!=null).sort((a,b)=>(BigInt(a.period)<BigInt(b.period)?-1:1));
   if(!settled.length)return {shift:0,flip:false,consecMiss:0,reason:""};
@@ -1108,7 +1118,7 @@ function render(){
   const audit=state.btCache.audit,win200=audit.windows[audit.windows.length-1];
   const adaptiveHasEvidence=Boolean(win200&&win200.n>=40&&win200.adaptiveBS>=win200.flatBS);
   const adaptiveRaw=predictAt(rows,bits,rows.length,mem,true),flatRaw=predictAt(rows,bits,rows.length,mem,false);
-  const existingLedger=(readJson(LEDGER_KEY,{})[mKey])||{};
+  const existingLedger=settlePendingOnly({...(readJson(LEDGER_KEY,{})[mKey]||{})},rows);
   const sc=selfCorrectFromLedger(existingLedger);
   const baseRaw=adaptiveHasEvidence?adaptiveRaw:flatRaw;
   let adjRaw=baseRaw;

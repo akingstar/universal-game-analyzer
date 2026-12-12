@@ -94,17 +94,14 @@ function switchTimeframe(tf) {
             setIntegrationStatus("firebaseStatus", "Syncing (" + tf.toUpperCase() + ")...", false);
         }
     }
-    if (typeof renderDashboard === 'function') renderDashboard();
     if (typeof updateWingoTimers === 'function') updateWingoTimers();
     if (window.__wingoHistoryReady &&
         latestWingoRecordsByTimeframe &&
         latestWingoRecordsByTimeframe[tf]) {
         latestWingoRecords = latestWingoRecordsByTimeframe[tf];
-        if (typeof renderWingoHistory === "function")
-            renderWingoHistory(latestWingoRecords);
     }
     saveState();
-    renderDashboard();
+    if (typeof renderDashboard === 'function') renderDashboard();
     if (window.__wingoHistoryReady && ["30s", "1m"].includes(tf))
         fetchWingoHistory(tf);
 }
@@ -6088,7 +6085,7 @@ function assertFreshWingoClientRecords(tf, records, sourceMeta) {
 async function fetchWingoArchivedHistory(tf) {
     if (!["30s", "1m"].includes(tf)) return [];
     const url = FIREBASE_DATABASE_URL +
-        "/universal-game-analyzer/history/wingo_" + tf + ".json";
+        "/universal-game-analyzer/history/wingo_" + tf + ".json?orderBy=%22%24key%22&limitToLast=500";
     const response = await fetchWithTimeout(url, { cache: "no-store" }, 6500);
     if (!response.ok)
         throw new Error("Firebase result history HTTP " + response.status);

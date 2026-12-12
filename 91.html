@@ -339,7 +339,7 @@ const state={tf:"30s",mode:localStorage.getItem("wingo91_mode_v1")==="cloud"?"cl
 
 function toggleSound(){state.sound=!state.sound;const b=document.getElementById("sndBtn");b.textContent=state.sound?"SOUND ON":"SOUND";b.className="btn"+(state.sound?" on":"");}
 function beep(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const x=new C(),o=x.createOscillator(),g=x.createGain();o.frequency.value=880;g.gain.value=.06;o.connect(g);g.connect(x.destination);o.start();setTimeout(()=>{o.stop();x.close();},130);}catch(_){}}
-function reset91(){const l=readJson(LEDGER_KEY,{});l[state.tf+"_"+state.mode]={};writeJson(LEDGER_KEY,l);state.btCache=null;render();}
+function reset91(){const key=state.tf+"_"+state.mode,l=readJson(LEDGER_KEY,{}),c=readJson(COLOR_LEDGER_KEY,{});l[key]={};c[key]={};writeJson(LEDGER_KEY,l);writeJson(COLOR_LEDGER_KEY,c);state.btCache=null;render();}
 
 function stratCallAt(rows,bits,end,id){
   const n=end;if(n<5)return 0;
@@ -642,6 +642,7 @@ function render(){
   if(bL)bL.className="btn"+(state.mode==="local"?" on":"");
   if(bC)bC.className="btn"+(state.mode==="cloud"?" on":"");
   if(stT)stT.textContent="Why This Prediction? ("+(state.mode==="cloud"?"Cloud":"Local")+" AI)";
+  const colourMode=document.getElementById("colourModePill");if(colourMode)colourMode.textContent=state.mode==="cloud"?"CLOUD + LOCAL":"LOCAL ONLY";
   const mKey=tf+"_"+state.mode;
   const mem=updateLearning(rows,bits,mKey);
   const m=state.meta[tf],liveOk=Boolean(m&&m.stale===false&&m.live===true&&(!Number.isFinite(Number(m.ageMinutes))||Number(m.ageMinutes)<=2));

@@ -3,60 +3,128 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>91 Prediction · Independent 24/7 AI</title>
+<title>91 Prediction · Quantum Minimal</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
-:root{--bg:#050914;--card:#0c1424;--b:#1e293b;--tx:#f1f5f9;--mu:#94a3b8;--em:#10b981;--ro:#f43f5e;--cy:#22d3ee;--am:#fbbf24;--pu:#a855f7}
+:root{--bg:#f2efe6;--card:#fffdf7;--line:#d9d2c2;--text:#1c1a16;--muted:#7c7566;--green:#146c43;--red:#c02f45;--cyan:#1f5f85;--gold:#9a6500;--violet:#654a9e}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:12px;max-width:540px;margin:0 auto;-webkit-tap-highlight-color:transparent}
-.row{display:flex;align-items:center;justify-content:space-between;gap:8px}
-.card{background:var(--card);border:1px solid var(--b);border-radius:16px;padding:13px;margin-bottom:11px}
-.brand{font-size:18px;font-weight:900;letter-spacing:.4px;background:linear-gradient(90deg,#34d399,#22d3ee);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
-.pill,.btn{font-size:10px;font-weight:800;padding:5px 9px;border-radius:999px;background:#0f172a;border:1px solid var(--b);color:var(--mu);cursor:pointer}
-.pill.ok,.btn.on{color:var(--em);border-color:rgba(16,185,129,.45);background:rgba(16,185,129,.12)}
-.pill.err{color:var(--am);border-color:rgba(251,191,36,.45);background:rgba(251,191,36,.12)}
-.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:11px}
-.tab{padding:10px;border-radius:12px;border:1px solid var(--b);background:#0f172a;color:var(--mu);font-weight:800;font-size:13px;cursor:pointer}
-.tab.on{background:var(--em);color:#020617;border-color:var(--em)}
-.timer{font-size:28px;font-weight:900;font-variant-numeric:tabular-nums;color:var(--cy)}
-.timer.warn{color:var(--am)}
-.siggrid{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:8px;margin-top:10px}
-.sigbox{background:#080f1e;border:1px solid var(--b);border-radius:12px;padding:10px 6px;text-align:center}
-.lbl{font-size:10px;color:var(--mu);font-weight:700;text-transform:uppercase;margin-bottom:4px}
-.val{font-size:20px;font-weight:900}
-.big{color:var(--em)}.small{color:var(--ro)}.wait{color:var(--am)}.cy{color:var(--cy)}.pu{color:var(--pu)}
-.edge{display:inline-block;margin-top:4px;font-size:9px;font-weight:800;padding:2px 6px;border-radius:6px}
-.edge.hi{background:rgba(16,185,129,.15);color:#6ee7b7}.edge.lo{background:rgba(251,191,36,.12);color:#fcd34d}
-.meta{font-size:11px;color:#cbd5e1;line-height:1.55;margin-top:10px;background:#080f1e;border-radius:10px;padding:9px 10px;border:1px solid #162238}
-.aistory{font-size:11.5px;color:#e2e8f0;line-height:1.6;margin-top:8px;background:#070d1a;border-radius:12px;padding:11px;border:1px solid rgba(34,211,238,.28)}
-.aistory b{color:var(--cy)}
-.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
-.st{background:#080f1e;border:1px solid var(--b);border-radius:10px;padding:8px 4px;text-align:center}
-.st b{display:block;font-size:14px;margin-top:2px}
-.dots{display:flex;gap:5px;flex-wrap:wrap;margin-top:10px}
-.dot{width:23px;height:23px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:#fff}
-.list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
-.item{display:grid;grid-template-columns:1.3fr auto auto auto;align-items:center;gap:8px;background:#080f1e;border:1px solid var(--b);border-radius:10px;padding:8px 10px;font-size:12px}
-.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:var(--mu)}
-.badge{font-size:10px;font-weight:800;padding:3px 7px;border-radius:7px}
-.pass{background:rgba(16,185,129,.15);color:#6ee7b7}.fail{background:rgba(244,63,94,.15);color:#fda4af}.act{background:rgba(34,211,238,.15);color:#67e8f9}.nocall{background:rgba(148,163,184,.12);color:#94a3b8}
-table{width:100%;border-collapse:collapse;font-size:11px;margin-top:8px}
-th,td{padding:5px 4px;border-bottom:1px solid #162238;text-align:left}
-th{color:var(--mu);font-size:10px;text-transform:uppercase}
-summary{cursor:pointer;font-size:11px;font-weight:800;color:var(--cy);list-style:none}
-.disc{font-size:10px;color:#64748b;text-align:center;margin-top:6px;padding-bottom:10px}
+body{min-height:100vh;background-color:var(--bg);background-image:linear-gradient(rgba(28,26,22,.028) 1px,transparent 1px),linear-gradient(90deg,rgba(28,26,22,.028) 1px,transparent 1px);background-size:26px 26px;color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;padding:20px;max-width:560px;margin:0 auto;-webkit-font-smoothing:antialiased}
+.row{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.top{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px;padding-bottom:13px;border-bottom:2px solid #1c1a16}
+.brand{font-size:21px;font-weight:850;letter-spacing:-.6px}
+.brand span{color:var(--green)}
+.sub{font-size:9.5px;color:var(--muted);letter-spacing:1.2px;text-transform:uppercase;margin-top:3px;font-weight:700}
+.controls{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+.btn{font-size:10.5px;font-weight:750;padding:7px 10px;border-radius:5px;background:#fffdf7;border:1px solid #c9c1b0;color:#575144;cursor:pointer;transition:.15s}
+.btn:hover{border-color:#8c8372;color:#1c1a16}
+.btn.on{background:#1c1a16;border-color:#1c1a16;color:#f5f0e3}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:5px;margin-bottom:11px}
+.tab{padding:10px;border-radius:5px;border:1px solid #cfc7b6;background:#fffdf7;color:#6b6456;font-weight:750;font-size:11.5px;cursor:pointer;transition:.15s}
+.tab:hover{border-color:#8c8372;color:#1c1a16}
+.tab.on{background:#1c1a16;color:#f7f2e6;border-color:#1c1a16}
+.card{background:var(--card);border:1px solid var(--line);border-radius:7px;padding:15px;margin-bottom:10px;box-shadow:0 1px 0 rgba(28,26,22,.04)}
+.hero{border-color:#bbb2a0;border-top:3px solid #1c1a16}
+.head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px}
+.title{font-size:10.5px;font-weight:850;letter-spacing:1.2px;text-transform:uppercase;color:#5c5547}
+.lbl{font-size:9px;color:var(--muted);font-weight:750;text-transform:uppercase;letter-spacing:.7px}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:10.5px;color:#6f6858}
+.pill{font-size:8.5px;font-weight:800;letter-spacing:.5px;padding:4px 7px;border-radius:3px;background:#f5f0e4;border:1px solid #d9d1bf;color:#6b6456;text-transform:uppercase}
+.pill.ok{color:#0e5b39;border-color:#94c7ad;background:#e6f3eb}
+.main{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:start}
+.bigNum{font-size:76px;font-weight:850;line-height:.82;letter-spacing:-4px;color:#16130f}
+.period{font-size:10px;color:#837b6b;margin-top:5px;font-family:ui-monospace,monospace}
+.chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
+.chip{font-size:8.5px;font-weight:800;padding:4px 7px;border-radius:3px;background:#f5f0e4;border:1px solid #ddd5c5;color:#6f6858;text-transform:uppercase}
+.chip.big{color:#0e5b39;border-color:#9dceb5;background:#e8f4ed}
+.chip.small{color:#9e2035;border-color:#e4a7b0;background:#fbeaec}
+.chip.violet{color:#523b85;border-color:#c0afe2;background:#f0ebf9}
+.timer{font-size:31px;font-weight:850;font-variant-numeric:tabular-nums;color:var(--cyan);letter-spacing:-1px;line-height:1}
+.timer.warn{color:var(--gold)}
+.timerbox{text-align:right;min-width:68px}
+.dots{display:flex;gap:5px;flex-wrap:wrap;margin-top:11px}
+.dot{width:24px;height:24px;border-radius:3px;display:inline-flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;color:#fff}
+table{width:100%;border-collapse:collapse;font-size:10.5px}
+th,td{padding:7px 3px;border-bottom:1px solid #e6dfd0;text-align:left;white-space:nowrap}
+th{color:#81796a;font-size:8.5px;text-transform:uppercase;letter-spacing:.5px;font-weight:800}
+td{color:#37332b}
+.topTable{margin-top:8px;border-top:1px solid #e0d9ca;padding-top:2px;overflow-x:auto}
+.siggrid{display:grid;grid-template-columns:1.2fr 1fr 1fr;gap:6px}
+.sigbox{background:#f8f4ea;border:1px solid #ded6c6;border-radius:5px;padding:13px 4px;text-align:center}
+.val{font-size:26px;font-weight:850;line-height:1.1}
+.bigc{color:var(--green)}.smallc{color:var(--red)}.wait{color:var(--gold)}.cy{color:var(--cyan)}.pu{color:var(--violet)}
+.badge{font-size:8.5px;font-weight:800;padding:3px 5px;border-radius:3px}
+.pass{background:#e6f3eb;color:#0e5b39}
+.fail{background:#fbeaec;color:#9e2035}
+.act{background:#e4f1f8;color:#1f5f85}
+.nocall{background:#efebe1;color:#6f6858}
+.meta{font-size:11px;line-height:1.6;color:#5c5547;background:#f8f4ea;border:1px solid #e0d8c8;border-radius:4px;padding:9px 11px;margin-top:7px}
+.story{font-size:12px;line-height:1.75;color:#3e392f;background:#fbf8ef;border:1px solid #dfd7c6;border-left:3px solid #1f5f85;border-radius:4px;padding:12px}
+.story b{color:#1f5f85}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:5px}
+.st{background:#f8f4ea;border:1px solid #ded6c6;border-radius:4px;padding:9px 3px;text-align:center}
+.st b{display:block;font-size:13px;margin-top:3px}
+.patterns{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-top:7px}
+.pat{background:#f8f4ea;border:1px solid #ded6c6;border-radius:4px;padding:9px;text-align:center}
+.pat span{font-size:8px;color:var(--muted);text-transform:uppercase;font-weight:800;letter-spacing:.5px}
+.pat b{display:block;font-size:11.5px;margin-top:3px}
+.bar{height:5px;background:#e7e0d1;border-radius:99px;overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;background:#1f5f85}
+summary{cursor:pointer;font-size:10.5px;font-weight:850;color:#1f5f85;list-style:none;letter-spacing:.7px;text-transform:uppercase;padding:2px 0}
+summary::-webkit-details-marker{display:none}
+.disc{font-size:9px;color:#837b6b;text-align:center;margin-top:8px;padding-bottom:10px;line-height:1.6}
+.scroll{overflow-x:auto}
+@media(max-width:380px){.bigNum{font-size:60px}.btn{font-size:9.5px;padding:6px 8px}}
+body.dark{--bg:#0b1016;--card:#121a22;--line:#26323e;--text:#e8eef6;--muted:#8b9aab;--green:#48d39c;--red:#ff7589;--cyan:#64c8ee;--gold:#f2c66e;--violet:#bda6ff;background-color:var(--bg);background-image:linear-gradient(rgba(255,255,255,.022) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.022) 1px,transparent 1px)}
+body.dark .top{border-bottom-color:#e8eef6}
+body.dark .btn{background:#16202a;border-color:#33424f;color:#a9b9c9}
+body.dark .btn:hover{border-color:#5f7487;color:#f1f6fb}
+body.dark .btn.on{background:#e8eef6;color:#0b1016;border-color:#e8eef6}
+body.dark .tab{background:#121a22;border-color:#2b3946;color:#9aabbb}
+body.dark .tab:hover{border-color:#5f7487;color:#f1f6fb}
+body.dark .tab.on{background:#e8eef6;color:#0b1016;border-color:#e8eef6}
+body.dark .card{background:#121a22;border-color:#26323e;box-shadow:none}
+body.dark .hero{border-color:#3a4b5b;border-top-color:#e8eef6}
+body.dark .title{color:#a3b2c2}
+body.dark .lbl{color:#8b9aab}
+body.dark .mono{color:#93a3b4}
+body.dark .pill{background:#18232e;border-color:#31404e;color:#9fb1c2}
+body.dark .pill.ok{color:#7ff0c1;border-color:#2f6e54;background:#122a20}
+body.dark .bigNum{color:#f4f8fc}
+body.dark .period{color:#8b9aab}
+body.dark .chip{background:#18232e;border-color:#31404e;color:#a4b4c5}
+body.dark .chip.big{color:#7ff0c1;border-color:#2f6e54;background:#122a20}
+body.dark .chip.small{color:#ffa4b2;border-color:#713542;background:#2a171c}
+body.dark .chip.violet{color:#d6c5ff;border-color:#4e3e75;background:#1d182e}
+body.dark th{color:#8395a7}
+body.dark td{color:#d0dbe7}
+body.dark th,body.dark td{border-bottom-color:#202c37}
+body.dark .topTable{border-top-color:#202c37}
+body.dark .sigbox{background:#0f1821;border-color:#263542}
+body.dark .meta{background:#0f1821;border-color:#253441;color:#aab9c8}
+body.dark .story{background:#0f1821;border-color:#253441;border-left-color:#64c8ee;color:#c2d0de}
+body.dark .story b{color:#64c8ee}
+body.dark .st,body.dark .pat{background:#0f1821;border-color:#263542}
+body.dark .bar{background:#1b2833}
+body.dark .bar i{background:#64c8ee}
+body.dark summary{color:#64c8ee}
+body.dark .disc{color:#7d8d9d}
+body.dark .pass{background:rgba(72,211,156,.12);color:#7ff0c1}
+body.dark .fail{background:rgba(255,117,137,.12);color:#ffa4b2}
+body.dark .act{background:rgba(100,200,238,.14);color:#64c8ee}
+body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
 </style>
 </head>
 <body>
-<div class="row" style="margin-bottom:11px">
+<div class="top">
   <div>
-    <div class="brand">91 PREDICTION AI</div>
-    <div style="font-size:10px;color:#64748b">100% Independent · Instant Local History</div>
+    <div class="brand">91<span>//</span>QUANT</div>
+    <div class="sub">Independent Live · 32-Strategy AI</div>
   </div>
-  <div class="row" style="gap:6px">
-    <button id="sndBtn" class="btn" onclick="toggleSound()">Sound: OFF</button>
-    <button id="copyBtn" class="btn" onclick="copySig()">Copy</button>
-    <span id="feedPill" class="pill">SYNC</span>
+  <div class="controls">
+    <button id="sndBtn" class="btn" onclick="toggleSound()">SOUND</button>
+    <button id="themeBtn" class="btn" onclick="toggleTheme()">DARK</button>
+    <button class="btn" onclick="fetchLive(state.tf,true)">↻</button>
+    <button class="btn" onclick="reset91()">RESET 91</button>
   </div>
 </div>
 
@@ -65,486 +133,398 @@ summary{cursor:pointer;font-size:11px;font-weight:800;color:var(--cy);list-style
   <button id="t1m" class="tab" onclick="setTf('1m')">WinGo 1m</button>
 </div>
 
-<div class="card">
-  <div class="row">
+<div class="card hero">
+  <div class="head"><span class="title">Latest Result</span><span id="feedPill" class="pill">SYNC</span></div>
+  <div class="main">
     <div>
-      <div class="lbl">Next Period</div>
-      <div id="nextPeriod" class="mono" style="font-size:13px;color:#e2e8f0;font-weight:800">—</div>
+      <div id="lastNumber" class="bigNum">—</div>
+      <div id="lastPeriod" class="period">PERIOD —</div>
+      <div class="chips">
+        <span id="lastSize" class="chip">—</span>
+        <span id="lastColor" class="chip">—</span>
+        <span id="lastParity" class="chip">—</span>
+      </div>
     </div>
-    <div style="text-align:right">
+    <div class="timerbox">
       <div class="lbl">Next Draw</div>
       <div id="timer" class="timer">--s</div>
+      <div class="mono" id="nextPeriod">—</div>
     </div>
   </div>
-
-  <div class="siggrid">
-    <div class="sigbox">
-      <div class="lbl">91 AI Call</div>
-      <div id="sigBS" class="val wait">WAIT</div>
-      <span id="edgeBadge" class="edge lo">SYNCING</span>
-    </div>
-    <div class="sigbox">
-      <div class="lbl">Top-3</div>
-      <div id="sigTop3" class="val cy" style="font-size:16px">—</div>
-    </div>
-    <div class="sigbox">
-      <div class="lbl">Colour</div>
-      <div id="sigCol" class="val pu" style="font-size:14px">—</div>
-    </div>
-  </div>
-
-  <div id="sigMeta" class="meta">Loading instant local history & live draw...</div>
   <div id="recentDots" class="dots"></div>
+  <div class="topTable">
+    <table>
+      <thead><tr><th>Period</th><th>No.</th><th>Size</th><th>Colour</th><th>91 Pred</th><th>Result</th></tr></thead>
+      <tbody id="topRows"></tbody>
+    </table>
+  </div>
 </div>
 
 <div class="card">
-  <div class="row">
-    <span style="font-size:12px;font-weight:800;color:#e2e8f0">24H HARDCORE AI STORY & DIAGNOSIS</span>
-    <span id="aiRegimePill" class="pill">ANALYZING</span>
+  <div class="head"><span class="title">91 Next Estimate</span><span id="edgeBadge" class="pill">SYNCING</span></div>
+  <div class="siggrid">
+    <div class="sigbox"><div class="lbl">Big / Small</div><div id="sigBS" class="val wait">WAIT</div></div>
+    <div class="sigbox"><div class="lbl">Exact</div><div id="sigDigit" class="val cy">—</div></div>
+    <div class="sigbox"><div class="lbl">Top-3</div><div id="sigTop3" class="val pu" style="font-size:14px">—</div></div>
   </div>
-  <div id="aiStoryBox" class="aistory">Scanning 91 independent history & self-correcting weights...</div>
+  <div id="sigMeta" class="meta">Loading instant local history & 32-strategy engine...</div>
 </div>
 
 <div class="card">
-  <div class="row">
-    <span style="font-size:12px;font-weight:800;color:#e2e8f0">91 OWN ACCURACY</span>
-    <div class="row" style="gap:6px">
-      <button class="btn" onclick="fetchLive(tf,true)">Refresh</button>
-      <button class="btn" onclick="reset91()">Reset 91</button>
-    </div>
-  </div>
+  <div class="head"><span class="title">91 Own Accuracy</span><span id="histCount" class="mono">0 saved</span></div>
   <div class="stats">
-    <div class="st"><span class="lbl">91 Win</span><b id="myWin" class="big">0</b></div>
-    <div class="st"><span class="lbl">91 Loss</span><b id="myLoss" class="small">0</b></div>
+    <div class="st"><span class="lbl">91 Win</span><b id="myWin" class="bigc">0</b></div>
+    <div class="st"><span class="lbl">91 Loss</span><b id="myLoss" class="smallc">0</b></div>
     <div class="st"><span class="lbl">91 Rate</span><b id="myRate" class="cy">0.0%</b></div>
     <div class="st"><span class="lbl">Top-3 Hit</span><b id="myTop3" class="pu">0</b></div>
   </div>
 </div>
 
 <div class="card">
-  <details>
-    <summary>▼ ALL 12 ADAPTIVE STRATEGIES + PATTERN + AI (Tap to expand)</summary>
-    <div id="extraEngines" class="meta" style="margin-top:8px"></div>
-    <div style="overflow-x:auto">
-      <table>
-        <thead><tr><th>#</th><th>Strategy</th><th>Call</th><th>24h</th><th>L15</th><th>z</th><th>Status</th></tr></thead>
-        <tbody id="modelRows"></tbody>
-      </table>
+  <div class="head"><span class="title">Why This Prediction? (24H AI Story)</span><span id="regimePill" class="pill">—</span></div>
+  <div id="aiStoryBox" class="story">Scanning 24h patterns & self-learning weights...</div>
+</div>
+
+<details class="card">
+  <summary>Advanced Analytics (32 Strategies · Edge Test · Probs)</summary>
+  <div style="margin-top:8px">
+    <div class="card">
+      <div class="head"><span class="title">Quick Pattern</span></div>
+      <div class="patterns">
+        <div class="pat"><span>Streak</span><b id="patStreak">—</b></div>
+        <div class="pat"><span>Odd/Even</span><b id="patOdd">—</b></div>
+        <div class="pat"><span>Hot</span><b id="patHot" class="bigc">—</b></div>
+        <div class="pat"><span>Cold</span><b id="patCold" class="smallc">—</b></div>
+      </div>
+      <div class="meta" id="patNote">Scans frequency, recency, streaks, and digit transitions.</div>
     </div>
-  </details>
-</div>
 
-<div class="card">
-  <div class="row">
-    <span style="font-size:12px;font-weight:800;color:#e2e8f0">91 OWN HISTORY (LATEST 30)</span>
-    <span id="histCount" class="mono">0 rows</span>
+    <div class="card">
+      <div class="head"><span class="title">Randomness & Edge Test</span><span id="edgeVerdict" class="pill">—</span></div>
+      <div class="stats">
+        <div class="st"><span class="lbl">Runs z</span><b id="runsZ" class="cy">—</b></div>
+        <div class="st"><span class="lbl">Digit χ²</span><b id="chiSq" class="pu">—</b></div>
+        <div class="st"><span class="lbl">Edge z</span><b id="edgeZ" class="bigc">—</b></div>
+        <div class="st"><span class="lbl">Samples</span><b id="testN">0</b></div>
+      </div>
+      <div class="meta" id="testNote">Checking whether recent results show a real statistical edge or random noise.</div>
+    </div>
+
+    <div class="card">
+      <div class="head"><span class="title">Ensemble Health</span><span id="ensemblePill" class="pill">—</span></div>
+      <div class="stats">
+        <div class="st"><span class="lbl">Avg Strategy</span><b id="ensAvg" class="cy">—</b></div>
+        <div class="st"><span class="lbl">Top Strategy</span><b id="ensTop" class="bigc">—</b></div>
+        <div class="st"><span class="lbl">Agreement</span><b id="ensAgree" class="pu">—</b></div>
+        <div class="st"><span class="lbl">Final Conf.</span><b id="ensConf" class="cy">—</b></div>
+      </div>
+      <div class="meta" id="ensNote">Final estimate = 55% digit model + 45% weighted 32-strategy ensemble.</div>
+    </div>
+
+    <div class="card">
+      <div class="head"><span class="title">Digit Probability 0–9</span><span class="mono" id="probNote">model output</span></div>
+      <div id="probBars" style="margin-top:6px"></div>
+    </div>
+
+    <div class="card">
+      <details>
+        <summary>All 32 Strategies</summary>
+        <div class="scroll" style="margin-top:6px">
+          <table>
+            <thead><tr><th>#</th><th>Strategy</th><th>Call</th><th>Recent Acc</th><th>Status</th></tr></thead>
+            <tbody id="modelRows"></tbody>
+          </table>
+        </div>
+      </details>
+    </div>
+
+    <div class="card">
+      <div class="head"><span class="title">Walk-Forward Backtest</span><span class="mono" id="btNote">last 60 rounds</span></div>
+      <div class="stats">
+        <div class="st"><span class="lbl">Big/Small</span><b id="btBS" class="cy">—</b></div>
+        <div class="st"><span class="lbl">Exact</span><b id="btExact" class="bigc">—</b></div>
+        <div class="st"><span class="lbl">Top-3</span><b id="btTop3" class="pu">—</b></div>
+        <div class="st"><span class="lbl">Samples</span><b id="btN">0</b></div>
+      </div>
+    </div>
   </div>
-  <div id="histList" class="list"></div>
-</div>
+</details>
 
-<div class="disc">WinGo draws are random. 91 AI stores its own history & scores its own calls locally; no future outcome is guaranteed.</div>
+<div class="disc">WinGo draws are random. 91 stores its own history & scores its own calls locally; no outcome is guaranteed.</div>
 
 <script>
-const WORKER = "https://quant-wingo-proxy.akingstar205.workers.dev";
-const FB = "https://fuck-u-1fd9c-default-rtdb.firebaseio.com/universal-game-analyzer/history";
-const LEDGER_KEY = "wingo91_ledger_v1";
-const HIST_KEY = "wingo91_hist_v1";
-let tf = "30s", soundOn = false, lastBeepKey = "", lastCopied = "";
+const WORKER="https://quant-wingo-proxy.akingstar205.workers.dev";
+const FB="https://fuck-u-1fd9c-default-rtdb.firebaseio.com/universal-game-analyzer/history";
+const HIST_KEY="wingo91_hist_v1",LEDGER_KEY="wingo91_ledger_v1",LEARN_KEY="wingo91_selflearn_v1";
+const STRATS=["Freq-50","Freq-200","Recency-20","EMA-10","Markov-1","Markov-2","Markov-3","Streak-Follow","MeanRev-3","Alternation","Digit-Mean","Parity-Sync","Hot-Cold","Gap-Analysis","Momentum-3","Digit-Transition","Last-Repeat","Last-Avoid","Freq-Skew","Pattern-2","Pattern-3","Weighted-10","Volatility","Long-Reversion","Bayesian-30","Logistic-Trend","Momentum-5","Digit-Gap","Odd-Bias","Even-Bias","Long-Streak-Break","Anti-Markov"];
 
-function readJson(k, def) {
-  try {
-    const v = JSON.parse(localStorage.getItem(k) || "null");
-    return (v && typeof v === "object" && !Array.isArray(v)) ? v : def;
-  } catch (_) { return def; }
-}
-function writeJson(k, v) {
-  try { localStorage.setItem(k, JSON.stringify(v)); } catch (_) {}
+const readJson=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||"null");return v&&typeof v==="object"?v:d;}catch(_){return d;}};
+const writeJson=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(_){}};
+const sizeOf=n=>n>=5?"BIG":"SMALL";
+const colorOf=n=>n===0?"RED/VIOLET":n===5?"GREEN/VIOLET":n%2===0?"RED":"GREEN";
+
+function normAsc(raw){
+  const arr=Array.isArray(raw)?raw:(raw&&typeof raw==="object"?Object.values(raw):[]);
+  const map=new Map();
+  for(const r of arr){
+    if(!r||typeof r!=="object")continue;
+    const p=String(r.period??r.issueNumber??r.issue??"").trim(),nStr=String(r.number??"").trim();
+    if(!/^\d+$/.test(p)||!/^[0-9]$/.test(nStr))continue;
+    const kp=BigInt(p).toString();
+    if(!map.has(kp))map.set(kp,{period:kp,number:Number(nStr)});
+  }
+  return [...map.values()].sort((a,b)=>(BigInt(a.period)<BigInt(b.period)?-1:1));
 }
 
-function normRows(raw) {
-  const arr = Array.isArray(raw) ? raw : (raw && typeof raw === "object" ? Object.values(raw) : []);
-  const map = new Map();
-  for (const r of arr) {
-    if (!r || typeof r !== "object") continue;
-    const p = String(r.period ?? r.issueNumber ?? r.issue ?? "").trim();
-    const nStr = String(r.number ?? "").trim();
-    if (!/^\d+$/.test(p) || !/^[0-9]$/.test(nStr)) continue;
-    const n = Number(nStr), kp = BigInt(p).toString();
-    if (!map.has(kp)) {
-      map.set(kp, {
-        period: kp, number: n,
-        size: n >= 5 ? "BIG" : "SMALL",
-        color: n === 0 ? "RED/VIOLET" : n === 5 ? "GREEN/VIOLET" : (n % 2 === 0 ? "RED" : "GREEN")
-      });
+function saveOwnHist(tf,newRows){
+  const s=readJson(HIST_KEY,{});
+  const merged=normAsc([...(Array.isArray(s[tf])?s[tf]:[]),...newRows]).slice(-600);
+  s[tf]=merged;writeJson(HIST_KEY,s);return merged;
+}
+
+const initH=readJson(HIST_KEY,{});
+const state={tf:"30s",sound:false,lastBeep:"",meta:{"30s":null,"1m":null},busy:{"30s":false,"1m":false},archAt:{"30s":0,"1m":0},lastLiveAt:{"30s":0,"1m":0},lastSlot:{"30s":0,"1m":0},history:{"30s":normAsc(initH["30s"]||[]),"1m":normAsc(initH["1m"]||[])}};
+
+function toggleSound(){state.sound=!state.sound;const b=document.getElementById("sndBtn");b.textContent=state.sound?"SOUND ON":"SOUND";b.className="btn"+(state.sound?" on":"");}
+function beep(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const x=new C(),o=x.createOscillator(),g=x.createGain();o.frequency.value=880;g.gain.value=.06;o.connect(g);g.connect(x.destination);o.start();setTimeout(()=>{o.stop();x.close();},130);}catch(_){}}
+function reset91(){const l=readJson(LEDGER_KEY,{});l[state.tf]={};writeJson(LEDGER_KEY,l);render();}
+
+function stratCallAt(rows,bits,end,id){
+  const n=end;if(n<5)return 0;
+  const p1=bits[n-1],p2=bits[n-2]??p1,p3=bits[n-3]??p2;
+  const sumB=(len)=>{let b=0,s=Math.max(0,n-len);for(let i=s;i<n;i++)b+=bits[i];return [b,n-s];};
+  if(id===0){const[b,c]=sumB(50);return b>=c/2?1:0;}
+  if(id===1){const[b,c]=sumB(200);return b>=c/2?1:0;}
+  if(id===2){let s=0,w=0,st=Math.max(0,n-20);for(let i=st;i<n;i++){const wt=i-st+1;s+=bits[i]*wt;w+=wt;}return s>=w/2?1:0;}
+  if(id===3){let e=.5,st=Math.max(0,n-40);for(let i=st;i<n;i++)e=.25*bits[i]+.75*e;return e>=.5?1:0;}
+  if(id===4||id===31){let sa=0,df=0;for(let i=1;i<n;i++)if(bits[i-1]===p1)(bits[i]===p1?sa++:df++);const r=sa>=df?p1:1-p1;return id===31?1-r:r;}
+  if(id===5||id===19){let sa=0,df=0;for(let i=2;i<n;i++)if(bits[i-2]===p2&&bits[i-1]===p1)(bits[i]===p1?sa++:df++);return sa>=df?p1:1-p1;}
+  if(id===6||id===20){let sa=0,df=0;for(let i=3;i<n;i++)if(bits[i-3]===p3&&bits[i-2]===p2&&bits[i-1]===p1)(bits[i]===p1?sa++:df++);return sa>=df?p1:1-p1;}
+  if(id===7){let st=1;for(let i=n-2;i>=0&&bits[i]===p1;i--)st++;return st>=2?p1:1-p1;}
+  if(id===8){let st=1;for(let i=n-2;i>=0&&bits[i]===p1;i--)st++;return st>=3?1-p1:p1;}
+  if(id===9||id===17)return 1-p1;
+  if(id===10){let s=0,st=Math.max(0,n-30);for(let i=st;i<n;i++)s+=rows[i].number;return s/(n-st)>=4.5?1:0;}
+  if(id===11){let sa=0,df=0,po=rows[n-1].number%2;for(let i=1;i<n;i++)if(rows[i-1].number%2===po)((rows[i].number%2===po)?sa++:df++);return sa>=df?p1:1-p1;}
+  if(id===12||id===24){const[b,c]=sumB(30);return b>=c/2?1:0;}
+  if(id===13||id===27){let gb=0,gs=0;for(let i=n-1;i>=0;i--){if(bits[i]&&!gb)gb=n-i;if(!bits[i]&&!gs)gs=n-i;if(gb&&gs)break;}return id===13?(gb>gs?0:1):(gb>=gs?1:0);}
+  if(id===14){const[b]=sumB(3);return b>=2?1:0;}
+  if(id===15){let sa=0,df=0,ld=rows[n-1].number;for(let i=1;i<n;i++)if(rows[i-1].number===ld)(bits[i]===p1?sa++:df++);return sa>=df?p1:1-p1;}
+  if(id===16)return p1;
+  if(id===18){const[b,c]=sumB(n);return b>c-b?1:0;}
+  if(id===21){let s=0,w=0,st=Math.max(0,n-10);for(let i=st;i<n;i++){const wt=i-st+1;s+=bits[i]*wt;w+=wt;}return s>=w/2?1:0;}
+  if(id===22){let fl=0,st=Math.max(1,n-5);for(let i=st;i<n;i++)if(bits[i]!==bits[i-1])fl++;return fl>=3?1-p1:p1;}
+  if(id===23){const[b,c]=sumB(100);return b>=c/2?0:1;}
+  if(id===25){let e=.5,st=Math.max(0,n-25);for(let i=st;i<n;i++)e=.2*bits[i]+.8*e;return e>=.5?1:0;}
+  if(id===26){const[b]=sumB(5);return b>=3?1:0;}
+  if(id===28){let bo=0,so=0;for(let i=1;i<n;i++)if(rows[i-1].number%2===1)(bits[i]?bo++:so++);return bo>=so?1:0;}
+  if(id===29){let be=0,se=0;for(let i=1;i<n;i++)if(rows[i-1].number%2===0)(bits[i]?be++:se++);return be>=se?1:0;}
+  if(id===30){let st=1;for(let i=n-2;i>=0&&bits[i]===p1;i--)st++;return st>=5?1-p1:p1;}
+  return p1;
+}
+
+function emptyMem(){return {hits:new Array(32).fill(0),misses:new Array(32).fill(0),lastPeriod:"",rounds:0};}
+function loadMem(tf){const a=readJson(LEARN_KEY,{});return(a[tf]&&a[tf].hits&&a[tf].hits.length===32)?a[tf]:emptyMem();}
+function updateLearning(rows,bits,tf){
+  const mem=loadMem(tf);if(!rows.length)return mem;
+  let start=Math.max(20,rows.length-60);
+  if(mem.lastPeriod){const idx=rows.findIndex(r=>r.period===mem.lastPeriod);if(idx>=0)start=idx+1;}
+  if(start>=rows.length)return mem;
+  for(let i=start;i<rows.length;i++){
+    const act=bits[i];
+    for(let id=0;id<32;id++)(stratCallAt(rows,bits,i,id)===act?mem.hits[id]++:mem.misses[id]++);
+  }
+  mem.rounds+=(rows.length-start);mem.lastPeriod=rows[rows.length-1].period;
+  const a=readJson(LEARN_KEY,{});a[tf]=mem;writeJson(LEARN_KEY,a);return mem;
+}
+
+function predictAt(rows,bits,end,mem){
+  if(end<30)return null;
+  const freq=new Array(10).fill(0),rec=new Array(10).fill(0),r50=new Array(10).fill(0),trans=new Array(10).fill(0);
+  const s120=Math.max(0,end-120),s50=Math.max(0,end-50),s20=Math.max(0,end-20),last=rows[end-1].number;
+  for(let i=s120;i<end;i++){const d=rows[i].number;freq[d]++;if(i>=s50)r50[d]++;if(i>=s20)rec[d]++;if(i>0&&rows[i-1].number===last)trans[d]++;}
+  const tTot=trans.reduce((a,b)=>a+b,0)||1;
+  const scores=freq.map((f,d)=>(f/(end-s120))*.30+(rec[d]/(end-s20))*.35+(r50[d]/(end-s50))*.15+(trans[d]/tTot)*.20+.002);
+  const sum=scores.reduce((a,b)=>a+b,0),probs=scores.map(s=>s/sum);
+  const order=probs.map((p,d)=>({d,p})).sort((a,b)=>b.p-a.p);
+  const dBsProb=probs.slice(5).reduce((a,b)=>a+b,0);
+
+  const st=Math.max(20,end-35);
+  let wSum=0,wTot=0,agree=0,topAcc=0,sumAcc=0;
+  const stratList=[];
+  for(let id=0;id<32;id++){
+    let h=0,t=0;
+    for(let i=st;i<end;i++){if(stratCallAt(rows,bits,i,id)===bits[i])h++;t++;}
+    const acc=t?h/t:.5,call=stratCallAt(rows,bits,end,id);
+    const edge=Math.max(0,acc-.5),life=(mem.hits[id]+1)/(mem.hits[id]+mem.misses[id]+2);
+    const w=Math.max(.001,edge*edge*100)*(.35+.65*life);
+    wSum+=call*w;wTot+=w;if(call===bits[end-1])agree++;topAcc=Math.max(topAcc,acc);sumAcc+=acc;
+    if(end===rows.length)stratList.push({name:STRATS[id],call,acc,status:acc>=.6?"HOT":acc<=.4?"COLD":"NEUTRAL"});
+  }
+  const ensProb=wTot?wSum/wTot:.5,bsProb=.55*dBsProb+.45*ensProb;
+  return {probs,order,bsProb,call:bsProb>=.5?"BIG":"SMALL",exact:order[0].d,top3:order.slice(0,3).map(x=>x.d),conf:Math.max(bsProb,1-bsProb),last,
+    ensemble:{avgAcc:sumAcc/32,topAcc,agree:agree/32},stratList:stratList.sort((a,b)=>b.acc-a.acc)};
+}
+
+function settle91(tf,rows,p,liveOk){
+  const all=readJson(LEDGER_KEY,{}),map=all[tf]&&typeof all[tf]==="object"?all[tf]:{};
+  const byP=new Map(rows.map(r=>[r.period,r]));
+  for(const[k,e]of Object.entries(map)){
+    if(!e||e.status!=="PENDING")continue;
+    const act=byP.get(k);
+    if(act){e.actual=act.number;e.status=e.call===sizeOf(act.number)?"MATCH":"MISS";e.top3Hit=Array.isArray(e.top3)&&e.top3.includes(act.number);}
+    else if(rows.length&&(BigInt(rows[rows.length-1].period)-BigInt(k))>60n)e.status="EXPIRED";
+  }
+  if(liveOk&&p&&rows.length){
+    const nextP=String(BigInt(rows[rows.length-1].period)+1n);
+    if(!map[nextP])map[nextP]={period:nextP,call:p.call,top3:p.top3,exact:p.exact,status:"PENDING"};
+  }
+  const keys=Object.keys(map).sort((a,b)=>(BigInt(a)<BigInt(b)?1:-1)).slice(0,300);
+  const trimmed={};for(const k of keys)trimmed[k]=map[k];
+  all[tf]=trimmed;writeJson(LEDGER_KEY,all);return trimmed;
+}
+
+function render(){
+  const tf=state.tf,rows=state.history[tf],bits=rows.map(r=>r.number>=5?1:0);
+  const mem=updateLearning(rows,bits,tf);
+  const m=state.meta[tf],liveOk=Boolean(m&&m.stale===false&&m.live===true);
+  const fp=document.getElementById("feedPill");
+  fp.textContent=liveOk?("LIVE · "+(m.ageMinutes??0)+"m"):(rows.length?"LOCAL":"SYNC");
+  fp.className="pill"+(liveOk?" ok":"");
+  document.getElementById("histCount").textContent=rows.length+" saved";
+
+  const p=predictAt(rows,bits,rows.length,mem);
+  const ledger=settle91(tf,rows,p,liveOk);
+  let myW=0,myL=0,myT3=0;
+  for(const r of Object.values(ledger)){if(r.status==="MATCH")myW++;else if(r.status==="MISS")myL++;if(r.top3Hit)myT3++;}
+  document.getElementById("myWin").textContent=myW;
+  document.getElementById("myLoss").textContent=myL;
+  document.getElementById("myRate").textContent=(myW+myL)?((myW*100/(myW+myL)).toFixed(1)+"%"):"0.0%";
+  document.getElementById("myTop3").textContent=myT3;
+
+  const last=rows[rows.length-1];
+  if(last){
+    document.getElementById("lastNumber").textContent=last.number;
+    document.getElementById("lastPeriod").textContent="PERIOD "+last.period;
+    const sz=document.getElementById("lastSize");sz.textContent=sizeOf(last.number);sz.className="chip "+(last.number>=5?"big":"small");
+    const co=document.getElementById("lastColor");co.textContent=colorOf(last.number);co.className="chip "+(last.number===0||last.number===5?"violet":last.number%2===0?"small":"big");
+    document.getElementById("lastParity").textContent=last.number%2===0?"EVEN":"ODD";
+    document.getElementById("nextPeriod").textContent=String(BigInt(last.period)+1n);
+    document.getElementById("recentDots").innerHTML=rows.slice(-14).reverse().map(r=>'<span class="dot" style="background:'+(r.number===0?'linear-gradient(135deg,#ef4444 50%,#a855f7 50%)':r.number===5?'linear-gradient(135deg,#10b981 50%,#a855f7 50%)':r.number%2===0?'#ef4444':'#10b981')+'">'+r.number+'</span>').join("");
+    let topHtml="";
+    for(let i=rows.length-1;i>=Math.max(0,rows.length-12);i--){
+      const r=rows[i],own=ledger[r.period];
+      const pred=own?own.call:"—";
+      const res=own?(own.status==="MATCH"?"PASS":own.status==="MISS"?"FAIL":own.status==="PENDING"?"ACTIVE":"NO CALL"):"NO CALL";
+      const cls=res==="PASS"?"pass":res==="FAIL"?"fail":res==="ACTIVE"?"act":"nocall";
+      topHtml+='<tr><td class="mono">'+r.period+'</td><td><b>'+r.number+'</b></td><td>'+sizeOf(r.number)+'</td><td>'+colorOf(r.number)+'</td><td>'+pred+'</td><td><span class="badge '+cls+'">'+res+'</span></td></tr>';
     }
+    document.getElementById("topRows").innerHTML=topHtml;
   }
-  return [...map.values()].sort((a, b) => (BigInt(a.period) < BigInt(b.period) ? 1 : -1));
-}
+  if(!p)return;
 
-function saveOwnHistory(targetTf, newRows) {
-  const store = readJson(HIST_KEY, {});
-  const cur = Array.isArray(store[targetTf]) ? store[targetTf] : [];
-  const merged = normRows([...newRows, ...cur]).slice(0, 1000);
-  store[targetTf] = merged;
-  writeJson(HIST_KEY, store);
-  return merged;
-}
+  document.getElementById("sigBS").textContent=p.call;
+  document.getElementById("sigBS").className="val "+(p.call==="BIG"?"bigc":"smallc");
+  document.getElementById("sigDigit").textContent=p.exact;
+  document.getElementById("sigTop3").textContent=p.top3.join(" · ");
+  const eb=document.getElementById("edgeBadge");
+  eb.textContent="CONFIDENCE "+(p.conf*100).toFixed(0)+"%";
+  eb.className="pill"+(p.conf>=.55?" ok":"");
+  document.getElementById("sigMeta").textContent="Blended B/S "+(p.bsProb*100).toFixed(1)+"% · Exact "+(p.order[0].p*100).toFixed(1)+"% · 55% digit + 45% 32-strategy ensemble ("+rows.length+" local rounds)";
 
-const initialHist = readJson(HIST_KEY, {});
-const state = {
-  "30s": { rows: normRows(initialHist["30s"] || []), archAt: 0, lastLiveAt: 0, meta: null, busy: false, lastSlot: -1 },
-  "1m":  { rows: normRows(initialHist["1m"]  || []), archAt: 0, lastLiveAt: 0, meta: null, busy: false, lastSlot: -1 }
-};
+  let streak=1;for(let i=bits.length-2;i>=0&&bits[i]===bits[bits.length-1];i--)streak++;
+  let alt=0;for(let i=Math.max(1,rows.length-6);i<rows.length;i++)if((rows[i].number%2)!==(rows[i-1].number%2))alt++;
+  const f50=new Array(10).fill(0);rows.slice(-50).forEach(r=>f50[r.number]++);
+  const hot=f50.map((c,d)=>({d,c})).sort((a,b)=>b.c-a.c).slice(0,3).map(x=>x.d).join(", ");
+  const cold=f50.map((c,d)=>({d,c})).sort((a,b)=>a.c-b.c).slice(0,3).map(x=>x.d).join(", ");
+  const sSide=bits[bits.length-1]?"BIG":"SMALL";
+  document.getElementById("patStreak").textContent=sSide+" x"+streak;
+  document.getElementById("patOdd").textContent=alt>=3?"FLIP x"+alt:"MIXED";
+  document.getElementById("patHot").textContent=hot;
+  document.getElementById("patCold").textContent=cold;
+  document.getElementById("regimePill").textContent=streak>=3?"STREAK":alt>=4?"CHOP":"BALANCED";
 
-function reset91() {
-  const l = readJson(LEDGER_KEY, {});
-  l[tf] = {};
-  writeJson(LEDGER_KEY, l);
-  render();
-}
+  document.getElementById("probBars").innerHTML=p.probs.map((pr,d)=>'<div style="display:grid;grid-template-columns:22px 1fr 42px;align-items:center;gap:7px;margin-bottom:5px"><b style="font-size:11px;color:'+(d===p.exact?'var(--cyan)':'var(--muted)')+'">'+d+'</b><div class="bar"><i style="width:'+Math.min(100,pr*100*4)+'%"></i></div><span class="mono" style="font-size:10px">'+(pr*100).toFixed(1)+'%</span></div>').join("");
+  document.getElementById("probNote").textContent="top: "+p.top3.join(", ");
 
-function toggleSound() {
-  soundOn = !soundOn;
-  const b = document.getElementById("sndBtn");
-  b.textContent = soundOn ? "Sound: ON" : "Sound: OFF";
-  b.className = "btn" + (soundOn ? " on" : "");
-}
+  const e=p.ensemble;
+  document.getElementById("ensAvg").textContent=(e.avgAcc*100).toFixed(1)+"%";
+  document.getElementById("ensTop").textContent=(e.topAcc*100).toFixed(1)+"%";
+  document.getElementById("ensAgree").textContent=(e.agree*100).toFixed(0)+"%";
+  document.getElementById("ensConf").textContent=(p.conf*100).toFixed(0)+"%";
+  document.getElementById("ensemblePill").textContent=p.conf>=.58?"STRONG":p.conf>=.52?"MODERATE":"WEAK";
+  document.getElementById("modelRows").innerHTML=p.stratList.map((m,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+m.name+'</b></td><td>'+(m.call?"BIG":"SMALL")+'</td><td>'+(m.acc*100).toFixed(1)+'%</td><td class="'+(m.status==="HOT"?"bigc":m.status==="COLD"?"smallc":"")+'">'+m.status+'</td></tr>').join("");
 
-function beep() {
-  try {
-    const C = window.AudioContext || window.webkitAudioContext;
-    if (!C) return;
-    const ctx = new C(), osc = ctx.createOscillator(), g = ctx.createGain();
-    osc.frequency.value = 880; g.gain.value = 0.06;
-    osc.connect(g); g.connect(ctx.destination); osc.start();
-    setTimeout(() => { osc.stop(); ctx.close(); }, 130);
-  } catch (_) {}
-}
-
-function copySig() {
-  if (!lastCopied) return;
-  navigator.clipboard?.writeText(lastCopied).then(() => {
-    const b = document.getElementById("copyBtn");
-    b.textContent = "Copied!";
-    setTimeout(() => { b.textContent = "Copy"; }, 1200);
-  }).catch(() => {});
-}
-
-function run24hHardcoreAI(ascRows, ledgerMap) {
-  const n = ascRows.length;
-  if (n < 30) {
-    return { call: "WAIT", highEdge: false, top3: ["—"], col: "—", models: [], patNote: "", aiNote: "",
-      regime: "WARMUP", story: "Collecting 91 local history (" + n + "/30 rounds)...",
-      note: "Need 30+ rounds for 91 AI (" + n + " saved)." };
+  const btSt=Math.max(30,rows.length-60);let btBS=0,btEx=0,btT3=0,btN=0;
+  for(let i=btSt;i<rows.length;i++){
+    const bp=predictAt(rows,bits,i,mem);if(!bp)continue;
+    const act=rows[i].number;
+    if(bp.call===sizeOf(act))btBS++;if(bp.exact===act)btEx++;if(bp.top3.includes(act))btT3++;btN++;
   }
-  const names = [
-    "Freq-50", "Freq-200", "Recency-20", "EMA-10",
-    "Markov-1", "Markov-2", "Markov-3", "Streak-Follow",
-    "MeanRev-3", "Alternation", "Digit-Mean", "Parity-Sync"
-  ];
-  const hits = new Int32Array(12), l15Hits = new Int32Array(12);
-  const start = Math.max(20, Math.floor(n * 0.25)), tot = n - start;
-  const l15Start = Math.max(start, n - 15), l15Tot = Math.max(1, n - l15Start);
+  document.getElementById("btBS").textContent=btN?(btBS*100/btN).toFixed(1)+"%":"—";
+  document.getElementById("btExact").textContent=btN?(btEx*100/btN).toFixed(1)+"%":"—";
+  document.getElementById("btTop3").textContent=btN?(btT3*100/btN).toFixed(1)+"%":"—";
+  document.getElementById("btN").textContent=btN;
 
-  const reg = { chop: { w: 0, t: 0 }, streak: { w: 0, t: 0 }, norm: { w: 0, t: 0 } };
-  const prefB = new Int32Array(n + 1), prefD = new Int32Array(n + 1);
-  for (let i = 0; i < n; i++) {
-    prefB[i + 1] = prefB[i] + (ascRows[i].number >= 5 ? 1 : 0);
-    prefD[i + 1] = prefD[i] + ascRows[i].number;
+  if(rows.length>=40&&btN>0){
+    let n1=0,n0=0,runs=1;for(let i=0;i<bits.length;i++){bits[i]?n1++:n0++;if(i>0&&bits[i]!==bits[i-1])runs++;}
+    const expR=2*n1*n0/bits.length+1,varR=(2*n1*n0*(2*n1*n0-bits.length))/(bits.length*bits.length*(bits.length-1));
+    const rz=varR>0?(runs-expR)/Math.sqrt(varR):0;
+    const rec=rows.slice(-100),f100=new Array(10).fill(0);rec.forEach(r=>f100[r.number]++);
+    let chi=0;const exp=rec.length/10;f100.forEach(o=>chi+=Math.pow(o-exp,2)/exp);
+    const ez=(btBS/btN-.5)/Math.sqrt(.25/btN);
+    const verd=Math.abs(rz)<1.96&&chi<16.92&&ez<1.64?"NO REAL EDGE":ez>=1.64?"POSSIBLE EDGE":"WEAK / NOISY";
+    document.getElementById("runsZ").textContent=rz.toFixed(2);
+    document.getElementById("chiSq").textContent=chi.toFixed(1);
+    document.getElementById("edgeZ").textContent=ez.toFixed(2);
+    document.getElementById("testN").textContent=btN;
+    document.getElementById("edgeVerdict").textContent=verd;
   }
-  const m1 = [0, 0, 0, 0], m2 = new Int32Array(8), m3 = new Int32Array(16), par = [0, 0, 0, 0];
-  let ema = 0.5, streak = 0, lastBit = -1, altRun = 0;
 
-  const predictAt = i => {
-    const prev = ascRows[i - 1].number >= 5 ? 1 : 0;
-    const prevOdd = ascRows[i - 1].number % 2;
-    const f50 = (prefB[i] - prefB[Math.max(0, i - 50)]) >= Math.min(50, i) / 2 ? 1 : 0;
-    const f200 = (prefB[i] - prefB[Math.max(0, i - 200)]) >= Math.min(200, i) / 2 ? 1 : 0;
-    let rs = 0, rw = 0, rSt = Math.max(0, i - 20);
-    for (let k = rSt; k < i; k++) { const wt = k - rSt + 1; rs += (ascRows[k].number >= 5 ? 1 : 0) * wt; rw += wt; }
-    const rec20 = rs >= rw / 2 ? 1 : 0;
-    const emaCall = ema >= 0.5 ? 1 : 0;
-    const mk1 = (m1[prev * 2 + 1] >= m1[prev * 2]) ? 1 : 0;
-    const k2 = i >= 2 ? ((ascRows[i - 2].number >= 5 ? 1 : 0) * 2 + prev) : 0;
-    const mk2 = (i >= 2 && (m2[k2 * 2] + m2[k2 * 2 + 1]) >= 3) ? (m2[k2 * 2 + 1] >= m2[k2 * 2] ? 1 : 0) : prev;
-    const k3 = i >= 3 ? (((ascRows[i - 3].number >= 5 ? 1 : 0) * 4) + k2) : 0;
-    const mk3 = (i >= 3 && (m3[k3 * 2] + m3[k3 * 2 + 1]) >= 3) ? (m3[k3 * 2 + 1] >= m3[k3 * 2] ? 1 : 0) : prev;
-    const sf = streak >= 2 ? prev : (1 - prev);
-    const mr3 = streak >= 3 ? (1 - prev) : prev;
-    const alt = 1 - prev;
-    const dLen = Math.min(30, i);
-    const dMean = ((prefD[i] - prefD[i - dLen]) / dLen) >= 4.5 ? 1 : 0;
-    const pSync = (par[prevOdd * 2 + 1] >= par[prevOdd * 2]) ? 1 : 0;
-    return [f50, f200, rec20, emaCall, mk1, mk2, mk3, sf, mr3, alt, dMean, pSync];
-  };
+  const bestId=mem.hits.map((h,id)=>({id,a:(h+1)/(h+mem.misses[id]+2)})).sort((a,b)=>b.a-a.a)[0];
+  const misses=Object.values(ledger).filter(x=>x&&x.status==="MISS").slice(0,2);
+  const mNote=misses.length?"Recent 91 misses: "+misses.map(x=>x.period.slice(-4)+" ("+x.call+"→"+sizeOf(x.actual)+")").join(", ")+".":"";
+  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+".<br><b>2. 32-Strategy + Digit AI:</b> Best learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" rounds). Combined call: <b>"+p.call+"</b>, Exact <b>"+p.exact+"</b> (Top-3: "+p.top3.join(",")+").<br><b>3. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight.";
+}
 
-  for (let i = 0; i < n; i++) {
-    const bit = ascRows[i].number >= 5 ? 1 : 0;
-    if (i >= start) {
-      const preds = predictAt(i);
-      let bVotes = 0;
-      for (let m = 0; m < 12; m++) {
-        if (preds[m] === bit) { hits[m]++; if (i >= l15Start) l15Hits[m]++; }
-        if (preds[m] === 1) bVotes++;
-      }
-      const ensHit = (bVotes >= 6 ? 1 : 0) === bit ? 1 : 0;
-      if (streak >= 3) { reg.streak.t++; reg.streak.w += ensHit; }
-      else if (altRun >= 3) { reg.chop.t++; reg.chop.w += ensHit; }
-      else { reg.norm.t++; reg.norm.w += ensHit; }
+async function fetchLive(tf,force){
+  if(state.busy[tf])return;state.busy[tf]=true;
+  try{
+    const r=await fetch(WORKER+"/?game="+tf+"&ts="+Date.now(),{cache:"no-store"});
+    if(r.ok){
+      const d=await r.json();state.meta[tf]=d.meta||null;state.lastLiveAt[tf]=Date.now();
+      const fresh=normAsc(d?.data?.list||d?.records||[]);
+      if(fresh.length)state.history[tf]=saveOwnHist(tf,fresh);
+      if(tf===state.tf)render();
     }
-    ema = 0.25 * bit + 0.75 * ema;
-    altRun = (lastBit !== -1 && bit !== lastBit) ? altRun + 1 : 0;
-    streak = (bit === lastBit) ? streak + 1 : 1;
-    lastBit = bit;
-    if (i >= 1) {
-      m1[(ascRows[i - 1].number >= 5 ? 1 : 0) * 2 + bit]++;
-      par[(ascRows[i - 1].number % 2) * 2 + bit]++;
-    }
-    if (i >= 2) m2[((ascRows[i - 2].number >= 5 ? 2 : 0) + (ascRows[i - 1].number >= 5 ? 1 : 0)) * 2 + bit]++;
-    if (i >= 3) m3[((ascRows[i - 3].number >= 5 ? 4 : 0) + (ascRows[i - 2].number >= 5 ? 2 : 0) + (ascRows[i - 1].number >= 5 ? 1 : 0)) * 2 + bit]++;
-  }
-
-  const nextPreds = predictAt(n);
-  const models = names.map((name, idx) => {
-    const h = hits[idx], acc = tot ? h / tot : 0.5;
-    const l15Acc = l15Hits[idx] / l15Tot;
-    const z = tot ? (h - tot * 0.5) / Math.sqrt(tot * 0.25) : 0;
-    const adaptScore = acc * 0.6 + l15Acc * 0.4;
-    const status = z >= 1.64 && acc >= 0.54 ? "EDGE" : z <= -1.64 ? "WEAK" : "NEUTRAL";
-    return { name, acc, l15Acc, adaptScore, z, hits: h, tot, next: nextPreds[idx], status };
-  }).sort((a, b) => b.adaptScore - a.adaptScore);
-
-  let patBig = 0, patTot = 0;
-  const pKey = ascRows.slice(-4).map(r => r.number >= 5 ? "B" : "S").join("");
-  for (let i = 4; i < n; i++) {
-    const k = (ascRows[i - 4].number >= 5 ? "B" : "S") + (ascRows[i - 3].number >= 5 ? "B" : "S") +
-              (ascRows[i - 2].number >= 5 ? "B" : "S") + (ascRows[i - 1].number >= 5 ? "B" : "S");
-    if (k === pKey) { patTot++; if (ascRows[i].number >= 5) patBig++; }
-  }
-  const patCall = patTot >= 3 ? (patBig >= patTot / 2 ? 1 : 0) : -1;
-
-  let w0 = 0, w1 = 0, w2 = 0;
-  for (let i = Math.max(2, n - 150); i < n; i++) {
-    const x1 = ascRows[i - 1].number >= 5 ? 1 : -1, x2 = ascRows[i - 2].number >= 5 ? 1 : -1;
-    const p = 1 / (1 + Math.exp(-(w0 + w1 * x1 + w2 * x2)));
-    const err = (ascRows[i].number >= 5 ? 1 : 0) - p;
-    w0 += 0.08 * err; w1 += 0.08 * err * x1; w2 += 0.08 * err * x2;
-  }
-  const aiProb = 1 / (1 + Math.exp(-(w0 + w1 * (ascRows[n - 1].number >= 5 ? 1 : -1) + w2 * (ascRows[n - 2].number >= 5 ? 1 : -1))));
-  const aiBit = aiProb >= 0.5 ? 1 : 0;
-
-  let vote = (aiBit === 1 ? 0.65 : -0.65) + (patCall === 1 ? 0.75 : patCall === 0 ? -0.75 : 0);
-  for (const m of models.slice(0, 5)) vote += (m.next === 1 ? 1 : -1) * m.adaptScore;
-
-  const predBit = vote >= 0 ? 1 : 0;
-  const call = predBit === 1 ? "BIG" : "SMALL";
-  const best = models[0], worst = models[models.length - 1];
-  const highEdge = best.z >= 1.64 && best.acc >= 0.54;
-
-  const counts = Array(10).fill(0);
-  for (const r of ascRows.slice(-120)) counts[r.number]++;
-  const pool = predBit === 1 ? [5, 6, 7, 8, 9] : [0, 1, 2, 3, 4];
-  const top3 = pool.slice().sort((a, b) => counts[b] - counts[a]).slice(0, 3);
-  const col = top3[0] % 2 === 1 ? "GREEN" : "RED";
-
-  const pct = (w, t) => t ? (w * 100 / t).toFixed(1) + "% (" + w + "/" + t + ")" : "no data";
-  const regList = [
-    { k: "Chop/Flip", r: reg.chop }, { k: "Streak>=3", r: reg.streak }, { k: "Balanced", r: reg.norm }
-  ].filter(x => x.r.t >= 5).sort((a, b) => (b.r.w / b.r.t) - (a.r.w / a.r.t));
-  const bestReg = regList[0], worstReg = regList[regList.length - 1];
-  const curRegime = streak >= 3 ? "STREAK x" + streak : altRun >= 3 ? "CHOP x" + altRun : "BALANCED";
-
-  const misses = Object.values(ledgerMap || {}).filter(x => x && x.status === "MISS").slice(0, 3);
-  const missNote = misses.length
-    ? "Recent 91 misses: " + misses.map(m => m.period.slice(-4) + " (" + m.call + "→" + m.actualSize + ")").join(", ") + " — shifted weight to " + best.name + "."
-    : "Weakest model: " + worst.name + " (" + (worst.acc * 100).toFixed(1) + "%) — boosted " + best.name + " (L15: " + Math.round(best.l15Acc * 100) + "%).";
-
-  const story =
-    "<b>1. 91 Pass/Fail Map (" + n + " rounds):</b> " +
-    (bestReg ? "Strongest in <b>" + bestReg.k + "</b> " + pct(bestReg.r.w, bestReg.r.t) : "Collecting regime data") +
-    (worstReg && worstReg !== bestReg ? " · Weakest in <b>" + worstReg.k + "</b> " + pct(worstReg.r.w, worstReg.r.t) : "") + ".<br>" +
-    "<b>2. Self-Correction:</b> " + missNote + "<br>" +
-    "<b>3. Next Call (" + call + " · #" + top3.join(",") + "):</b> Mode <b>" + curRegime + "</b> · Top <b>" + best.name + "</b> (" + (best.acc * 100).toFixed(1) + "%), AI (" + (aiProb * 100).toFixed(0) + "% BIG)" +
-    (patTot ? ", Pattern-4 [" + pKey + "] (" + patBig + "/" + patTot + " BIG)" : "") + " → <b>" + call + "</b>.";
-
-  return {
-    call, highEdge, top3, col, models, regime: curRegime, story,
-    patNote: "Pattern-4 [" + pKey + "]: " + (patTot ? (patBig + "/" + patTot + " BIG") : "0 exact hits"),
-    aiNote: "Logistic AI: " + (aiProb * 100).toFixed(1) + "% BIG",
-    note: "91 History: " + n + " rounds · #1 " + best.name + " " + (best.acc * 100).toFixed(1) + "% (L15: " + Math.round(best.l15Acc * 100) + "%)"
-  };
-}
-
-function settleOwnLedger(tfKey, merged, sig, nextP, liveOk) {
-  const all = readJson(LEDGER_KEY, {});
-  const map = all[tfKey] && typeof all[tfKey] === "object" ? all[tfKey] : {};
-  const byP = new Map(merged.map(r => [r.period, r]));
-
-  for (const [p, entry] of Object.entries(map)) {
-    if (!entry || entry.status !== "PENDING") continue;
-    const actual = byP.get(p);
-    if (actual) {
-      entry.actualNumber = actual.number;
-      entry.actualSize = actual.size;
-      entry.status = entry.call === actual.size ? "MATCH" : "MISS";
-      entry.top3Hit = Array.isArray(entry.top3) && entry.top3.includes(actual.number);
-    } else if (merged.length && (BigInt(merged[0].period) - BigInt(p)) > 60n) {
-      entry.status = "EXPIRED";
-    }
-  }
-
-  if (liveOk && nextP && (sig.call === "BIG" || sig.call === "SMALL") && !map[nextP]) {
-    map[nextP] = {
-      period: nextP, call: sig.call, top3: sig.top3, col: sig.col,
-      highEdge: sig.highEdge, status: "PENDING", createdAt: Date.now()
-    };
-  }
-
-  const keys = Object.keys(map).sort((a, b) => (BigInt(a) < BigInt(b) ? 1 : -1)).slice(0, 300);
-  const trimmed = {};
-  for (const k of keys) trimmed[k] = map[k];
-  all[tfKey] = trimmed;
-  writeJson(LEDGER_KEY, all);
-  return trimmed;
-}
-
-function dotBg(n) {
-  if (n === 0) return "linear-gradient(135deg,#ef4444 50%,#a855f7 50%)";
-  if (n === 5) return "linear-gradient(135deg,#10b981 50%,#a855f7 50%)";
-  return n % 2 === 0 ? "#ef4444" : "#10b981";
-}
-
-function render() {
-  const s = state[tf];
-  const merged = s.rows;
-  const liveOk = s.meta && s.meta.stale === false && s.meta.live === true;
-  const fp = document.getElementById("feedPill");
-  fp.textContent = liveOk ? ("LIVE · " + (s.meta.ageMinutes ?? 0) + "m") : (merged.length ? "LOCAL READY" : "SYNC");
-  fp.className = "pill " + (liveOk ? "ok" : "err");
-
-  let ledger = readJson(LEDGER_KEY, {})[tf] || {};
-  if (merged.length) {
-    const latestP = BigInt(merged[0].period);
-    const nextP = (latestP + 1n).toString().padStart(merged[0].period.length, "0");
-    document.getElementById("nextPeriod").textContent = nextP;
-
-    const asc = merged.slice(0, 1000).reverse();
-    const sig = run24hHardcoreAI(asc, ledger);
-    ledger = settleOwnLedger(tf, merged, sig, nextP, liveOk);
-
-    const bsEl = document.getElementById("sigBS");
-    bsEl.textContent = sig.call;
-    bsEl.className = "val " + (sig.call === "BIG" ? "big" : sig.call === "SMALL" ? "small" : "wait");
-    const eb = document.getElementById("edgeBadge");
-    eb.textContent = sig.highEdge ? "HIGH EDGE (z>=1.64)" : "ADAPTIVE AI CALL";
-    eb.className = "edge " + (sig.highEdge ? "hi" : "lo");
-
-    document.getElementById("sigTop3").textContent = sig.top3.join(" · ");
-    document.getElementById("sigCol").textContent = sig.col;
-    document.getElementById("sigMeta").textContent = sig.note;
-    document.getElementById("aiRegimePill").textContent = sig.regime;
-    document.getElementById("aiRegimePill").className = "pill ok";
-    document.getElementById("aiStoryBox").innerHTML = sig.story;
-    document.getElementById("extraEngines").textContent = sig.patNote + " · " + sig.aiNote;
-    lastCopied = "91 AI (" + tf.toUpperCase() + ") | Period: " + nextP + " | Call: " + sig.call + " | Top-3: " + sig.top3.join(",") + " | " + sig.col;
-
-    document.getElementById("modelRows").innerHTML = sig.models.map((m, idx) => {
-      const cls = m.status === "EDGE" ? "big" : m.status === "WEAK" ? "small" : "";
-      return '<tr><td>' + (idx + 1) + '</td><td><b>' + m.name + '</b></td><td>' + (m.next ? "BIG" : "SMALL") + '</td><td>' +
-        (m.acc * 100).toFixed(1) + '%</td><td>' + Math.round(m.l15Acc * 100) + '%</td><td>' + m.z.toFixed(2) +
-        '</td><td class="' + cls + '">' + m.status + '</td></tr>';
-    }).join("");
-  }
-
-  let myW = 0, myL = 0, myT3 = 0;
-  for (const row of Object.values(ledger)) {
-    if (row.status === "MATCH") myW++;
-    else if (row.status === "MISS") myL++;
-    if (row.top3Hit) myT3++;
-  }
-  document.getElementById("myWin").textContent = myW;
-  document.getElementById("myLoss").textContent = myL;
-  document.getElementById("myRate").textContent = (myW + myL) ? ((myW * 100 / (myW + myL)).toFixed(1) + "%") : "0.0%";
-  document.getElementById("myTop3").textContent = myT3;
-
-  document.getElementById("recentDots").innerHTML = merged.slice(0, 14).map(r =>
-    '<span class="dot" style="background:' + dotBg(r.number) + '">' + r.number + '</span>'
-  ).join("");
-
-  document.getElementById("histCount").textContent = merged.length + " saved";
-  document.getElementById("histList").innerHTML = merged.slice(0, 30).map(r => {
-    const own = ledger[r.period];
-    const st = own ? (own.status === "MATCH" ? "PASS" : own.status === "MISS" ? "FAIL" : own.status === "PENDING" ? "ACTIVE" : "NO CALL") : "NO CALL";
-    const cls = st === "PASS" ? "pass" : st === "FAIL" ? "fail" : st === "ACTIVE" ? "act" : "nocall";
-    const tip = own ? ("91 AI: " + own.call + " · Actual: " + r.size) : "No 91 AI call recorded";
-    return '<div class="item" title="' + tip + '"><span class="mono">' + r.period + '</span><b>' + r.number + ' · ' + r.size +
-      '</b><span style="font-size:10px;color:#94a3b8">' + r.color + '</span><span class="badge ' + cls + '">' + st + '</span></div>';
-  }).join("");
-}
-
-async function fetchLive(targetTf, force) {
-  const s = state[targetTf];
-  if (s.busy) return;
-  s.busy = true;
-  try {
-    const res = await fetch(WORKER + "/?game=" + targetTf + "&ts=" + Date.now(), { cache: "no-store" });
-    if (res.ok) {
-      const d = await res.json();
-      s.meta = d.meta || null;
-      s.lastLiveAt = Date.now();
-      const fresh = normRows(d?.data?.list || d?.records || []);
-      if (fresh.length) s.rows = saveOwnHistory(targetTf, fresh);
-      if (targetTf === tf) render();
-    }
-  } catch (_) {} finally { s.busy = false; }
-
-  const now = Date.now();
-  if ((s.rows.length < 250 || force || now - s.archAt > 120000) && now - s.archAt > 15000) {
-    s.archAt = now;
-    fetch(FB + "/wingo_" + targetTf + ".json?orderBy=%22%24key%22&limitToLast=600", { cache: "no-store" })
-      .then(r => r.ok ? r.json() : null)
-      .then(d => {
-        if (d) {
-          s.rows = saveOwnHistory(targetTf, normRows(d));
-          if (targetTf === tf) render();
-        }
-      })
-      .catch(() => {});
+  }catch(_){}finally{state.busy[tf]=false;}
+  const now=Date.now();
+  if((state.history[tf].length<150||force||now-state.archAt[tf]>120000)&&now-state.archAt[tf]>15000){
+    state.archAt[tf]=now;
+    fetch(FB+"/wingo_"+tf+".json?orderBy=%22%24key%22&limitToLast=600",{cache:"no-store"})
+      .then(r=>r.ok?r.json():null)
+      .then(d=>{if(d){state.history[tf]=saveOwnHist(tf,normAsc(d));if(tf===state.tf)render();}})
+      .catch(()=>{});
   }
 }
 
-function setTf(next) {
-  tf = next;
-  document.getElementById("t30").className = "tab" + (tf === "30s" ? " on" : "");
-  document.getElementById("t1m").className = "tab" + (tf === "1m" ? " on" : "");
-  render();
-  fetchLive(tf);
+function tick(){
+  const tf=state.tf,iv=tf==="1m"?60000:30000,now=Date.now();
+  const rem=Math.ceil((iv-(now%iv))/1000);
+  const el=document.getElementById("timer");
+  el.textContent=rem+"s";el.className="timer"+(rem<=5?" warn":"");
+  const slot=Math.floor(now/iv),bk=tf+":"+slot;
+  if(state.sound&&rem===5&&state.lastBeep!==bk){state.lastBeep=bk;beep();}
+  if(slot>state.lastSlot[tf]){state.lastSlot[tf]=slot;[300,900,1800,3000,4500].forEach(ms=>setTimeout(()=>fetchLive(tf),ms));}
+  else if(now-state.lastLiveAt[tf]>8000){fetchLive(tf);}
 }
 
-function tick() {
-  const now = Date.now();
-  const iv = tf === "1m" ? 60000 : 30000;
-  const rem = Math.ceil((iv - (now % iv)) / 1000);
-  const el = document.getElementById("timer");
-  el.textContent = rem + "s";
-  el.className = "timer" + (rem <= 5 ? " warn" : "");
-  const slot = Math.floor(now / iv);
-  const bKey = tf + ":" + slot;
-  if (soundOn && rem === 5 && lastBeepKey !== bKey) { lastBeepKey = bKey; beep(); }
-  if (slot > state[tf].lastSlot) {
-    state[tf].lastSlot = slot;
-    [300, 900, 1800, 3000, 4500].forEach(ms => setTimeout(() => fetchLive(tf), ms));
-  } else if (now - state[tf].lastLiveAt > 8000) {
-    fetchLive(tf);
-  }
-}
-
-render();
-setInterval(() => { if (!document.hidden) tick(); }, 1000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden) { tick(); fetchLive(tf); } });
-tick();
-fetchLive("30s");
-fetchLive("1m");
+function setTf(tf){state.tf=tf;document.getElementById("t30").className="tab"+(tf==="30s"?" on":"");document.getElementById("t1m").className="tab"+(tf==="1m"?" on":"");render();fetchLive(tf);}
+function applyTheme(t){const d=t==="dark";document.body.classList.toggle("dark",d);const b=document.getElementById("themeBtn");if(b)b.textContent=d?"LIGHT":"DARK";writeJson("wingo91_theme",d?"dark":"light");}
+function toggleTheme(){applyTheme(document.body.classList.contains("dark")?"light":"dark");}
+applyTheme((()=>{try{return JSON.parse(localStorage.getItem("wingo91_theme")||'"light"');}catch(_){return"light";}})());
+render();setInterval(()=>{if(!document.hidden)tick();},1000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){tick();fetchLive(state.tf);}});
+tick();fetchLive("30s");fetchLive("1m");
 </script>
 </body>
 </html>

@@ -174,7 +174,7 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
   <div id="recentDots" class="dots"></div>
   <div class="topTable">
     <table>
-      <thead><tr><th>Period</th><th>No.</th><th>Size</th><th>Colour</th><th>91 Pred</th><th>Result</th></tr></thead>
+      <thead><tr><th>Period</th><th>No.</th><th>Size</th><th>Colour</th><th>91 Pred</th><th>Colour Pred</th><th>Result</th></tr></thead>
       <tbody id="topRows"></tbody>
     </table>
   </div>
@@ -192,6 +192,22 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
     <span id="topStratCall" class="chip">—</span>
   </div>
   <div id="sigMeta" class="meta">Loading instant local history & 60-strategy ensemble...</div>
+</div>
+
+<div class="card">
+  <div class="head"><span class="title">91 Colour Prediction</span><span id="colourModePill" class="pill">CLOUD + LOCAL</span></div>
+  <div class="siggrid">
+    <div class="sigbox"><div class="lbl">RED / GREEN</div><div id="colourBaseCall" class="val cy">—</div></div>
+    <div class="sigbox"><div class="lbl">VIOLET</div><div id="colourVioletCall" class="val pu">—</div></div>
+    <div class="sigbox"><div class="lbl">Colour Lean</div><div id="colourLean" class="val cy">—</div></div>
+  </div>
+  <div id="colourProbMeta" class="meta">Learning RED, GREEN and overlapping VIOLET outcomes from history…</div>
+  <div class="stats" style="margin-top:7px">
+    <div class="st"><span class="lbl">Colour Win</span><b id="colourWin" class="bigc">0</b></div>
+    <div class="st"><span class="lbl">Colour Loss</span><b id="colourLoss" class="smallc">0</b></div>
+    <div class="st"><span class="lbl">Colour Rate</span><b id="colourRate" class="cy">0.0%</b></div>
+    <div class="st"><span class="lbl">Violet Hits</span><b id="violetHits" class="pu">0/0</b></div>
+  </div>
 </div>
 
 <div class="card">
@@ -279,7 +295,7 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
 <script>
 const WORKER="https://quant-wingo-proxy.akingstar205.workers.dev";
 const FB91="https://fuck-u-1fd9c-default-rtdb.firebaseio.com/wingo91/history";
-const HIST_KEY="wingo91_hist_v1",LEDGER_KEY="wingo91_ledger_v1",LEARN_KEY="wingo91_selflearn_v1";
+const HIST_KEY="wingo91_hist_v1",LEDGER_KEY="wingo91_ledger_v1",COLOR_LEDGER_KEY="wingo91_color_ledger_v1",LEARN_KEY="wingo91_selflearn_v1";
 const STRATS=["Freq-50", "Freq-200", "Recency-20", "EMA-10", "Markov-1", "Markov-2", "Markov-3", "Streak-Follow", "MeanRev-3", "Alternation", "Digit-Mean", "Parity-Sync", "Hot-Cold", "Gap-Analysis", "Momentum-3", "Digit-Transition", "Alternation-2", "Last-Repeat", "Freq-Skew", "Digit-Pair-2", "Digit-Mod5", "Weighted-10", "Volatility", "Long-Reversion", "Bayesian-30", "Logistic-Trend", "Momentum-5", "Digit-Gap", "Odd-Bias", "Even-Bias", "Long-Streak-Break", "Regime-Switch-12", "Dragon-Break-4", "ZigZag-2x2", "Mirror-Digit", "ZScore-Revert-50", "KNN-Pattern-4", "KNN-Digit-3", "Perceptron-AI", "Naive-Bayes-AI", "Kalman-EMA", "Entropy-Gate", "Fourier-Cycle", "Sum-Mod3-AI", "Wilson-Trend", "Bollinger-Fade", "RSI-14-Momentum", "Digit-Entropy-Bias", "Fibonacci-Lag", "Double-Top-Pattern", "Streak-2-Break", "Streak-3-Follow", "Digit-Jump-Delta", "Zero-Five-Violet", "High-Low-Edge-09", "Odd-Even-Flip-3", "Window-8-Balance", "Window-15-Drift", "Repeat-Skip2-BS", "Multi-Horizon-Meta"];
 const N_STRAT=STRATS.length;
 
@@ -287,6 +303,8 @@ const readJson=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||"null");r
 const writeJson=(k,v)=>{try{localStorage.setItem(k,JSON.stringify(v));}catch(_){}};
 const sizeOf=n=>n>=5?"BIG":"SMALL";
 const colorOf=n=>n===0?"RED/VIOLET":n===5?"GREEN/VIOLET":n%2===0?"RED":"GREEN";
+const baseColorOf=n=>n%2===0?"RED":"GREEN";
+const isVioletOf=n=>n===0||n===5;
 
 function normAsc(raw){
   const map=new Map();
@@ -479,6 +497,42 @@ function settle91(tf,rows,p,liveOk){
   all[tf]=trimmed;writeJson(LEDGER_KEY,all);return trimmed;
 }
 
+function predictColourAt(rows,end){
+  if(end<5)return null;
+  const hist=rows.slice(0,end),lastBase=baseColorOf(hist[hist.length-1].number);
+  const rate=(fn,start)=>{let yes=1,total=2;for(let i=start;i<hist.length;i++){total++;if(fn(hist[i].number))yes++;}return yes/total;};
+  const allRed=rate(n=>baseColorOf(n)==="RED",0);
+  const r50=rate(n=>baseColorOf(n)==="RED",Math.max(0,end-50));
+  const r20=rate(n=>baseColorOf(n)==="RED",Math.max(0,end-20));
+  let trYes=1,trNo=1;
+  for(let i=Math.max(1,end-250);i<end;i++)if(baseColorOf(hist[i-1].number)===lastBase){if(baseColorOf(hist[i].number)==="RED")trYes++;else trNo++;}
+  const red=.20*allRed+.30*r50+.35*r20+.15*(trYes/(trYes+trNo));
+  const violetAll=rate(isVioletOf,0),violet50=rate(isVioletOf,Math.max(0,end-50)),violet20=rate(isVioletOf,Math.max(0,end-20));
+  const violet=.25*violetAll+.35*violet50+.40*violet20;
+  return {base:red>=.5?"RED":"GREEN",red,green:1-red,violet,violetCall:violet>=.20};
+}
+function settleColour91(tf,rows,p,liveOk){
+  const all=readJson(COLOR_LEDGER_KEY,{}),map=all[tf]&&typeof all[tf]==="object"?all[tf]:{};
+  const byP=new Map(rows.map(r=>[r.period,r]));
+  for(const[k,e]of Object.entries(map)){
+    if(!e||e.status!=="PENDING")continue;
+    const act=byP.get(k);
+    if(act){
+      e.actualBase=baseColorOf(act.number);e.actualViolet=isVioletOf(act.number);
+      e.baseStatus=e.baseCall===e.actualBase?"MATCH":"MISS";
+      e.violetStatus=e.violetCall===e.actualViolet?"MATCH":"MISS";
+      e.status=e.baseStatus;
+    }else if(rows.length&&(BigInt(rows[rows.length-1].period)-BigInt(k))>60n)e.status="EXPIRED";
+  }
+  if(liveOk&&p&&rows.length){
+    const nextP=String(BigInt(rows[rows.length-1].period)+1n);
+    if(!map[nextP])map[nextP]={period:nextP,baseCall:p.base,violetCall:p.violetCall,redProb:p.red,greenProb:p.green,violetProb:p.violet,status:"PENDING"};
+  }
+  const keys=Object.keys(map).sort((a,b)=>(BigInt(a)<BigInt(b)?1:-1)).slice(0,300);
+  const trimmed={};for(const k of keys)trimmed[k]=map[k];
+  all[tf]=trimmed;writeJson(COLOR_LEDGER_KEY,all);return trimmed;
+}
+
 function activeRows(tf){
   const loc=state.history[tf]||[];
   if(state.mode==="cloud"&&state.cloudHist[tf]&&state.cloudHist[tf].length){
@@ -597,9 +651,17 @@ function render(){
   const cloudCount=(state.cloudHist[tf]||[]).length,localCount=(state.history[tf]||[]).length;document.getElementById("histCount").textContent=state.mode==="cloud"?("CLOUD "+cloudCount+" + LOCAL "+localCount+" = "+rows.length):("LOCAL · "+localCount);document.getElementById("histCount").title=state.mode==="cloud"?(("Firebase records: "+cloudCount+" · Device records: "+localCount+" · Merged unique rounds: "+rows.length+" · Status: "+state.cloudStatus[tf])+(state.cloudError[tf]?" · Error: "+state.cloudError[tf]:"")):"Saved on this device";
 
   const p=predictAt(rows,bits,rows.length,mem);
+  const pColour=predictColourAt(rows,rows.length);
   const ledger=settle91(mKey,rows,p,liveOk);
+  const colourLedger=settleColour91(mKey,rows,pColour,liveOk);
   let myW=0,myL=0,myT3=0;
   for(const r of Object.values(ledger)){if(r.status==="MATCH")myW++;else if(r.status==="MISS")myL++;if(r.top3Hit)myT3++;}
+  let colourW=0,colourL=0,violetW=0,violetN=0;
+  for(const r of Object.values(colourLedger)){if(r.baseStatus==="MATCH")colourW++;else if(r.baseStatus==="MISS")colourL++;if(r.violetStatus==="MATCH"||r.violetStatus==="MISS"){violetN++;if(r.violetStatus==="MATCH")violetW++;}}
+  document.getElementById("colourWin").textContent=colourW;
+  document.getElementById("colourLoss").textContent=colourL;
+  document.getElementById("colourRate").textContent=(colourW+colourL)?(colourW*100/(colourW+colourL)).toFixed(1)+"%":"0.0%";
+  document.getElementById("violetHits").textContent=violetW+"/"+violetN;
   document.getElementById("myWin").textContent=myW;
   document.getElementById("myLoss").textContent=myL;
   document.getElementById("myRate").textContent=(myW+myL)?((myW*100/(myW+myL)).toFixed(1)+"%"):"0.0%";
@@ -618,14 +680,15 @@ function render(){
     const pendingPeriod=String(BigInt(last.period)+1n);
     const pending=ledger[pendingPeriod];
     if(pending&&pending.status==="PENDING"){
-      topHtml+='<tr><td class="mono">'+pendingPeriod+'</td><td>—</td><td>'+pending.call+'</td><td>'+colorOf(pending.exact)+'</td><td>'+pending.call+' · '+pending.exact+'</td><td><span class="badge act">ACTIVE</span></td></tr>';
+      const cp=colourLedger[pendingPeriod];
+      topHtml+='<tr><td class="mono">'+pendingPeriod+'</td><td>—</td><td>'+pending.call+'</td><td>'+colorOf(pending.exact)+'</td><td>'+pending.call+' · '+pending.exact+'</td><td>'+(cp?(cp.baseCall+(cp.violetCall?" + VIOLET":"")):"—")+'</td><td><span class="badge act">ACTIVE</span></td></tr>';
     }
     for(let i=rows.length-1;i>=Math.max(0,rows.length-12);i--){
-      const r=rows[i],own=ledger[r.period];
+      const r=rows[i],own=ledger[r.period],cOwn=colourLedger[r.period];
       const pred=own?own.call:"—";
       const res=own?(own.status==="MATCH"?"PASS":own.status==="MISS"?"FAIL":own.status==="PENDING"?"ACTIVE":"NO CALL"):"NO CALL";
       const cls=res==="PASS"?"pass":res==="FAIL"?"fail":res==="ACTIVE"?"act":"nocall";
-      topHtml+='<tr><td class="mono">'+r.period+'</td><td><b>'+r.number+'</b></td><td>'+sizeOf(r.number)+'</td><td>'+colorOf(r.number)+'</td><td>'+pred+'</td><td><span class="badge '+cls+'">'+res+'</span></td></tr>';
+      topHtml+='<tr><td class="mono">'+r.period+'</td><td><b>'+r.number+'</b></td><td>'+sizeOf(r.number)+'</td><td>'+colorOf(r.number)+'</td><td>'+pred+'</td><td>'+(cOwn?(cOwn.baseCall+(cOwn.violetCall?" + VIOLET":"")):"—")+'</td><td><span class="badge '+cls+'">'+res+'</span></td></tr>';
     }
     document.getElementById("topRows").innerHTML=topHtml;
   }
@@ -634,13 +697,21 @@ function render(){
   document.getElementById("heroPredNum").textContent=p.exact;
   if(last)document.getElementById("heroPredPeriod").textContent="PERIOD "+String(BigInt(last.period)+1n);
   const hsz=document.getElementById("heroPredSize");hsz.textContent=p.call;hsz.className="chip "+(p.call==="BIG"?"big":"small");
-  const hco=document.getElementById("heroPredColor");hco.textContent=colorOf(p.exact);hco.className="chip "+(p.exact===0||p.exact===5?"violet":p.exact%2===0?"small":"big");
+  const hco=document.getElementById("heroPredColor");hco.textContent=pColour?(pColour.base+(pColour.violetCall?" + VIOLET":"")):colorOf(p.exact);hco.className="chip "+(pColour&&pColour.violetCall?"violet":pColour&&pColour.base==="RED"?"small":"big");
   document.getElementById("heroPredParity").textContent=p.exact%2===0?"EVEN":"ODD";
 
   document.getElementById("sigBS").textContent=p.call;
   document.getElementById("sigBS").className="val "+(p.call==="BIG"?"bigc":"smallc");
   document.getElementById("sigDigit").textContent=p.exact;
   document.getElementById("sigTop3").textContent=p.top3.join(" · ");
+  if(pColour){
+    document.getElementById("colourBaseCall").textContent=pColour.base;
+    document.getElementById("colourBaseCall").className="val "+(pColour.base==="RED"?"smallc":"bigc");
+    document.getElementById("colourVioletCall").textContent=pColour.violetCall?"VIOLET":"NO";
+    document.getElementById("colourVioletCall").className="val "+(pColour.violetCall?"pu":"cy");
+    document.getElementById("colourLean").textContent=(Math.max(pColour.red,pColour.green)*100).toFixed(1)+"%";
+    document.getElementById("colourProbMeta").textContent="RED "+(pColour.red*100).toFixed(1)+"% · GREEN "+(pColour.green*100).toFixed(1)+"% · VIOLET "+(pColour.violet*100).toFixed(1)+"% · Separate colour model trained on "+rows.length+(state.mode==="cloud"?" merged cloud + local rounds":" local rounds")+". Violet overlaps RED on 0 and GREEN on 5.";
+  }
   const eb=document.getElementById("edgeBadge");
   eb.textContent="MODEL LEAN "+(p.conf*100).toFixed(0)+"%";
   eb.className="pill"+(p.conf>=.55?" ok":"");
@@ -710,7 +781,7 @@ function render(){
   const bestId=mem.hits.map((h,id)=>({id,a:(h+1)/(h+mem.misses[id]+2)})).sort((a,b)=>b.a-a.a)[0];
   const misses=Object.values(ledger).filter(x=>x&&x.status==="MISS").slice(0,2);
   const mNote=misses.length?"Recent 91 misses: "+misses.map(x=>x.period.slice(-4)+" ("+x.call+"→"+sizeOf(x.actual)+")").join(", ")+".":"";
-  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+".<br><b>2. 60-strategy ensemble:</b> Best learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" rounds). Combined call: <b>"+p.call+"</b>, Exact <b>"+p.exact+"</b> (Top-3: "+p.top3.join(",")+").<br><b>3. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight.";
+  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+".<br><b>2. 60-strategy ensemble:</b> Best learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" rounds). Combined call: <b>"+p.call+"</b>, Exact <b>"+p.exact+"</b> (Top-3: "+p.top3.join(",")+").<br><b>3. Colour model:</b> <b>"+(pColour?pColour.base:"—")+"</b> · Violet "+(pColour?(pColour.violet*100).toFixed(1):"—")+"%. Colour accuracy is tracked separately.<br><b>4. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight.";
 }
 
 function sNow(){return Date.now()+(state.clockOffset||0);}

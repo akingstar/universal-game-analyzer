@@ -2297,6 +2297,8 @@ function test91WalkForwardAudit() {
   assert.match(match[1], /const initialMode=savedModeV2==="local"\?"local":"cloud"/, "91 must default to cloud-backed history so model training does not silently use a tiny device-only sample");
   assert.match(match[1], /localStorage\.setItem\("wingo91_mode_v2",state\.mode\)/, "91 must persist an explicit user-selected history source after migration");
   assert.match(match[1], /const historyReady=state\.mode!=="cloud"\|\|state\.cloudReady\[tf\];[\s\S]{0,180}historyReady\?updateLearning\(rows,bits,mKey\):loadMem\(mKey\)/, "91 must not seed cloud self-learning from the small local cache before Firebase history is ready");
+  assert.match(match[1], /function marketRegimeAt\(bits,end\)/, "Self-learning must classify the current market regime using past results only");
+  assert.match(match[1], /contextIndices\.push\(j\)[\s\S]{0,260}contextBlend=liveLearning&&contextN>=12\?Math\.min\(\.25,contextN\/\(contextN\+36\)\*\.25\):0/, "Adaptive strategy weights must use a support-gated, shrinkage-weighted same-regime history");
   assert.match(match[1], /function streakRegimeAt\(bits,end\)/,
     "91 must include a past-only streak continuation model for BIG/SMALL regime changes");
   assert.match(match[1], /streakModel\.weight/,

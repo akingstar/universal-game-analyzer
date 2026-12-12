@@ -13,9 +13,9 @@
     <meta property="og:description" content="Free browser-based Wingo live history and actual result tracker.">
     <meta property="og:url" content="https://akingstar.github.io/universal-game-analyzer/">
     <meta name="twitter:card" content="summary">
-    <script defer src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4"></script>
-    <style>
-        @import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap');
+    <script defer src="https://cdn.jsdelivr.net/npm/@tailwindcss/browser@4.1.11"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;700&display=swap">
+<style>
         body { font-family: 'Plus Jakarta Sans', sans-serif; background: radial-gradient(960px 560px at 85% -10%, rgba(16,185,129,.18), transparent 60%), radial-gradient(760px 460px at -10% 110%, rgba(34,211,238,.13), transparent 55%), #020617; }
         .font-mono { font-family: 'JetBrains Mono', monospace; }
         .glass-card { background: linear-gradient(145deg, #0f172a, #020617); border-color: rgba(51, 65, 85, 0.65); box-shadow: 0 8px 24px -8px rgba(0, 0, 0, 0.65); }
@@ -238,15 +238,15 @@
             <div class="grid grid-cols-3 gap-2 sm:gap-3 items-center bg-slate-950/90 p-3 sm:p-4 rounded-2xl border border-slate-800">
                 <div>
                     <span class="text-[9px] uppercase text-slate-400 block">Next Round Signal</span>
-                    <div id="signalBox" class="text-xl sm:text-2xl font-black text-amber-400">BIG · 50.0% · PRIOR EST.</div>
+                    <div id="signalBox" class="text-xl sm:text-2xl font-black text-amber-400">— · NO DATA</div>
                 </div>
                 <div>
                     <span class="text-[9px] uppercase text-slate-400 block">Predicted Number</span>
-                    <div id="numberSignal" class="text-2xl sm:text-3xl font-black text-cyan-400">0 · 10.0% · PRIOR EST.</div>
+                    <div id="numberSignal" class="text-2xl sm:text-3xl font-black text-cyan-400">— · NO DATA</div>
                 </div>
                 <div>
                     <span class="text-[9px] uppercase text-slate-400 block">Predicted Colour</span>
-                    <div id="colorSignal" class="text-xs font-black text-purple-400">GREEN · 50.0% · PRIOR EST.</div>
+                    <div id="colorSignal" class="text-xs font-black text-purple-400">— · NO DATA</div>
                 </div>
             </div>
             <div id="crowdConsensusPanel" class="mt-3" aria-live="polite">
@@ -286,8 +286,7 @@
             <p id="backtestDetail" class="text-[10px] leading-relaxed text-slate-400 mt-2 p-3 rounded-xl bg-slate-950/70 border border-slate-800 text-left">
                 Historical wins/losses calculating...
             </p>
-            <p id="strategyLab" class="hidden" aria-live="polite"
-                class="text-[10px] leading-relaxed text-teal-300 mt-2 p-3 rounded-xl bg-slate-950/70 border border-teal-900 text-left">
+            <p id="strategyLab" class="hidden text-[10px] leading-relaxed text-teal-300 mt-2 p-3 rounded-xl bg-slate-950/70 border border-teal-900 text-left" aria-live="polite">
                 Walk-forward strategy comparison calculating...
             </p>
             <p id="moneyFlowStatus" class="text-[10px] leading-relaxed text-amber-300 mt-2 p-3 rounded-xl bg-amber-500/5 border border-amber-500/10 text-left">
@@ -376,9 +375,9 @@
             </section>
     </main>
 
-    <script src="strategy-prediction-history.js?v=20261209-reset1"></script>
-    <script src="strategy-algorithms.js?v=20261209-registry1"></script>
-    <script src="pattern-match.js?v=20261209-cloudsync2"></script>
-    <script src="app.js?v=20261210-bsexplain1"></script>
-<script src="/universal-game-analyzer/pwa.js?v=20261210-bsexplain1" defer></script></body>
+    <script defer src="strategy-prediction-history.js?v=20261209-reset1"></script>
+    <script defer src="strategy-algorithms.js?v=20261209-registry1"></script>
+    <script defer src="pattern-match.js?v=20261209-cloudsync2"></script>
+    <script defer src="app.js?v=20261210-bsexplain1"></script>
+<script src="pwa.js?v=20261210-bsexplain1" defer></script></body>
 </html>

@@ -1,0 +1,27 @@
+{
+  "result": {
+    "created_on": "2026-12-02T00:09:21.437923Z",
+    "modified_on": "2026-12-07T04:12:43.204909Z",
+    "id": "quant-wingo-proxy",
+    "tag": "7708d81f020b468e80025616478ccbe8",
+    "entry_point": "wingo-worker.js",
+    "tags": [],
+    "deployment_id": "e811d282b79547ddba0d7157fccd2ab1",
+    "tail_consumers": null,
+    "logpush": false,
+    "has_assets": false,
+    "has_modules": true,
+    "etag": "d5d645090f33bf7b314e801878b7a9e6168f11e0233521c194f0a1eacf1b4f3a",
+    "handlers": [
+      "fetch",
+      "scheduled"
+    ],
+    "last_deployed_from": "api",
+    "compatibility_date": "2026-12-02",
+    "usage_model": "standard",
+    "startup_time_ms": 0
+  },
+  "success": true,
+  "errors": [],
+  "messages": []
+}

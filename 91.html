@@ -459,6 +459,9 @@ function loadMem(tf){
   if(!Array.isArray(old.misses)||old.misses.length!==N_STRAT)old.misses=new Array(N_STRAT).fill(0);
   if(!Array.isArray(old.recent)||old.recent.length!==N_STRAT)old.recent=Array.from({length:N_STRAT},()=>[]);
   old.recent=old.recent.map(x=>Array.isArray(x)?x.filter(v=>v===0||v===1).slice(-200):[]);
+  old.patternRecent=Array.isArray(old.patternRecent)?old.patternRecent.filter(v=>v===0||v===1).slice(-100):[];
+  old.patternHits=Number(old.patternHits)||0;old.patternMisses=Number(old.patternMisses)||0;
+  old.patternVersion=Number(old.patternVersion)||0;old.patternLastPeriod=String(old.patternLastPeriod||"");
   return old;
 }
 function updateLearning(rows,bits,tf){

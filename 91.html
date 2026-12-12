@@ -197,6 +197,7 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
 <div class="card">
   <div class="head"><span class="title">Upcoming 3 Periods</span><span class="pill">FORECAST · NOT GUARANTEED</span></div>
   <div class="scroll"><table><thead><tr><th>Horizon</th><th>Period</th><th>Best digit</th><th>Top 3</th><th>B/S</th><th>Status</th></tr></thead><tbody id="next3Rows"><tr><td colspan="6">Waiting for verified live history…</td></tr></tbody></table></div>
+  <div class="meta" id="predictionCloudStatus">Prediction ledger: syncing when cloud mode is available.</div>
   <div class="meta">Each horizon is estimated separately. Period +2 and +3 use earlier model estimates as simulation inputs, so uncertainty increases with each step. Actual results settle the saved calls.</div>
 </div>
 
@@ -784,10 +785,10 @@ async function pushCloud91(tf,fresh){
 }
 async function syncForecastCloud(tf,key,ledger){
   if(!ledger||!Object.keys(ledger).length)return;
-  const slot=key,track=state.predSync[slot]||(state.predSync[slot]={busy:false,signature:"",status:"LOCAL",error:""});
+  const slot=key,track=state.predSync[slot]||(state.predSync[slot]={busy:false,signature:"",status:"LOCAL",error:"",lastAttempt:0});
   const signature=JSON.stringify(ledger);
-  if(track.busy||track.signature===signature)return;
-  track.busy=true;track.status="SYNCING";
+  if(track.busy||track.signature===signature||Date.now()-track.lastAttempt<15000)return;
+  track.busy=true;track.lastAttempt=Date.now();track.status="SYNCING";
   const url=FB91.slice(0,FB91.lastIndexOf("/history"))+"/predictions/"+encodeURIComponent(key)+".json";
   try{
     const get=await fetch(url,{cache:"no-store"});
@@ -893,6 +894,8 @@ function render(){
   const next3=forecastNext3(rows,bits,mem),next3Body=document.getElementById("next3Rows");
   if(next3Body)next3Body.innerHTML=next3.map((fc,i)=>{const period=String(BigInt(rows[rows.length-1].period)+BigInt(i+1));const saved=readJson(LEDGER_KEY,{}),entry=saved[tf]&&saved[tf][period],shown=entry||fc;const status=entry?(entry.status==="PENDING"?"PENDING":entry.status==="MATCH"?"HIT":entry.status==="MISS"?"MISS":entry.status):"PREVIEW";return '<tr><td>+'+(i+1)+'</td><td class="mono">'+period+'</td><td><b>'+shown.exact+'</b></td><td>'+(shown.top3||fc.top3).join(" · ")+'</td><td>'+shown.call+'</td><td>'+status+'</td></tr>';}).join("")||'<tr><td colspan="6">Not enough history</td></tr>';
   const ledger=settle91(mKey,rows,p,liveOk);
+  const predSync=state.predSync[mKey],predCloudEl=document.getElementById("predictionCloudStatus");
+  if(predCloudEl)predCloudEl.textContent="Prediction ledger cloud: "+(predSync?predSync.status:"LOCAL · waiting")+(predSync&&predSync.error?" · "+predSync.error:"");
   syncForecastCloud(tf,mKey,ledger);
   const colourLedger=settleColour91(mKey,rows,pColour,liveOk);
   let myW=0,myL=0,myT3=0;

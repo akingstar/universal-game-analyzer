@@ -2302,6 +2302,9 @@ function test91WalkForwardAudit() {
     "Pattern expert outcomes must be learned only after their target settles");
   assert.match(match[1], /pattern:rate\(x=>x.adaptive.pattern.call===/,
     "Pattern expert must be independently measured in walk-forward windows");
+  assert.match(match[1], /function forecastNext3\(rows,bits,mem\)/, "91 must generate three rolling future-period estimates");
+  assert.match(match[1], /forecasts\.forEach\(\(fc,index\)=>\{const target=String\(BigInt\(rows\[rows\.length-1\]\.period\)\+BigInt\(index\+1\)\)/, "Each forecast horizon must be saved against its own target period");
+  assert.match(match[1], /id="next3Rows"/, "91 must display the upcoming three period forecasts");
   assert.match(match[1], /function buildWalkForwardAudit\(rows,bits,limit=200\)/,
     "91 must expose a dedicated bounded walk-forward audit");
   assert.match(match[1], /warmStart=Math\.max\(5,start-200\)/,

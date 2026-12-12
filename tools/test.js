@@ -2437,7 +2437,7 @@ function test91PredictionModelNoFutureLeak() {
     stratCallAt:(rows,bits,i,id)=>((rows[i-1].number+id*3+i%5)%10)>=5?1:0
   };
   vm.runInNewContext(inline[1].slice(patternStart,patternEnd)+"\n"+
-    inline[1].slice(modelStart,modelEnd)+"\\nthis.predictAt=predictAt;",sandbox);
+    inline[1].slice(modelStart,modelEnd)+"\nthis.predictAt=predictAt;",sandbox);
   const rows=Array.from({length:320},(_,i)=>({period:String(i+1),number:(i*7+Math.floor(i/9)*3)%10}));
   const bits=rows.map(x=>x.number>=5?1:0),mem={
     hits:Array(n).fill(24),misses:Array(n).fill(16),

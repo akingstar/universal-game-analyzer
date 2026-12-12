@@ -31,7 +31,10 @@ body{min-height:100vh;background-color:var(--bg);background-image:linear-gradien
 .pill{font-size:8.5px;font-weight:800;letter-spacing:.5px;padding:4px 7px;border-radius:3px;background:#f5f0e4;border:1px solid #d9d1bf;color:#6b6456;text-transform:uppercase}
 .pill.ok{color:#0e5b39;border-color:#94c7ad;background:#e6f3eb}
 .main{display:grid;grid-template-columns:1fr auto;gap:12px;align-items:start}
-.bigNum{font-size:76px;font-weight:850;line-height:.82;letter-spacing:-4px;color:#16130f}
+.bigNum{font-size:62px;font-weight:850;line-height:.85;letter-spacing:-3px;color:#16130f}
+.predHero{padding-left:12px;border-left:1px dashed #cfc7b6}
+body.dark .predHero{border-left-color:#2b3946}
+.predNum{font-size:62px;font-weight:850;line-height:.85;letter-spacing:-3px;color:var(--cyan)}
 .period{font-size:10px;color:#837b6b;margin-top:5px;font-family:ui-monospace,monospace}
 .chips{display:flex;gap:5px;flex-wrap:wrap;margin-top:8px}
 .chip{font-size:8.5px;font-weight:800;padding:4px 7px;border-radius:3px;background:#f5f0e4;border:1px solid #ddd5c5;color:#6f6858;text-transform:uppercase}
@@ -135,7 +138,7 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
 
 <div class="card hero">
   <div class="head"><span class="title">Latest Result</span><span id="feedPill" class="pill">SYNC</span></div>
-  <div class="main">
+  <div class="main" style="gap:10px;align-items:flex-start">
     <div>
       <div id="lastNumber" class="bigNum">—</div>
       <div id="lastPeriod" class="period">PERIOD —</div>
@@ -143,6 +146,15 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
         <span id="lastSize" class="chip">—</span>
         <span id="lastColor" class="chip">—</span>
         <span id="lastParity" class="chip">—</span>
+      </div>
+    </div>
+    <div class="predHero">
+      <div class="lbl">91 Pred</div>
+      <div id="heroPredNum" class="predNum">—</div>
+      <div id="heroPredPeriod" class="period">NEXT —</div>
+      <div class="chips">
+        <span id="heroPredSize" class="chip">—</span>
+        <span id="heroPredColor" class="chip">—</span>
       </div>
     </div>
     <div class="timerbox">
@@ -385,9 +397,9 @@ function settle91(tf,rows,p,liveOk){
 function render(){
   const tf=state.tf,rows=state.history[tf],bits=rows.map(r=>r.number>=5?1:0);
   const mem=updateLearning(rows,bits,tf);
-  const m=state.meta[tf],liveOk=Boolean(m&&m.stale===false&&m.live===true);
+  const m=state.meta[tf],liveOk=Boolean((m&&m.stale===false&&m.live===true)||(state.lastLiveAt[tf]&&Date.now()-state.lastLiveAt[tf]<25000));
   const fp=document.getElementById("feedPill");
-  fp.textContent=liveOk?("LIVE · "+(m.ageMinutes??0)+"m"):(rows.length?"LOCAL":"SYNC");
+  fp.textContent=liveOk?(m&&m.ageMinutes!=null?("LIVE · "+m.ageMinutes+"m"):"LIVE · FAST"):(rows.length?"LOCAL":"SYNC");
   fp.className="pill"+(liveOk?" ok":"");
   document.getElementById("histCount").textContent=rows.length+" saved";
 
@@ -420,6 +432,11 @@ function render(){
     document.getElementById("topRows").innerHTML=topHtml;
   }
   if(!p)return;
+
+  document.getElementById("heroPredNum").textContent=p.exact;
+  if(last)document.getElementById("heroPredPeriod").textContent="NEXT "+String(BigInt(last.period)+1n).slice(-4);
+  const hsz=document.getElementById("heroPredSize");hsz.textContent=p.call;hsz.className="chip "+(p.call==="BIG"?"big":"small");
+  const hco=document.getElementById("heroPredColor");hco.textContent=colorOf(p.exact);hco.className="chip "+(p.exact===0||p.exact===5?"violet":p.exact%2===0?"small":"big");
 
   document.getElementById("sigBS").textContent=p.call;
   document.getElementById("sigBS").className="val "+(p.call==="BIG"?"bigc":"smallc");

@@ -2393,6 +2393,34 @@ function test91StreakRegimeNoFutureLeak() {
   assert.ok(first.run>=2&&first.weight>=0&&first.weight<=.18);
 }
 
+function test91ColourModelNoFutureLeak() {
+  const html=fs.readFileSync(path.join(root,"91.html"),"utf8");
+  const inline=html.match(/<script>([\\s\\S]*?)<\\/script>/);
+  assert.ok(inline,"91 inline engine must exist");
+  const start=inline[1].indexOf("function predictColourAt(");
+  const end=inline[1].indexOf("\\nfunction settleColour91(",start);
+  assert.ok(start>=0&&end>start,"Colour model helper boundaries must exist");
+  const sandbox={Math,
+    baseColorOf:n=>n===0||n%2===0?"RED":"GREEN",
+    isVioletOf:n=>n===0||n===5,
+    colorOf:n=>n===0?"RED/VIOLET":n===5?"GREEN/VIOLET":n%2===0?"RED":"GREEN",
+    sizeOf:n=>n>=5?"BIG":"SMALL"
+  };
+  vm.runInNewContext(inline[1].slice(start,end)+"\\nthis.predictColourAt=predictColourAt;",sandbox);
+  const nonViolet=Array.from({length:240},(_,i)=>({period:String(i+1),number:1}));
+  const noViolet=sandbox.predictColourAt(nonViolet,nonViolet.length);
+  assert.strictEqual(noViolet.violetCall,false,"A low Violet base rate must not trigger a Violet prediction");
+  const violet=Array.from({length:240},(_,i)=>({period:String(i+1),number:i%2?5:0}));
+  const highViolet=sandbox.predictColourAt(violet,violet.length);
+  assert.strictEqual(highViolet.violetCall,true,"A strong Violet estimate should remain eligible for a Violet prediction");
+  const cutoff=180;
+  const changed=nonViolet.map((x,i)=>i<cutoff?x:{period:x.period,number:0});
+  const before=sandbox.predictColourAt(nonViolet,cutoff);
+  const after=sandbox.predictColourAt(changed,cutoff);
+  assert.strictEqual(before.violet,after.violet,"Colour prediction must not inspect future results");
+  assert.strictEqual(before.red,after.red,"RED/GREEN prediction must not inspect future results");
+}
+
 function test91PatternFusionNoFutureLeak() {
   const html = fs.readFileSync(path.join(root, "91.html"), "utf8");
   const inline = html.match(/<script>([\s\S]*?)<\/script>/);
@@ -2433,6 +2461,7 @@ testIndexedDbStrategyHistory().then(() => {
   test91WalkForwardAudit();
   test91PatternFusionNoFutureLeak();
   test91StreakRegimeNoFutureLeak();
+  test91ColourModelNoFutureLeak();
   console.log("IndexedDB strategy history regression tests passed.");
   console.log("Strategy algorithm, pattern match, cloud retention, B/S UI and 91 walk-forward audit tests passed.");
 }).catch(error => {

@@ -1058,22 +1058,33 @@ function selfCorrectFromLedger(ledger){
   if(!settled.length)return {shift:0,consecMiss:0,reason:""};
   let consecMiss=0;
   for(let i=settled.length-1;i>=0&&settled[i].status==="MISS";i--)consecMiss++;
+  if(consecMiss===0)return {shift:0,consecMiss:0,reason:""};
+  const last=settled[settled.length-1];
   const recent=settled.slice(-6);
   let missBig=0,missSmall=0;
   for(const e of recent){if(e.status==="MISS"){if(e.call==="BIG")missBig++;else missSmall++;}}
   let shift=0,reason="";
-  if(consecMiss>=2||missBig>=3||missSmall>=3){
+  if(consecMiss===1){
+    shift=last.call==="BIG"?-.015:.015;
+    reason="Noticed miss ("+last.call+"→"+sizeOf(last.actual)+", "+(shift>0?"+":"")+(shift*100).toFixed(1)+"% adjust)";
+  }else{
     const net=missSmall-missBig;
-    if(net!==0){
-      shift=Math.max(-.10,Math.min(.10,net*.03));
-      reason="Self-Corrected ("+(consecMiss>=2?consecMiss+"x streak miss":"recent misses")+": "+(missBig>missSmall?"BIG→SMALL":"SMALL→BIG")+" trap, "+(shift>0?"+":"")+(shift*100).toFixed(1)+"%)";
-    }else if(consecMiss>=2){
-      reason="Caution ("+consecMiss+"x consecutive misses; raising skip threshold)";
-    }
+    shift=net!==0?Math.max(-.10,Math.min(.10,net*.03)):(last.call==="BIG"?-.04:.04);
+    reason="Self-Corrected ("+consecMiss+"x miss: "+(missBig>=missSmall?"BIG→SMALL":"SMALL→BIG")+" trap, "+(shift>0?"+":"")+(shift*100).toFixed(1)+"%)";
   }
   return {shift,consecMiss,reason};
 }
-
+function selfCorrectColour(cLedger){
+  const settled=Object.values(cLedger||{}).filter(e=>e&&(e.baseStatus==="MATCH"||e.baseStatus==="MISS")&&e.actualBase).sort((a,b)=>(BigInt(a.period)<BigInt(b.period)?-1:1));
+  if(!settled.length)return 0;
+  let cm=0;for(let i=settled.length-1;i>=0&&settled[i].baseStatus==="MISS";i--)cm++;
+  if(cm===0)return 0;
+  const last=settled[settled.length-1];
+  if(cm===1)return last.baseCall==="RED"?-.015:.015;
+  let mr=0,mg=0;
+  for(const e of settled.slice(-6)){if(e.baseStatus==="MISS"){if(e.baseCall==="RED")mr++;else mg++;}}
+  return Math.max(-.08,Math.min(.08,(mg-mr)*.025))||(last.baseCall==="RED"?-.03:.03);
+}
 function render(){
   const tf=state.tf,rows=activeRows(tf),bits=rows.map(r=>r.number>=5?1:0);
   const bL=document.getElementById("scLocal"),bC=document.getElementById("scCloud"),stT=document.getElementById("storyTitle");
@@ -1109,7 +1120,14 @@ function render(){
   fp.className="pill"+(liveOk?" ok":"");
   const cloudCount=(state.cloudHist[tf]||[]).length,localCount=(state.history[tf]||[]).length;document.getElementById("histCount").textContent=state.mode==="cloud"?("CLOUD "+cloudCount+" + LOCAL "+localCount+" = "+rows.length):("LOCAL · "+localCount);document.getElementById("histCount").title=state.mode==="cloud"?(("Firebase records: "+cloudCount+" · Device records: "+localCount+" · Merged unique rounds: "+rows.length+" · History: "+state.cloudStatus[tf])+(state.cloudError[tf]?" · Error: "+state.cloudError[tf]:"")):"Saved on this device";
 
-  const rawColour=predictColourAt(rows,rows.length),pColour=state.reverse?reverseColourPrediction(rawColour):rawColour;
+  const existingCLedger=(readJson(COLOR_LEDGER_KEY,{})[mKey])||{};
+  const cShift=selfCorrectColour(existingCLedger);
+  let rawColour=predictColourAt(rows,rows.length);
+  if(rawColour&&cShift!==0){
+    const adjRed=Math.max(.05,Math.min(.95,rawColour.red+cShift));
+    rawColour={...rawColour,red:adjRed,green:1-adjRed,base:adjRed>=.5?"RED":"GREEN"};
+  }
+  const pColour=state.reverse?reverseColourPrediction(rawColour):rawColour;
   const next3=forecastNext3(rows,bits,mem,adaptiveHasEvidence,state.reverse);
   const ledger=settle91(mKey,rows,p,liveOk,mem,adaptiveHasEvidence,state.reverse,next3);
   const next3Body=document.getElementById("next3Rows");

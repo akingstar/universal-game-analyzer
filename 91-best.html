@@ -949,7 +949,7 @@ async function syncForecastCloud(tf,key,ledger){
   }catch(err){
     track.status="ERROR";track.error=String(err&&err.message||err||"Prediction cloud sync failed");
     console.warn("91 prediction ledger cloud sync pending",key,track.error);
-  }finally{track.busy=false;}
+  }finally{track.busy=false;const el=document.getElementById("predictionCloudStatus");if(el&&tf===state.tf)el.textContent="Prediction ledger cloud: "+track.status+(track.error?" · "+track.error:"");}
 }
 function setMode(md){
   state.btCache=null;state.mode=md==="cloud"?"cloud":"local";

@@ -7847,7 +7847,7 @@ function renderStrategyEnsemblePanel() {
 
 /* __akPerfV1: open the site with ?perf=1 to see render timings on screen */
 (function () {
-    if (!/[?&]perf=1/.test(location.search)) return;
+    if (typeof location === "undefined" || typeof document === "undefined" || !/[?&]perf=1/.test(location.search)) return;
     const longs = [];
     try {
         new PerformanceObserver(list => {

@@ -2300,6 +2300,10 @@ function test91WalkForwardAudit() {
     "Strategy hit scoring must compare each call to its target outcome");
   assert.match(match[1], /auditWindowRows/);
   assert.match(match[1], /auditStrategyRows/);
+  assert.match(match[1], /if\(!map\.has\(kp\)\)map\.set\(kp,/,
+    "Duplicate period rows must be collapsed before prediction");
+  assert.match(match[1], /if\(!map\[nextP\]\)map\[nextP\]=/,
+    "Only one pending prediction may be recorded per target period");
 }
 
 testIndexedDbStrategyHistory().then(() => {

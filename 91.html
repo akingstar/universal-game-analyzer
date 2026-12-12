@@ -490,17 +490,29 @@ function render(){
   document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+".<br><b>2. 32-Strategy + Digit AI:</b> Best learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" rounds). Combined call: <b>"+p.call+"</b>, Exact <b>"+p.exact+"</b> (Top-3: "+p.top3.join(",")+").<br><b>3. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight.";
 }
 
+function sNow(){return Date.now()+(state.clockOffset||0);}
 async function fetchLive(tf,force){
-  if(state.busy[tf])return;state.busy[tf]=true;
+  if(state.busy[tf]){state.queued=state.queued||{};state.queued[tf]=true;return;}
+  state.busy[tf]=true;
   try{
-    const r=await fetch(WORKER+"/fast?game="+tf+"&ts="+Date.now(),{cache:"no-store"});
+    const t0=Date.now();
+    const r=await fetch(WORKER+"/fast?game="+tf+"&ts="+t0,{cache:"no-store"});
     if(r.ok){
+      const t1=Date.now();
+      const srv=Number(r.headers.get("X-Server-Now"))||Date.parse(r.headers.get("Date")||"");
+      if(Number.isFinite(srv)&&srv>0){
+        const off=Math.round(srv-(t0+t1)/2);
+        state.clockOffset=state.clockOffset?Math.round(state.clockOffset*0.4+off*0.6):off;
+      }
       const d=await r.json();state.meta[tf]=d.meta||null;state.lastLiveAt[tf]=Date.now();
       const fresh=normAsc(d?.data?.list||d?.records||[]);
       if(fresh.length)state.history[tf]=saveOwnHist(tf,fresh);
       if(tf===state.tf)render();
     }
-  }catch(_){}finally{state.busy[tf]=false;}
+  }catch(_){}finally{
+    state.busy[tf]=false;
+    if(state.queued&&state.queued[tf]){state.queued[tf]=false;setTimeout(()=>fetchLive(tf),120);}
+  }
   const now=Date.now();
   if((state.history[tf].length<40||force)&&now-state.archAt[tf]>15000){
     state.archAt[tf]=now;
@@ -512,7 +524,7 @@ async function fetchLive(tf,force){
 }
 
 function tick(){
-  const tf=state.tf,iv=tf==="1m"?60000:30000,now=Date.now();
+  const tf=state.tf,iv=tf==="1m"?60000:30000,now=sNow(),rawNow=Date.now();
   const rem=Math.ceil((iv-(now%iv))/1000);
   const el=document.getElementById("timer");
   el.textContent=rem+"s";el.className="timer"+(rem<=5?" warn":"");
@@ -521,11 +533,18 @@ function tick(){
   if(slot>state.lastSlot[tf]){
     state.lastSlot[tf]=slot;
     const prevP=state.history[tf].length?state.history[tf][state.history[tf].length-1].period:"";
-    let tries=0;
-    const poll=()=>{if(tries++>=7)return;const curP=state.history[tf].length?state.history[tf][state.history[tf].length-1].period:"";if(tries>1&&curP&&curP!==prevP)return;fetchLive(tf);setTimeout(poll,1000);};
-    setTimeout(poll,350);
+    const delays=[200,600,1100,1800,2600,3600,4800,6200,8000];
+    let idx=0;
+    const poll=()=>{
+      if(idx>=delays.length)return;
+      const curP=state.history[tf].length?state.history[tf][state.history[tf].length-1].period:"";
+      if(idx>0&&curP&&curP!==prevP)return;
+      fetchLive(tf);
+      setTimeout(poll,delays[idx++]);
+    };
+    setTimeout(poll,delays[idx++]);
   }
-  else if(now-state.lastLiveAt[tf]>8000){fetchLive(tf);}
+  else if(rawNow-state.lastLiveAt[tf]>(rem<=4||rem>=iv/1000-5?2500:4000)){fetchLive(tf);}
 }
 
 function setTf(tf){state.tf=tf;document.getElementById("t30").className="tab"+(tf==="30s"?" on":"");document.getElementById("t1m").className="tab"+(tf==="1m"?" on":"");render();fetchLive(tf);}

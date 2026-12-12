@@ -32,6 +32,8 @@ function responseHeaders() {
   return {
     "Access-Control-Allow-Origin": ALLOWED,
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+    "Access-Control-Expose-Headers": "X-Server-Now, Date",
+    "X-Server-Now": String(Date.now()),
     "Access-Control-Allow-Headers": "Content-Type, Cache-Control, Pragma, X-Firebase-ETag, If-Match, Authorization",
     "Cache-Control": "no-store"
   };

@@ -140,6 +140,7 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
   <div class="head"><span class="title">Latest Result</span><span id="feedPill" class="pill">SYNC</span></div>
   <div class="main" style="gap:10px;align-items:flex-start">
     <div>
+      <div class="lbl" style="margin-bottom:4px">Result</div>
       <div id="lastNumber" class="bigNum">—</div>
       <div id="lastPeriod" class="period">PERIOD —</div>
       <div class="chips">
@@ -149,12 +150,13 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
       </div>
     </div>
     <div class="predHero">
-      <div class="lbl">91 Pred</div>
-      <div id="heroPredNum" class="predNum">—</div>
-      <div id="heroPredPeriod" class="period">NEXT —</div>
+      <div class="lbl" style="margin-bottom:4px;color:var(--cyan)">91 Pred</div>
+      <div id="heroPredNum" class="bigNum" style="color:var(--cyan)">—</div>
+      <div id="heroPredPeriod" class="period">PERIOD —</div>
       <div class="chips">
         <span id="heroPredSize" class="chip">—</span>
         <span id="heroPredColor" class="chip">—</span>
+        <span id="heroPredParity" class="chip">—</span>
       </div>
     </div>
     <div class="timerbox">
@@ -487,9 +489,10 @@ function render(){
   if(!p)return;
 
   document.getElementById("heroPredNum").textContent=p.exact;
-  if(last)document.getElementById("heroPredPeriod").textContent="NEXT "+String(BigInt(last.period)+1n).slice(-4);
+  if(last)document.getElementById("heroPredPeriod").textContent="PERIOD "+String(BigInt(last.period)+1n);
   const hsz=document.getElementById("heroPredSize");hsz.textContent=p.call;hsz.className="chip "+(p.call==="BIG"?"big":"small");
   const hco=document.getElementById("heroPredColor");hco.textContent=colorOf(p.exact);hco.className="chip "+(p.exact===0||p.exact===5?"violet":p.exact%2===0?"small":"big");
+  document.getElementById("heroPredParity").textContent=p.exact%2===0?"EVEN":"ODD";
 
   document.getElementById("sigBS").textContent=p.call;
   document.getElementById("sigBS").className="val "+(p.call==="BIG"?"bigc":"smallc");

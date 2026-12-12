@@ -3,12 +3,12 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>91 Prediction · Advanced 24/7 Quant</title>
+<title>91 Prediction · Focused Quant Engine</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
-:root{--bg:#060b16;--card:#0d1526;--b:#1e293b;--tx:#f1f5f9;--mu:#94a3b8;--em:#10b981;--ro:#f43f5e;--cy:#22d3ee;--am:#fbbf24;--pu:#a855f7}
+:root{--bg:#050914;--card:#0c1424;--b:#1e293b;--tx:#f1f5f9;--mu:#94a3b8;--em:#10b981;--ro:#f43f5e;--cy:#22d3ee;--am:#fbbf24;--pu:#a855f7}
 *{box-sizing:border-box;margin:0;padding:0}
-body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:12px;max-width:560px;margin:0 auto;-webkit-tap-highlight-color:transparent}
+body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;padding:12px;max-width:540px;margin:0 auto;-webkit-tap-highlight-color:transparent}
 .row{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .card{background:var(--card);border:1px solid var(--b);border-radius:16px;padding:13px;margin-bottom:11px}
 .brand{font-size:18px;font-weight:900;letter-spacing:.4px;background:linear-gradient(90deg,#34d399,#22d3ee);-webkit-background-clip:text;-webkit-text-fill-color:transparent}
@@ -21,23 +21,18 @@ body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,Se
 .timer{font-size:28px;font-weight:900;font-variant-numeric:tabular-nums;color:var(--cy)}
 .timer.warn{color:var(--am)}
 .siggrid{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:8px;margin-top:10px}
-.sigbox{background:#091020;border:1px solid var(--b);border-radius:12px;padding:10px 6px;text-align:center}
+.sigbox{background:#080f1e;border:1px solid var(--b);border-radius:12px;padding:10px 6px;text-align:center}
 .lbl{font-size:10px;color:var(--mu);font-weight:700;text-transform:uppercase;margin-bottom:4px}
 .val{font-size:20px;font-weight:900}
 .big{color:var(--em)}.small{color:var(--ro)}.wait{color:var(--am)}.cy{color:var(--cy)}.pu{color:var(--pu)}
-.meta{font-size:11px;color:#cbd5e1;line-height:1.55;margin-top:10px;background:#091020;border-radius:10px;padding:9px 10px;border:1px solid #162238}
-.barwrap{height:7px;background:#1e293b;border-radius:999px;overflow:hidden;margin-top:8px;display:flex}
-.barbig{background:var(--em);height:100%}.barsml{background:var(--ro);height:100%}
+.meta{font-size:11px;color:#cbd5e1;line-height:1.55;margin-top:10px;background:#080f1e;border-radius:10px;padding:9px 10px;border:1px solid #162238}
 .stats{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;margin-top:8px}
-.st{background:#091020;border:1px solid var(--b);border-radius:10px;padding:8px 4px;text-align:center}
+.st{background:#080f1e;border:1px solid var(--b);border-radius:10px;padding:8px 4px;text-align:center}
 .st b{display:block;font-size:14px;margin-top:2px}
 .dots{display:flex;gap:5px;flex-wrap:wrap;margin-top:10px}
 .dot{width:23px;height:23px;border-radius:999px;display:inline-flex;align-items:center;justify-content:center;font-size:11px;font-weight:900;color:#fff}
-.digits{display:grid;grid-template-columns:repeat(5,1fr);gap:6px;margin-top:8px}
-.dig{background:#091020;border:1px solid var(--b);border-radius:9px;padding:6px 4px;text-align:center;font-size:11px}
-.dig.hot{border-color:rgba(16,185,129,.55);background:rgba(16,185,129,.08)}
 .list{display:flex;flex-direction:column;gap:6px;margin-top:8px}
-.item{display:grid;grid-template-columns:1.3fr auto auto auto;align-items:center;gap:8px;background:#091020;border:1px solid var(--b);border-radius:10px;padding:8px 10px;font-size:12px}
+.item{display:grid;grid-template-columns:1.3fr auto auto auto;align-items:center;gap:8px;background:#080f1e;border:1px solid var(--b);border-radius:10px;padding:8px 10px;font-size:12px}
 .mono{font-family:ui-monospace,SFMono-Regular,Menlo,monospace;font-size:11px;color:var(--mu)}
 .badge{font-size:10px;font-weight:800;padding:3px 7px;border-radius:7px}
 .pass{background:rgba(16,185,129,.15);color:#6ee7b7}.fail{background:rgba(244,63,94,.15);color:#fda4af}.nocall{background:rgba(148,163,184,.12);color:#94a3b8}
@@ -52,7 +47,7 @@ summary{cursor:pointer;font-size:11px;font-weight:800;color:var(--cy);list-style
 <div class="row" style="margin-bottom:11px">
   <div>
     <div class="brand">91 PREDICTION</div>
-    <div style="font-size:10px;color:#64748b">24/7 Advanced Quant · Fast Separate Mode</div>
+    <div style="font-size:10px;color:#64748b">Focused 10-Strategy Quant Engine</div>
   </div>
   <div class="row" style="gap:6px">
     <button id="sndBtn" class="btn" onclick="toggleSound()">Sound: OFF</button>
@@ -80,7 +75,7 @@ summary{cursor:pointer;font-size:11px;font-weight:800;color:var(--cy);list-style
 
   <div class="siggrid">
     <div class="sigbox">
-      <div class="lbl">B/S Signal</div>
+      <div class="lbl">Prediction</div>
       <div id="sigBS" class="val wait">WAIT</div>
     </div>
     <div class="sigbox">
@@ -93,44 +88,33 @@ summary{cursor:pointer;font-size:11px;font-weight:800;color:var(--cy);list-style
     </div>
   </div>
 
-  <div class="barwrap" title="Last 50 BIG vs SMALL split">
-    <div id="barBig" class="barbig" style="width:50%"></div>
-    <div id="barSml" class="barsml" style="width:50%"></div>
-  </div>
-  <div id="trendRow" class="row" style="margin-top:6px;font-size:10px;color:#94a3b8">
-    <span id="streakTxt">Streak: —</span>
-    <span id="splitTxt">L50: 50% B / 50% S</span>
-  </div>
-
-  <div id="sigMeta" class="meta">Loading live feed & 6-model walk-forward ensemble...</div>
+  <div id="sigMeta" class="meta">Loading live feed & ranking 10 strategies...</div>
   <div id="recentDots" class="dots"></div>
 </div>
 
 <div class="card">
-  <details>
-    <summary>▼ 6-MODEL WALK-FORWARD ENSEMBLE & HOT DIGITS (Tap to expand)</summary>
-    <div style="overflow-x:auto">
-      <table>
-        <thead><tr><th>Model</th><th>Call</th><th>Acc</th><th>Hits</th><th>z</th><th>Status</th></tr></thead>
-        <tbody id="modelRows"></tbody>
-      </table>
-    </div>
-    <div class="lbl" style="margin-top:10px">Digit Frequency (Last 100 Rounds)</div>
-    <div id="digitGrid" class="digits"></div>
-  </details>
-</div>
-
-<div class="card">
   <div class="row">
-    <span style="font-size:12px;font-weight:800;color:#e2e8f0">CLOUD LEDGER STATS</span>
+    <span style="font-size:12px;font-weight:800;color:#e2e8f0">PREDICTION ACCURACY</span>
     <span id="cloudPill" class="pill">SYNCING</span>
   </div>
   <div class="stats">
-    <div class="st"><span class="lbl">B/S Win</span><b id="bsWin" class="big">0</b></div>
-    <div class="st"><span class="lbl">B/S Loss</span><b id="bsLoss" class="small">0</b></div>
-    <div class="st"><span class="lbl">B/S Rate</span><b id="bsRate" class="cy">0.0%</b></div>
-    <div class="st"><span class="lbl">Num Win</span><b id="numWin" class="pu">0</b></div>
+    <div class="st"><span class="lbl">Cloud Win</span><b id="bsWin" class="big">0</b></div>
+    <div class="st"><span class="lbl">Cloud Loss</span><b id="bsLoss" class="small">0</b></div>
+    <div class="st"><span class="lbl">Cloud Rate</span><b id="bsRate" class="cy">0.0%</b></div>
+    <div class="st"><span class="lbl">Live Sess</span><b id="sessRate" class="pu">0/0</b></div>
   </div>
+</div>
+
+<div class="card">
+  <details>
+    <summary>▼ TOP 10 STRATEGIES RANKED LIVE (Tap to expand)</summary>
+    <div style="overflow-x:auto">
+      <table>
+        <thead><tr><th>#</th><th>Strategy</th><th>Call</th><th>Acc</th><th>Hits</th><th>z</th><th>Status</th></tr></thead>
+        <tbody id="modelRows"></tbody>
+      </table>
+    </div>
+  </details>
 </div>
 
 <div class="card">
@@ -141,18 +125,15 @@ summary{cursor:pointer;font-size:11px;font-weight:800;color:var(--cy);list-style
   <div id="histList" class="list"></div>
 </div>
 
-<div class="disc">WinGo draws are random. This tool computes walk-forward statistics on past results only and does not guarantee outcomes.</div>
+<div class="disc">WinGo draws are random. Strategies show historical walk-forward performance only and do not guarantee future outcomes.</div>
 
 <script>
 const WORKER = "https://quant-wingo-proxy.akingstar205.workers.dev";
 const FB = "https://fuck-u-1fd9c-default-rtdb.firebaseio.com/universal-game-analyzer/history";
-let tf = "30s";
-let soundOn = false;
-let lastBeepKey = "";
-let lastRenderedSig = "";
+let tf = "30s", soundOn = false, lastBeepKey = "", lastCopied = "";
 const state = {
-  "30s": { live: [], arch: [], archAt: 0, snap: null, snapAt: 0, meta: null, busy: false, lastSlot: -1 },
-  "1m":  { live: [], arch: [], archAt: 0, snap: null, snapAt: 0, meta: null, busy: false, lastSlot: -1 }
+  "30s": { live: [], arch: [], archAt: 0, snap: null, snapAt: 0, meta: null, busy: false, lastSlot: -1, calls: new Map() },
+  "1m":  { live: [], arch: [], archAt: 0, snap: null, snapAt: 0, meta: null, busy: false, lastSlot: -1, calls: new Map() }
 };
 
 function toggleSound() {
@@ -164,22 +145,18 @@ function toggleSound() {
 
 function beep() {
   try {
-    const Ctx = window.AudioContext || window.webkitAudioContext;
-    if (!Ctx) return;
-    const ctx = new Ctx();
-    const osc = ctx.createOscillator();
-    const g = ctx.createGain();
-    osc.frequency.value = 880;
-    g.gain.value = 0.06;
-    osc.connect(g); g.connect(ctx.destination);
-    osc.start();
+    const C = window.AudioContext || window.webkitAudioContext;
+    if (!C) return;
+    const ctx = new C(), osc = ctx.createOscillator(), g = ctx.createGain();
+    osc.frequency.value = 880; g.gain.value = 0.06;
+    osc.connect(g); g.connect(ctx.destination); osc.start();
     setTimeout(() => { osc.stop(); ctx.close(); }, 130);
   } catch (_) {}
 }
 
 function copySig() {
-  if (!lastRenderedSig) return;
-  navigator.clipboard?.writeText(lastRenderedSig).then(() => {
+  if (!lastCopied) return;
+  navigator.clipboard?.writeText(lastCopied).then(() => {
     const b = document.getElementById("copyBtn");
     b.textContent = "Copied!";
     setTimeout(() => { b.textContent = "Copy"; }, 1200);
@@ -194,8 +171,7 @@ function normRows(raw) {
     const p = String(r.period ?? r.issueNumber ?? r.issue ?? "").trim();
     const nStr = String(r.number ?? "").trim();
     if (!/^\d+$/.test(p) || !/^[0-9]$/.test(nStr)) continue;
-    const n = Number(nStr);
-    const kp = BigInt(p).toString();
+    const n = Number(nStr), kp = BigInt(p).toString();
     if (!map.has(kp)) {
       map.set(kp, {
         period: kp, number: n,
@@ -207,54 +183,52 @@ function normRows(raw) {
   return [...map.values()].sort((a, b) => (BigInt(a.period) < BigInt(b.period) ? 1 : -1));
 }
 
-function runEnsemble(ascRows) {
+function runTenStrategies(ascRows) {
   const n = ascRows.length;
-  if (n < 30) {
-    return { bs: "WAIT", gate: false, top3: ["—"], col: "—", models: [], counts: Array(10).fill(0),
-      note: "Need 30+ rounds for walk-forward validation (" + n + " loaded)." };
-  }
+  if (n < 30) return { bs: "WAIT", rawCall: "WAIT", top3: ["—"], col: "—", models: [], note: "Loading 30+ rounds (" + n + " ready)..." };
   const seq = ascRows.map(r => r.number >= 5 ? 1 : 0);
-  const models = [
+  const defs = [
     { name: "Freq-50", fn: i => { const w = seq.slice(Math.max(0, i - 50), i); let b = 0; for (const x of w) b += x; return b >= w.length / 2 ? 1 : 0; } },
+    { name: "Freq-100", fn: i => { const w = seq.slice(Math.max(0, i - 100), i); let b = 0; for (const x of w) b += x; return b >= w.length / 2 ? 1 : 0; } },
     { name: "Recency-20", fn: i => { let s = 0, w = 0, st = Math.max(0, i - 20); for (let k = st; k < i; k++) { const wt = k - st + 1; s += seq[k] * wt; w += wt; } return s >= w / 2 ? 1 : 0; } },
+    { name: "EMA-10", fn: i => { let ema = 0.5; const st = Math.max(0, i - 30); for (let k = st; k < i; k++) ema = 0.25 * seq[k] + 0.75 * ema; return ema >= 0.5 ? 1 : 0; } },
     { name: "Markov-1", fn: i => { const l = seq[i - 1]; let b = 0, t = 0; for (let k = 1; k < i; k++) if (seq[k - 1] === l) { b += seq[k]; t++; } return t ? (b >= t / 2 ? 1 : 0) : l; } },
     { name: "Markov-2", fn: i => { if (i < 3) return seq[i - 1]; const a = seq[i - 2], c = seq[i - 1]; let b = 0, t = 0; for (let k = 2; k < i; k++) if (seq[k - 2] === a && seq[k - 1] === c) { b += seq[k]; t++; } return t >= 3 ? (b >= t / 2 ? 1 : 0) : seq[i - 1]; } },
+    { name: "Markov-3", fn: i => { if (i < 4) return seq[i - 1]; const a = seq[i - 3], b1 = seq[i - 2], c = seq[i - 1]; let big = 0, tot = 0; for (let k = 3; k < i; k++) if (seq[k - 3] === a && seq[k - 2] === b1 && seq[k - 1] === c) { big += seq[k]; tot++; } return tot >= 3 ? (big >= tot / 2 ? 1 : 0) : c; } },
     { name: "MeanRev-3", fn: i => { let st = 1; for (let k = i - 2; k >= 0 && seq[k] === seq[i - 1]; k--) st++; return st >= 3 ? (1 - seq[i - 1]) : seq[i - 1]; } },
-    { name: "Pattern-3", fn: i => { if (i < 4) return seq[i - 1]; const a = seq[i - 3], b1 = seq[i - 2], c = seq[i - 1]; let big = 0, tot = 0; for (let k = 3; k < i; k++) if (seq[k - 3] === a && seq[k - 2] === b1 && seq[k - 1] === c) { big += seq[k]; tot++; } return tot >= 3 ? (big >= tot / 2 ? 1 : 0) : (1 - c); } }
+    { name: "Alternation", fn: i => 1 - seq[i - 1] },
+    { name: "Digit-Bias", fn: i => { const w = ascRows.slice(Math.max(0, i - 30), i); let sum = 0; for (const r of w) sum += r.number; return (sum / w.length) >= 4.5 ? 1 : 0; } }
   ];
 
   const start = Math.max(20, Math.floor(n * 0.4));
-  const res = models.map(m => {
+  const models = defs.map(d => {
     let hits = 0, tot = 0;
-    for (let i = start; i < n; i++) { if (m.fn(i) === seq[i]) hits++; tot++; }
+    for (let i = start; i < n; i++) { if (d.fn(i) === seq[i]) hits++; tot++; }
     const acc = tot ? hits / tot : 0.5;
     const z = tot ? (hits - tot * 0.5) / Math.sqrt(tot * 0.25) : 0;
-    const next = m.fn(n);
+    const next = d.fn(n);
     const status = z >= 1.64 && acc >= 0.54 ? "EDGE" : z <= -1.64 ? "WEAK" : "NEUTRAL";
-    return { name: m.name, acc, z, hits, tot, next, status };
+    return { name: d.name, acc, z, hits, tot, next, status };
   }).sort((a, b) => b.z - a.z);
 
-  let voteBig = 0, agreeBig = 0;
-  for (const r of res) {
-    voteBig += (r.next === 1 ? 1 : -1) * Math.max(0.25, r.acc);
-    if (r.next === 1) agreeBig++;
-  }
-  const predBit = voteBig >= 0 ? 1 : 0;
-  const agree = predBit === 1 ? agreeBig : (res.length - agreeBig);
-  const best = res[0];
+  const top3Models = models.slice(0, 3);
+  let vote = 0;
+  for (const m of top3Models) vote += (m.next === 1 ? 1 : -1) * Math.max(0.25, m.acc);
+  const predBit = vote >= 0 ? 1 : 0;
+  const rawCall = predBit === 1 ? "BIG" : "SMALL";
+  const best = models[0];
   const gate = best.z >= 1.64 && best.acc >= 0.54;
-  const bs = gate ? (predBit === 1 ? "BIG" : "SMALL") : "WAIT";
+  const bs = gate ? rawCall : "WAIT";
 
   const counts = Array(10).fill(0);
-  const recent = ascRows.slice(-100);
-  for (const r of recent) counts[r.number]++;
+  for (const r of ascRows.slice(-100)) counts[r.number]++;
   const pool = predBit === 1 ? [5, 6, 7, 8, 9] : [0, 1, 2, 3, 4];
   const top3 = pool.slice().sort((a, b) => counts[b] - counts[a]).slice(0, 3);
   const col = top3[0] % 2 === 1 ? "GREEN" : "RED";
 
   return {
-    bs, gate, top3, col, models: res, counts,
-    note: "Consensus: " + agree + "/" + res.length + " (" + (predBit ? "BIG" : "SMALL") + ") · Best: " + best.name + " " + (best.acc * 100).toFixed(1) + "% (z=" + best.z.toFixed(2) + ") · Gate: " + (gate ? "PASS" : "WAIT")
+    bs, rawCall, gate, top3, col, models,
+    note: "#1 " + best.name + ": " + (best.acc * 100).toFixed(1) + "% (" + best.hits + "/" + best.tot + ", z=" + best.z.toFixed(2) + ") · Ensemble Tilt: " + rawCall + " · Gate: " + (gate ? "PASS" : "WAIT")
   };
 }
 
@@ -277,46 +251,42 @@ function render() {
     const nextP = (latestP + 1n).toString().padStart(merged[0].period.length, "0");
     document.getElementById("nextPeriod").textContent = nextP;
 
-    let stCount = 1;
-    for (let i = 1; i < merged.length && merged[i].size === merged[0].size; i++) stCount++;
-    document.getElementById("streakTxt").textContent = "Streak: " + merged[0].size + " x" + stCount;
-
-    const l50 = merged.slice(0, 50);
-    const big50 = l50.filter(r => r.size === "BIG").length;
-    const bigPct = l50.length ? Math.round(big50 * 100 / l50.length) : 50;
-    document.getElementById("barBig").style.width = bigPct + "%";
-    document.getElementById("barSml").style.width = (100 - bigPct) + "%";
-    document.getElementById("splitTxt").textContent = "L" + l50.length + ": " + bigPct + "% B / " + (100 - bigPct) + "% S";
-
     const asc = merged.slice(0, 500).reverse();
-    const sig = runEnsemble(asc);
+    const sig = runTenStrategies(asc);
+    if (liveOk && sig.rawCall !== "WAIT" && !s.calls.has(nextP)) {
+      s.calls.set(nextP, sig.bs !== "WAIT" ? sig.bs : sig.rawCall);
+    }
+
     const bsEl = document.getElementById("sigBS");
     bsEl.textContent = sig.bs;
     bsEl.className = "val " + (sig.bs === "BIG" ? "big" : sig.bs === "SMALL" ? "small" : "wait");
     document.getElementById("sigTop3").textContent = sig.top3.join(" · ");
     document.getElementById("sigCol").textContent = sig.col;
     document.getElementById("sigMeta").textContent = sig.note + " · " + asc.length + " rounds";
-    lastRenderedSig = "91 PREDICTION (" + tf.toUpperCase() + ") | Period: " + nextP + " | B/S: " + sig.bs + " | Top-3: " + sig.top3.join(",") + " | " + sig.col;
+    lastCopied = "91 PREDICTION (" + tf.toUpperCase() + ") | Period: " + nextP + " | Call: " + sig.bs + " (Tilt: " + sig.rawCall + ") | Top-3: " + sig.top3.join(",") + " | " + sig.col;
 
-    document.getElementById("modelRows").innerHTML = sig.models.map(m => {
+    document.getElementById("modelRows").innerHTML = sig.models.map((m, idx) => {
       const cls = m.status === "EDGE" ? "big" : m.status === "WEAK" ? "small" : "";
-      return '<tr><td><b>' + m.name + '</b></td><td>' + (m.next ? "BIG" : "SMALL") + '</td><td>' +
+      return '<tr><td>' + (idx + 1) + '</td><td><b>' + m.name + '</b></td><td>' + (m.next ? "BIG" : "SMALL") + '</td><td>' +
         (m.acc * 100).toFixed(1) + '%</td><td>' + m.hits + '/' + m.tot + '</td><td>' + m.z.toFixed(2) +
         '</td><td class="' + cls + '">' + m.status + '</td></tr>';
     }).join("");
-
-    const maxC = Math.max(1, ...sig.counts);
-    document.getElementById("digitGrid").innerHTML = sig.counts.map((c, d) =>
-      '<div class="dig' + (c === maxC ? ' hot' : '') + '"><b>' + d + '</b><div class="mono">' + c + 'x</div></div>'
-    ).join("");
   }
+
+  let sessW = 0, sessT = 0;
+  const byP = new Map(merged.map(r => [r.period, r]));
+  for (const [p, call] of s.calls.entries()) {
+    const r = byP.get(p);
+    if (r) { sessT++; if (r.size === call) sessW++; }
+  }
+  document.getElementById("sessRate").textContent = sessT ? (sessW + "/" + sessT + " (" + Math.round(sessW * 100 / sessT) + "%)") : "0/0";
 
   document.getElementById("recentDots").innerHTML = merged.slice(0, 14).map(r =>
     '<span class="dot" style="background:' + dotBg(r.number) + '">' + r.number + '</span>'
   ).join("");
 
   const bsMap = new Map();
-  let bsW = 0, bsL = 0, numW = 0;
+  let bsW = 0, bsL = 0;
   if (s.snap && s.snap.ok) {
     document.getElementById("cloudPill").textContent = "CLOUD OK";
     document.getElementById("cloudPill").className = "pill ok";
@@ -326,14 +296,10 @@ function render() {
       if (row.status === "MATCH") bsW++;
       else if (row.status === "MISS") bsL++;
     }
-    for (const row of (s.snap.indexedPerformance || [])) {
-      if (row && row.status === "MATCH") numW++;
-    }
   }
   document.getElementById("bsWin").textContent = bsW;
   document.getElementById("bsLoss").textContent = bsL;
   document.getElementById("bsRate").textContent = (bsW + bsL) ? ((bsW * 100 / (bsW + bsL)).toFixed(1) + "%") : "0.0%";
-  document.getElementById("numWin").textContent = numW;
 
   document.getElementById("histCount").textContent = merged.length + " rows";
   document.getElementById("histList").innerHTML = merged.slice(0, 30).map(r => {

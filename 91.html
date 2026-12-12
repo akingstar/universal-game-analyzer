@@ -499,17 +499,31 @@ function settle91(tf,rows,p,liveOk){
 
 function predictColourAt(rows,end){
   if(end<5)return null;
-  const hist=rows.slice(0,end),lastBase=baseColorOf(hist[hist.length-1].number);
+  const hist=rows.slice(0,end),last=hist[hist.length-1],lastBase=baseColorOf(last.number);
   const rate=(fn,start)=>{let yes=1,total=2;for(let i=start;i<hist.length;i++){total++;if(fn(hist[i].number))yes++;}return yes/total;};
   const allRed=rate(n=>baseColorOf(n)==="RED",0);
   const r50=rate(n=>baseColorOf(n)==="RED",Math.max(0,end-50));
   const r20=rate(n=>baseColorOf(n)==="RED",Math.max(0,end-20));
-  let trYes=1,trNo=1;
-  for(let i=Math.max(1,end-250);i<end;i++)if(baseColorOf(hist[i-1].number)===lastBase){if(baseColorOf(hist[i].number)==="RED")trYes++;else trNo++;}
-  const red=.20*allRed+.30*r50+.35*r20+.15*(trYes/(trYes+trNo));
+  let trYes=1,trNo=1,exactYes=1,exactNo=1,violetAfter=1,nonVioletAfter=1,exactSamples=0;
+  for(let i=Math.max(1,end-250);i<end;i++){
+    if(baseColorOf(hist[i-1].number)===lastBase){
+      if(baseColorOf(hist[i].number)==="RED")trYes++;else trNo++;
+    }
+    if(hist[i-1].number===last.number){
+      exactSamples++;
+      if(baseColorOf(hist[i].number)==="RED")exactYes++;else exactNo++;
+      if(isVioletOf(hist[i].number))violetAfter++;else nonVioletAfter++;
+    }
+  }
+  const baseTransition=trYes/(trYes+trNo);
+  const exactTransition=exactYes/(exactYes+exactNo);
+  const red=.20*allRed+.30*r50+.30*r20+.10*baseTransition+.10*exactTransition;
   const violetAll=rate(isVioletOf,0),violet50=rate(isVioletOf,Math.max(0,end-50)),violet20=rate(isVioletOf,Math.max(0,end-20));
-  const violet=.25*violetAll+.35*violet50+.40*violet20;
-  return {base:red>=.5?"RED":"GREEN",red,green:1-red,violet,violetCall:violet>=.20};
+  const violetBase=.25*violetAll+.35*violet50+.40*violet20;
+  const violetTransition=violetAfter/(violetAfter+nonVioletAfter);
+  const transitionWeight=exactSamples>=4?.20:0;
+  const violet=violetBase*(1-transitionWeight)+violetTransition*transitionWeight;
+  return {base:red>=.5?"RED":"GREEN",red,green:1-red,violet,violetCall:violet>=.20,lastPeriod:last.period,lastNumber:last.number,lastBase,lastColour:colorOf(last.number),lastSize:sizeOf(last.number),exactSamples};
 }
 function settleColour91(tf,rows,p,liveOk){
   const all=readJson(COLOR_LEDGER_KEY,{}),map=all[tf]&&typeof all[tf]==="object"?all[tf]:{};
@@ -711,7 +725,7 @@ function render(){
     document.getElementById("colourVioletCall").textContent=pColour.violetCall?"VIOLET":"NO";
     document.getElementById("colourVioletCall").className="val "+(pColour.violetCall?"pu":"cy");
     document.getElementById("colourLean").textContent=(Math.max(pColour.red,pColour.green)*100).toFixed(1)+"%";
-    document.getElementById("colourProbMeta").textContent="RED "+(pColour.red*100).toFixed(1)+"% · GREEN "+(pColour.green*100).toFixed(1)+"% · VIOLET "+(pColour.violet*100).toFixed(1)+"% · Separate colour model trained on "+rows.length+(state.mode==="cloud"?" merged cloud + local rounds":" local rounds")+". Violet overlaps RED on 0 and GREEN on 5.";
+    document.getElementById("colourProbMeta").textContent="Latest confirmed result used: "+pColour.lastPeriod+" · "+pColour.lastNumber+" · "+pColour.lastColour+" · "+pColour.lastSize+". RED "+(pColour.red*100).toFixed(1)+"% · GREEN "+(pColour.green*100).toFixed(1)+"% · VIOLET "+(pColour.violet*100).toFixed(1)+"% · Model: "+rows.length+(state.mode==="cloud"?" merged cloud + local rounds":" local rounds")+(pColour.exactSamples>=4?" · Same-number transition samples: "+pColour.exactSamples:"")+". Violet overlaps RED on 0 and GREEN on 5.";
   }
   const eb=document.getElementById("edgeBadge");
   eb.textContent="MODEL LEAN "+(p.conf*100).toFixed(0)+"%";

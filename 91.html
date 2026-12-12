@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
-<title>91 Prediction · Focused Quant Engine</title>
+<title>91 Prediction · 12-Strategy O(N) Quant</title>
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 <style>
 :root{--bg:#050914;--card:#0c1424;--b:#1e293b;--tx:#f1f5f9;--mu:#94a3b8;--em:#10b981;--ro:#f43f5e;--cy:#22d3ee;--am:#fbbf24;--pu:#a855f7}
@@ -37,7 +37,7 @@ body{background:var(--bg);color:var(--tx);font-family:system-ui,-apple-system,Se
 .badge{font-size:10px;font-weight:800;padding:3px 7px;border-radius:7px}
 .pass{background:rgba(16,185,129,.15);color:#6ee7b7}.fail{background:rgba(244,63,94,.15);color:#fda4af}.nocall{background:rgba(148,163,184,.12);color:#94a3b8}
 table{width:100%;border-collapse:collapse;font-size:11px;margin-top:8px}
-th,td{padding:6px 5px;border-bottom:1px solid #162238;text-align:left}
+th,td{padding:5px 4px;border-bottom:1px solid #162238;text-align:left}
 th{color:var(--mu);font-size:10px;text-transform:uppercase}
 summary{cursor:pointer;font-size:11px;font-weight:800;color:var(--cy);list-style:none}
 .disc{font-size:10px;color:#64748b;text-align:center;margin-top:6px;padding-bottom:10px}
@@ -47,7 +47,7 @@ summary{cursor:pointer;font-size:11px;font-weight:800;color:var(--cy);list-style
 <div class="row" style="margin-bottom:11px">
   <div>
     <div class="brand">91 PREDICTION</div>
-    <div style="font-size:10px;color:#64748b">Focused 10-Strategy Quant Engine</div>
+    <div style="font-size:10px;color:#64748b">12-Strategy O(N) · Live + Old History</div>
   </div>
   <div class="row" style="gap:6px">
     <button id="sndBtn" class="btn" onclick="toggleSound()">Sound: OFF</button>
@@ -88,7 +88,7 @@ summary{cursor:pointer;font-size:11px;font-weight:800;color:var(--cy);list-style
     </div>
   </div>
 
-  <div id="sigMeta" class="meta">Loading live feed & ranking 10 strategies...</div>
+  <div id="sigMeta" class="meta">Loading live + old history...</div>
   <div id="recentDots" class="dots"></div>
 </div>
 
@@ -107,7 +107,7 @@ summary{cursor:pointer;font-size:11px;font-weight:800;color:var(--cy);list-style
 
 <div class="card">
   <details>
-    <summary>▼ TOP 10 STRATEGIES RANKED LIVE (Tap to expand)</summary>
+    <summary>▼ ALL 12 STRATEGIES RANKED LIVE (Tap to expand)</summary>
     <div style="overflow-x:auto">
       <table>
         <thead><tr><th>#</th><th>Strategy</th><th>Call</th><th>Acc</th><th>Hits</th><th>z</th><th>Status</th></tr></thead>
@@ -125,7 +125,7 @@ summary{cursor:pointer;font-size:11px;font-weight:800;color:var(--cy);list-style
   <div id="histList" class="list"></div>
 </div>
 
-<div class="disc">WinGo draws are random. Strategies show historical walk-forward performance only and do not guarantee future outcomes.</div>
+<div class="disc">WinGo draws are random. All 12 strategies compute walk-forward statistics on live + old history only; outcomes are not guaranteed.</div>
 
 <script>
 const WORKER = "https://quant-wingo-proxy.akingstar205.workers.dev";
@@ -183,37 +183,94 @@ function normRows(raw) {
   return [...map.values()].sort((a, b) => (BigInt(a.period) < BigInt(b.period) ? 1 : -1));
 }
 
-function runTenStrategies(ascRows) {
+function runAllStrategiesON(ascRows, liveCount, archCount) {
   const n = ascRows.length;
-  if (n < 30) return { bs: "WAIT", rawCall: "WAIT", top3: ["—"], col: "—", models: [], note: "Loading 30+ rounds (" + n + " ready)..." };
-  const seq = ascRows.map(r => r.number >= 5 ? 1 : 0);
-  const defs = [
-    { name: "Freq-50", fn: i => { const w = seq.slice(Math.max(0, i - 50), i); let b = 0; for (const x of w) b += x; return b >= w.length / 2 ? 1 : 0; } },
-    { name: "Freq-100", fn: i => { const w = seq.slice(Math.max(0, i - 100), i); let b = 0; for (const x of w) b += x; return b >= w.length / 2 ? 1 : 0; } },
-    { name: "Recency-20", fn: i => { let s = 0, w = 0, st = Math.max(0, i - 20); for (let k = st; k < i; k++) { const wt = k - st + 1; s += seq[k] * wt; w += wt; } return s >= w / 2 ? 1 : 0; } },
-    { name: "EMA-10", fn: i => { let ema = 0.5; const st = Math.max(0, i - 30); for (let k = st; k < i; k++) ema = 0.25 * seq[k] + 0.75 * ema; return ema >= 0.5 ? 1 : 0; } },
-    { name: "Markov-1", fn: i => { const l = seq[i - 1]; let b = 0, t = 0; for (let k = 1; k < i; k++) if (seq[k - 1] === l) { b += seq[k]; t++; } return t ? (b >= t / 2 ? 1 : 0) : l; } },
-    { name: "Markov-2", fn: i => { if (i < 3) return seq[i - 1]; const a = seq[i - 2], c = seq[i - 1]; let b = 0, t = 0; for (let k = 2; k < i; k++) if (seq[k - 2] === a && seq[k - 1] === c) { b += seq[k]; t++; } return t >= 3 ? (b >= t / 2 ? 1 : 0) : seq[i - 1]; } },
-    { name: "Markov-3", fn: i => { if (i < 4) return seq[i - 1]; const a = seq[i - 3], b1 = seq[i - 2], c = seq[i - 1]; let big = 0, tot = 0; for (let k = 3; k < i; k++) if (seq[k - 3] === a && seq[k - 2] === b1 && seq[k - 1] === c) { big += seq[k]; tot++; } return tot >= 3 ? (big >= tot / 2 ? 1 : 0) : c; } },
-    { name: "MeanRev-3", fn: i => { let st = 1; for (let k = i - 2; k >= 0 && seq[k] === seq[i - 1]; k--) st++; return st >= 3 ? (1 - seq[i - 1]) : seq[i - 1]; } },
-    { name: "Alternation", fn: i => 1 - seq[i - 1] },
-    { name: "Digit-Bias", fn: i => { const w = ascRows.slice(Math.max(0, i - 30), i); let sum = 0; for (const r of w) sum += r.number; return (sum / w.length) >= 4.5 ? 1 : 0; } }
+  if (n < 30) {
+    return { bs: "WAIT", rawCall: "WAIT", top3: ["—"], col: "—", models: [],
+      note: "Loading history (" + liveCount + " live + " + archCount + " old)..." };
+  }
+  const names = [
+    "Freq-50", "Freq-200", "Recency-20", "EMA-10",
+    "Markov-1", "Markov-2", "Markov-3", "Streak-Follow",
+    "MeanRev-3", "Alternation", "Digit-Mean", "Parity-Sync"
   ];
+  const hits = new Int32Array(12);
+  const start = Math.max(20, Math.floor(n * 0.35));
+  const tot = n - start;
 
-  const start = Math.max(20, Math.floor(n * 0.4));
-  const models = defs.map(d => {
-    let hits = 0, tot = 0;
-    for (let i = start; i < n; i++) { if (d.fn(i) === seq[i]) hits++; tot++; }
-    const acc = tot ? hits / tot : 0.5;
-    const z = tot ? (hits - tot * 0.5) / Math.sqrt(tot * 0.25) : 0;
-    const next = d.fn(n);
+  // O(N) running state
+  const prefB = new Int32Array(n + 1);
+  const prefD = new Int32Array(n + 1);
+  for (let i = 0; i < n; i++) {
+    prefB[i + 1] = prefB[i] + (ascRows[i].number >= 5 ? 1 : 0);
+    prefD[i + 1] = prefD[i] + ascRows[i].number;
+  }
+  const m1 = [0, 0, 0, 0];
+  const m2 = new Int32Array(8);
+  const m3 = new Int32Array(16);
+  const par = [0, 0, 0, 0];
+  let ema = 0.5, streak = 0, lastBit = -1;
+
+  const predictAt = i => {
+    const prev = ascRows[i - 1].number >= 5 ? 1 : 0;
+    const prevOdd = ascRows[i - 1].number % 2;
+    const f50 = (prefB[i] - prefB[Math.max(0, i - 50)]) >= Math.min(50, i) / 2 ? 1 : 0;
+    const f200 = (prefB[i] - prefB[Math.max(0, i - 200)]) >= Math.min(200, i) / 2 ? 1 : 0;
+
+    let rs = 0, rw = 0, rSt = Math.max(0, i - 20);
+    for (let k = rSt; k < i; k++) { const wt = k - rSt + 1; rs += (ascRows[k].number >= 5 ? 1 : 0) * wt; rw += wt; }
+    const rec20 = rs >= rw / 2 ? 1 : 0;
+    const emaCall = ema >= 0.5 ? 1 : 0;
+
+    const mk1 = (m1[prev * 2 + 1] >= m1[prev * 2]) ? 1 : 0;
+    const k2 = i >= 2 ? ((ascRows[i - 2].number >= 5 ? 1 : 0) * 2 + prev) : 0;
+    const mk2 = (i >= 2 && (m2[k2 * 2] + m2[k2 * 2 + 1]) >= 3) ? (m2[k2 * 2 + 1] >= m2[k2 * 2] ? 1 : 0) : prev;
+    const k3 = i >= 3 ? (((ascRows[i - 3].number >= 5 ? 1 : 0) * 4) + k2) : 0;
+    const mk3 = (i >= 3 && (m3[k3 * 2] + m3[k3 * 2 + 1]) >= 3) ? (m3[k3 * 2 + 1] >= m3[k3 * 2] ? 1 : 0) : prev;
+
+    const sf = streak >= 2 ? prev : (1 - prev);
+    const mr3 = streak >= 3 ? (1 - prev) : prev;
+    const alt = 1 - prev;
+    const dLen = Math.min(30, i);
+    const dMean = ((prefD[i] - prefD[i - dLen]) / dLen) >= 4.5 ? 1 : 0;
+    const pSync = (par[prevOdd * 2 + 1] >= par[prevOdd * 2]) ? 1 : 0;
+    return [f50, f200, rec20, emaCall, mk1, mk2, mk3, sf, mr3, alt, dMean, pSync];
+  };
+
+  for (let i = 0; i < n; i++) {
+    const bit = ascRows[i].number >= 5 ? 1 : 0;
+    if (i >= start) {
+      const preds = predictAt(i);
+      for (let m = 0; m < 12; m++) if (preds[m] === bit) hits[m]++;
+    }
+    ema = 0.25 * bit + 0.75 * ema;
+    streak = (bit === lastBit) ? streak + 1 : 1;
+    lastBit = bit;
+    if (i >= 1) {
+      const p1 = ascRows[i - 1].number >= 5 ? 1 : 0;
+      m1[p1 * 2 + bit]++;
+      par[(ascRows[i - 1].number % 2) * 2 + bit]++;
+    }
+    if (i >= 2) {
+      const k2 = (ascRows[i - 2].number >= 5 ? 2 : 0) + (ascRows[i - 1].number >= 5 ? 1 : 0);
+      m2[k2 * 2 + bit]++;
+    }
+    if (i >= 3) {
+      const k3 = (ascRows[i - 3].number >= 5 ? 4 : 0) + (ascRows[i - 2].number >= 5 ? 2 : 0) + (ascRows[i - 1].number >= 5 ? 1 : 0);
+      m3[k3 * 2 + bit]++;
+    }
+  }
+
+  const nextPreds = predictAt(n);
+  const models = names.map((name, idx) => {
+    const h = hits[idx], acc = tot ? h / tot : 0.5;
+    const z = tot ? (h - tot * 0.5) / Math.sqrt(tot * 0.25) : 0;
     const status = z >= 1.64 && acc >= 0.54 ? "EDGE" : z <= -1.64 ? "WEAK" : "NEUTRAL";
-    return { name: d.name, acc, z, hits, tot, next, status };
+    return { name, acc, z, hits: h, tot, next: nextPreds[idx], status };
   }).sort((a, b) => b.z - a.z);
 
-  const top3Models = models.slice(0, 3);
   let vote = 0;
-  for (const m of top3Models) vote += (m.next === 1 ? 1 : -1) * Math.max(0.25, m.acc);
+  for (const m of models.slice(0, 4)) vote += (m.next === 1 ? 1 : -1) * Math.max(0.25, m.acc);
   const predBit = vote >= 0 ? 1 : 0;
   const rawCall = predBit === 1 ? "BIG" : "SMALL";
   const best = models[0];
@@ -228,7 +285,7 @@ function runTenStrategies(ascRows) {
 
   return {
     bs, rawCall, gate, top3, col, models,
-    note: "#1 " + best.name + ": " + (best.acc * 100).toFixed(1) + "% (" + best.hits + "/" + best.tot + ", z=" + best.z.toFixed(2) + ") · Ensemble Tilt: " + rawCall + " · Gate: " + (gate ? "PASS" : "WAIT")
+    note: "History: " + liveCount + " live + " + archCount + " old = " + n + " total · #1 " + best.name + " " + (best.acc * 100).toFixed(1) + "% (z=" + best.z.toFixed(2) + ") · Tilt: " + rawCall
   };
 }
 
@@ -251,8 +308,8 @@ function render() {
     const nextP = (latestP + 1n).toString().padStart(merged[0].period.length, "0");
     document.getElementById("nextPeriod").textContent = nextP;
 
-    const asc = merged.slice(0, 500).reverse();
-    const sig = runTenStrategies(asc);
+    const asc = merged.slice(0, 1000).reverse();
+    const sig = runAllStrategiesON(asc, s.live.length, s.arch.length);
     if (liveOk && sig.rawCall !== "WAIT" && !s.calls.has(nextP)) {
       s.calls.set(nextP, sig.bs !== "WAIT" ? sig.bs : sig.rawCall);
     }
@@ -262,7 +319,7 @@ function render() {
     bsEl.className = "val " + (sig.bs === "BIG" ? "big" : sig.bs === "SMALL" ? "small" : "wait");
     document.getElementById("sigTop3").textContent = sig.top3.join(" · ");
     document.getElementById("sigCol").textContent = sig.col;
-    document.getElementById("sigMeta").textContent = sig.note + " · " + asc.length + " rounds";
+    document.getElementById("sigMeta").textContent = sig.note;
     lastCopied = "91 PREDICTION (" + tf.toUpperCase() + ") | Period: " + nextP + " | Call: " + sig.bs + " (Tilt: " + sig.rawCall + ") | Top-3: " + sig.top3.join(",") + " | " + sig.col;
 
     document.getElementById("modelRows").innerHTML = sig.models.map((m, idx) => {
@@ -328,7 +385,7 @@ async function fetchLive(targetTf) {
   const now = Date.now();
   if (now - s.archAt > 30000) {
     s.archAt = now;
-    fetch(FB + "/wingo_" + targetTf + ".json?orderBy=%22%24key%22&limitToLast=500", { cache: "no-store" })
+    fetch(FB + "/wingo_" + targetTf + ".json?orderBy=%22%24key%22&limitToLast=1000", { cache: "no-store" })
       .then(r => r.ok ? r.json() : null)
       .then(d => { if (d) { s.arch = normRows(d); if (targetTf === tf) render(); } })
       .catch(() => {});

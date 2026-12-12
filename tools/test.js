@@ -2344,9 +2344,9 @@ function test91WalkForwardAudit() {
   assert.match(match[1], /\.55\*r20/, "91 colour model must prioritize the latest 20 settled outcomes");
   assert.match(match[1], /\.60\*violet20/, "91 violet model must prioritize the latest 20 settled outcomes");
   assert.ok(match[1].includes("violetCall:violet>=.50"), "Violet must require a majority model estimate, not a base-rate threshold near 20%");
-  assert.ok(match[1].includes("function settle91(tf,rows,p,liveOk,mem)"), "Locked forecast generation must receive the active mode-specific learner memory");
-  assert.ok(match[1].includes("forecastNext3(rows,rows.map(r=>r.number>=5?1:0),mem||loadMem(tf))"), "Locked forecasts must use the same learner memory as the active prediction");
-  assert.ok(match[1].includes("settle91(mKey,rows,p,liveOk,mem)"), "Render must pass its active learner memory into the locked ledger");
+  assert.ok(match[1].includes("function settle91(tf,rows,p,liveOk,mem,useLearned=true)"), "Locked forecast generation must receive the active mode-specific learner memory and selected model");
+  assert.ok(match[1].includes("forecastNext3(rows,rows.map(r=>r.number>=5?1:0),mem||loadMem(tf),useLearned)"), "Locked forecasts must use the same learner memory and selected model as the active prediction");
+  assert.ok(match[1].includes("settle91(mKey,rows,p,liveOk,mem,adaptiveHasEvidence)"), "Render must pass its active learner memory and selected model into the locked ledger");
   assert.match(match[1], /Math\.min\(acc,effective\)-\.50/, "91 must suppress strategies without both recent and current edge");
   assert.match(match[1], /const acc=\.60\*\(\(h12\+3\)\/\(t12\+6\)\)\+\.40\*\(\(h35\+8\.75\)\/\(t35\+17\.5\)\)/,
     "Recent strategy scores must be shrunk toward 50% to reduce small-window overfitting");

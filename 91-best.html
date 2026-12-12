@@ -784,7 +784,7 @@ function predictColourAt(rows,end){
   const baseTransition=trYes/(trYes+trNo);
   const exactTransition=exactYes/(exactYes+exactNo);
   // Latest 20 outcomes are the primary colour signal; 50/all-history smooth small samples.
-  const red=.10*allRed+.15*r50+.55*r20+.10*baseTransition+.10*exactTransition;
+  const red=.10*allRed+.15*r50+.20*r20+.35*baseTransition+.20*exactTransition;
   const violetAll=rate(isVioletOf,0),violet50=rate(isVioletOf,Math.max(0,end-50)),violet20=rate(isVioletOf,Math.max(0,end-20));
   const violetBase=.15*violetAll+.25*violet50+.60*violet20;
   const violetTransition=violetAfter/(violetAfter+nonVioletAfter);

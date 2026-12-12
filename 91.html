@@ -191,7 +191,7 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
     <span><b style="color:var(--cyan)">TOP STRATEGY:</b> <span id="topStratName">—</span> (<span id="topStratAcc">0.0%</span>)</span>
     <span id="topStratCall" class="chip">—</span>
   </div>
-  <div id="sigMeta" class="meta">Loading instant local history & 44-strategy AI engine...</div>
+  <div id="sigMeta" class="meta">Loading instant local history & 50-strategy AI engine...</div>
 </div>
 
 <div class="card">
@@ -210,7 +210,7 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
 </div>
 
 <details class="card">
-  <summary>Advanced Analytics (44 Strategies · Edge Test · Probs)</summary>
+  <summary>Advanced Analytics (50 Best Strategies · Edge Test · Probs)</summary>
   <div style="margin-top:8px">
     <div class="card">
       <div class="head"><span class="title">Quick Pattern</span></div>
@@ -242,7 +242,7 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
         <div class="st"><span class="lbl">Agreement</span><b id="ensAgree" class="pu">—</b></div>
         <div class="st"><span class="lbl">Final Conf.</span><b id="ensConf" class="cy">—</b></div>
       </div>
-      <div class="meta" id="ensNote">Final estimate = 55% digit model + 45% weighted 44-strategy AI ensemble.</div>
+      <div class="meta" id="ensNote">Final estimate = 55% digit model + 45% weighted Top-5 of 50-Strategy AI ensemble.</div>
     </div>
 
     <div class="card">
@@ -252,7 +252,7 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
 
     <div class="card">
       <details>
-        <summary>All 44 Strategies</summary>
+        <summary>All 50 Best Strategies</summary>
         <div class="scroll" style="margin-top:6px">
           <table>
             <thead><tr><th>#</th><th>Strategy</th><th>Call</th><th>Recent Acc</th><th>Status</th></tr></thead>
@@ -280,7 +280,7 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
 const WORKER="https://quant-wingo-proxy.akingstar205.workers.dev";
 const FB91="https://fuck-u-1fd9c-default-rtdb.firebaseio.com/wingo91/history";
 const HIST_KEY="wingo91_hist_v1",LEDGER_KEY="wingo91_ledger_v1",LEARN_KEY="wingo91_selflearn_v1";
-const STRATS=["Freq-50","Freq-200","Recency-20","EMA-10","Markov-1","Markov-2","Markov-3","Streak-Follow","MeanRev-3","Alternation","Digit-Mean","Parity-Sync","Hot-Cold","Gap-Analysis","Momentum-3","Digit-Transition","Last-Repeat","Last-Avoid","Freq-Skew","Pattern-2","Pattern-3","Weighted-10","Volatility","Long-Reversion","Bayesian-30","Logistic-Trend","Momentum-5","Digit-Gap","Odd-Bias","Even-Bias","Long-Streak-Break","Anti-Markov","Dragon-Break-4","ZigZag-2x2","Mirror-Digit","ZScore-Revert-50","KNN-Pattern-4","KNN-Digit-3","Perceptron-AI","Naive-Bayes-AI","Kalman-EMA","Entropy-Gate","Fourier-Cycle","Sum-Mod3-AI"];
+const STRATS=["Freq-50", "Freq-200", "Recency-20", "EMA-10", "Markov-1", "Markov-2", "Markov-3", "Streak-Follow", "MeanRev-3", "Alternation", "Digit-Mean", "Parity-Sync", "Hot-Cold", "Gap-Analysis", "Momentum-3", "Digit-Transition", "Last-Repeat", "Last-Avoid", "Freq-Skew", "Pattern-2", "Pattern-3", "Weighted-10", "Volatility", "Long-Reversion", "Bayesian-30", "Logistic-Trend", "Momentum-5", "Digit-Gap", "Odd-Bias", "Even-Bias", "Long-Streak-Break", "Anti-Markov", "Dragon-Break-4", "ZigZag-2x2", "Mirror-Digit", "ZScore-Revert-50", "KNN-Pattern-4", "KNN-Digit-3", "Perceptron-AI", "Naive-Bayes-AI", "Kalman-EMA", "Entropy-Gate", "Fourier-Cycle", "Sum-Mod3-AI", "Wilson-Trend", "Bollinger-Fade", "RSI-14-Momentum", "Digit-Entropy-Bias", "Fibonacci-Lag", "Double-Top-Pattern"];
 const N_STRAT=STRATS.length;
 
 const readJson=(k,d)=>{try{const v=JSON.parse(localStorage.getItem(k)||"null");return v&&typeof v==="object"?v:d;}catch(_){return d;}};
@@ -331,18 +331,18 @@ function stratCallAt(rows,bits,end,id){
   if(id===1){const[b,c]=sumB(200);return b>=c/2?1:0;}
   if(id===2){let s=0,w=0,st=Math.max(0,n-20);for(let i=st;i<n;i++){const wt=i-st+1;s+=bits[i]*wt;w+=wt;}return s>=w/2?1:0;}
   if(id===3){let e=.5,st=Math.max(0,n-40);for(let i=st;i<n;i++)e=.25*bits[i]+.75*e;return e>=.5?1:0;}
-  if(id===4||id===31){let sa=0,df=0;for(let i=1;i<n;i++)if(bits[i-1]===p1)(bits[i]===p1?sa++:df++);const r=sa>=df?p1:1-p1;return id===31?1-r:r;}
-  if(id===5||id===19){let sa=0,df=0;for(let i=2;i<n;i++)if(bits[i-2]===p2&&bits[i-1]===p1)(bits[i]===p1?sa++:df++);return sa>=df?p1:1-p1;}
-  if(id===6||id===20){let sa=0,df=0;for(let i=3;i<n;i++)if(bits[i-3]===p3&&bits[i-2]===p2&&bits[i-1]===p1)(bits[i]===p1?sa++:df++);return sa>=df?p1:1-p1;}
+  if(id===4||id===31){let sa=0,df=0;for(let i=Math.max(1,n-250);i<n;i++)if(bits[i-1]===p1)(bits[i]===p1?sa++:df++);const r=sa>=df?p1:1-p1;return id===31?1-r:r;}
+  if(id===5||id===19){let sa=0,df=0;for(let i=Math.max(2,n-250);i<n;i++)if(bits[i-2]===p2&&bits[i-1]===p1)(bits[i]===p1?sa++:df++);return sa>=df?p1:1-p1;}
+  if(id===6||id===20){let sa=0,df=0;for(let i=Math.max(3,n-250);i<n;i++)if(bits[i-3]===p3&&bits[i-2]===p2&&bits[i-1]===p1)(bits[i]===p1?sa++:df++);return sa>=df?p1:1-p1;}
   if(id===7){let st=1;for(let i=n-2;i>=0&&bits[i]===p1;i--)st++;return st>=2?p1:1-p1;}
   if(id===8){let st=1;for(let i=n-2;i>=0&&bits[i]===p1;i--)st++;return st>=3?1-p1:p1;}
   if(id===9||id===17)return 1-p1;
   if(id===10){let s=0,st=Math.max(0,n-30);for(let i=st;i<n;i++)s+=rows[i].number;return s/(n-st)>=4.5?1:0;}
-  if(id===11){let sa=0,df=0,po=rows[n-1].number%2;for(let i=1;i<n;i++)if(rows[i-1].number%2===po)((rows[i].number%2===po)?sa++:df++);return sa>=df?p1:1-p1;}
+  if(id===11){let sa=0,df=0,po=rows[n-1].number%2;for(let i=Math.max(1,n-250);i<n;i++)if(rows[i-1].number%2===po)((rows[i].number%2===po)?sa++:df++);return sa>=df?p1:1-p1;}
   if(id===12||id===24){const[b,c]=sumB(30);return b>=c/2?1:0;}
   if(id===13||id===27){let gb=0,gs=0;for(let i=n-1;i>=0;i--){if(bits[i]&&!gb)gb=n-i;if(!bits[i]&&!gs)gs=n-i;if(gb&&gs)break;}return id===13?(gb>gs?0:1):(gb>=gs?1:0);}
   if(id===14){const[b]=sumB(3);return b>=2?1:0;}
-  if(id===15){let sa=0,df=0,ld=rows[n-1].number;for(let i=1;i<n;i++)if(rows[i-1].number===ld)(bits[i]===p1?sa++:df++);return sa>=df?p1:1-p1;}
+  if(id===15){let sa=0,df=0,ld=rows[n-1].number;for(let i=Math.max(1,n-250);i<n;i++)if(rows[i-1].number===ld)(bits[i]===p1?sa++:df++);return sa>=df?p1:1-p1;}
   if(id===16)return p1;
   if(id===18){const[b,c]=sumB(n);return b>c-b?1:0;}
   if(id===21){let s=0,w=0,st=Math.max(0,n-10);for(let i=st;i<n;i++){const wt=i-st+1;s+=bits[i]*wt;w+=wt;}return s>=w/2?1:0;}
@@ -350,8 +350,8 @@ function stratCallAt(rows,bits,end,id){
   if(id===23){const[b,c]=sumB(100);return b>=c/2?0:1;}
   if(id===25){let e=.5,st=Math.max(0,n-25);for(let i=st;i<n;i++)e=.2*bits[i]+.8*e;return e>=.5?1:0;}
   if(id===26){const[b]=sumB(5);return b>=3?1:0;}
-  if(id===28){let bo=0,so=0;for(let i=1;i<n;i++)if(rows[i-1].number%2===1)(bits[i]?bo++:so++);return bo>=so?1:0;}
-  if(id===29){let be=0,se=0;for(let i=1;i<n;i++)if(rows[i-1].number%2===0)(bits[i]?be++:se++);return be>=se?1:0;}
+  if(id===28){let bo=0,so=0;for(let i=Math.max(1,n-250);i<n;i++)if(rows[i-1].number%2===1)(bits[i]?bo++:so++);return bo>=so?1:0;}
+  if(id===29){let be=0,se=0;for(let i=Math.max(1,n-250);i<n;i++)if(rows[i-1].number%2===0)(bits[i]?be++:se++);return be>=se?1:0;}
   if(id===30){let st=1;for(let i=n-2;i>=0&&bits[i]===p1;i--)st++;return st>=5?1-p1:p1;}
   if(id===32){let st=1;for(let i=n-2;i>=0&&bits[i]===p1;i--)st++;return st>=4?1-p1:p1;}
   if(id===33){if(n>=4&&bits[n-1]!==bits[n-2]&&bits[n-2]!==bits[n-3])return 1-p1;if(n>=4&&bits[n-1]===bits[n-2]&&bits[n-3]===bits[n-4]&&bits[n-2]!==bits[n-3])return 1-p1;return p1;}
@@ -365,9 +365,13 @@ function stratCallAt(rows,bits,end,id){
   if(id===41){const[b,c]=sumB(20),q=c?b/c:.5,ent=(q>0&&q<1)?-(q*Math.log2(q)+(1-q)*Math.log2(1-q)):0;return ent<.9?(q>=.5?1:0):1-p1;}
   if(id===42){const st=Math.max(6,n-48);let bestSc=-1,bestDir=p1;for(const lag of [2,3,4,6]){let sa=0,df=0;for(let i=st;i<n;i++)(bits[i]===bits[i-lag]?sa++:df++);const sc=Math.abs(sa-df);if(sc>bestSc){bestSc=sc;bestDir=sa>=df?bits[n-lag]:1-bits[n-lag];}}return bestDir;}
   if(id===43){const m=(rows[n-1].number+rows[n-2].number+rows[n-3].number)%3,st=Math.max(3,n-250);let b=0,s=0;for(let i=st;i<n;i++)if((rows[i-1].number+rows[i-2].number+rows[i-3].number)%3===m)(bits[i]?b++:s++);return b>=s?1:0;}
-  return p1;
+  if(id===44){const[b,c]=sumB(40),p=c?b/c:.5,z=1.28,den=1+z*z/c,lbB=(p+z*z/(2*c)-z*Math.sqrt((p*(1-p)+z*z/(4*c))/c))/den,lbS=((1-p)+z*z/(2*c)-z*Math.sqrt(((1-p)*p+z*z/(4*c))/c))/den;return lbB>=lbS?1:0;}
+  if(id===45){const[b,c]=sumB(20),m=c?b/c:.5;return m>=.68?0:m<=.32?1:(m>=.5?1:0);}
+  if(id===46){let up=0,dn=0,st=Math.max(1,n-14);for(let i=st;i<n;i++){const d=rows[i].number-rows[i-1].number;if(d>0)up+=d;else dn-=d;}const rsi=(up+dn)?100*up/(up+dn):50;return rsi>=68?0:rsi<=32?1:(rsi>=50?1:0);}
+  if(id===47){const f=new Array(10).fill(0),st=Math.max(0,n-60);for(let i=st;i<n;i++)f[rows[i].number]++;let b=0,s=0;for(let d=0;d<10;d++)(d>=5?b+=f[d]:s+=f[d]);return b>=s?1:0;}
+  if(id===48){let b=0,s=0;for(const k of [1,2,3,5,8])if(n>k)(bits[n-k]?b+=(9-k):s+=(9-k));return b>=s?1:0;}
+  const st=Math.max(3,n-200);let b=0,s=0;for(let i=st;i<n;i++)if(bits[i-3]===p3&&bits[i-2]===p2&&bits[i-1]===p1)(bits[i]?b++:s++);return (b+s)?(b>=s?1:0):1-p1;
 }
-
 function emptyMem(){return {hits:new Array(N_STRAT).fill(0),misses:new Array(N_STRAT).fill(0),lastPeriod:"",rounds:0};}
 function loadMem(tf){const a=readJson(LEARN_KEY,{});return(a[tf]&&a[tf].hits&&a[tf].hits.length===N_STRAT)?a[tf]:emptyMem();}
 function updateLearning(rows,bits,tf){
@@ -532,7 +536,7 @@ function render(){
     tsc.textContent=p.topStrat.call===1?"BIG":"SMALL";
     tsc.className="chip "+(p.topStrat.call===1?"big":"small");
   }
-  document.getElementById("sigMeta").textContent="Blended B/S "+(p.bsProb*100).toFixed(1)+"% · Exact "+(p.order[0].p*100).toFixed(1)+"% · 55% digit + 45% 44-strategy AI ensemble ("+rows.length+" local rounds)";
+  document.getElementById("sigMeta").textContent="Blended B/S "+(p.bsProb*100).toFixed(1)+"% · Exact "+(p.order[0].p*100).toFixed(1)+"% · 55% digit + 45% Top-5 of 50-Strategy AI ensemble ("+rows.length+" local rounds)";
 
   let streak=1;for(let i=bits.length-2;i>=0&&bits[i]===bits[bits.length-1];i--)streak++;
   let alt=0;for(let i=Math.max(1,rows.length-6);i<rows.length;i++)if((rows[i].number%2)!==(rows[i-1].number%2))alt++;
@@ -591,7 +595,7 @@ function render(){
   const bestId=mem.hits.map((h,id)=>({id,a:(h+1)/(h+mem.misses[id]+2)})).sort((a,b)=>b.a-a.a)[0];
   const misses=Object.values(ledger).filter(x=>x&&x.status==="MISS").slice(0,2);
   const mNote=misses.length?"Recent 91 misses: "+misses.map(x=>x.period.slice(-4)+" ("+x.call+"→"+sizeOf(x.actual)+")").join(", ")+".":"";
-  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+".<br><b>2. 44-Strategy + AI:</b> Best learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" rounds). Combined call: <b>"+p.call+"</b>, Exact <b>"+p.exact+"</b> (Top-3: "+p.top3.join(",")+").<br><b>3. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight.";
+  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+".<br><b>2. 50-Strategy + AI:</b> Best learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" rounds). Combined call: <b>"+p.call+"</b>, Exact <b>"+p.exact+"</b> (Top-3: "+p.top3.join(",")+").<br><b>3. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight.";
 }
 
 function sNow(){return Date.now()+(state.clockOffset||0);}

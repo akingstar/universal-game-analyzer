@@ -2343,7 +2343,7 @@ function test91WalkForwardAudit() {
   assert.match(match[1], /Prediction cloud RESET readback not empty/, "91 cloud reset must verify deletion");
   assert.match(match[1], /Prediction cloud PATCH HTTP/, "91 forecast cloud writes must report failed writes");
   assert.match(match[1], /e\.exactHit=e\.exact===act\.number/, "91 settlement must score exact digit separately from B/S");
-  assert.match(match[1], /async function reset91\(\)\{\s*const key=state\.tf\+"_"\+state\.mode,/, "RESET 91 must clear the active timeframe and mode ledger used by settlement");
+  assert.ok(match[1].includes('const key=state.tf+"_"+state.mode+(state.reverse?"_reverse":"")'), "RESET 91 must clear the active timeframe, mode and reverse ledger");
   assert.match(match[1], /r40=recent\.slice\(-40\)/, "91 strategy learning must inspect a 40-call loss window");
   assert.match(match[1], /rec\[d\]\/\(end-s20\)\)\*\.60/, "91 digit model must prioritize the latest 20 settled outcomes");
   assert.match(match[1], /baseRegimeWeight=regimeN>=16\?\.28:regimeN>=8\?\.18:0/, "91 B/S model must give the latest 20-round regime a leading blend weight");

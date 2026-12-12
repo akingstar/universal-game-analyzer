@@ -64,6 +64,26 @@ jobs:
               if (response.ok && (!Array.isArray(rows) || rows.length === 0))
                 throw new Error(game + " Worker returned an empty successful payload");
               if (!fresh) allFresh = false;
+
+              // Verify the browser's /fast route uses the same freshness gate.
+              const fastResponse = await fetch(base + "/fast?game=" + game, {
+                headers: { "Origin": "https://akingstar.github.io" },
+                signal: AbortSignal.timeout(20000),
+                cache: "no-store"
+              });
+              const fastBody = await fastResponse.json();
+              const fastMeta = fastBody?.meta || {};
+              const fastRows = fastBody?.data?.list || [];
+              const fastFresh = fastResponse.ok && Array.isArray(fastRows) &&
+                fastRows.length > 0 && fastMeta.live === true &&
+                fastMeta.stale === false && fastMeta.signalAllowed === true &&
+                fastMeta.freshnessSource === "firebase-period-advance-monitor";
+              console.log(JSON.stringify({
+                round, game, route: "fast", http: fastResponse.status,
+                fresh: fastFresh, latestPeriod: fastMeta.latestPeriod || null,
+                freshnessStatus: fastMeta.freshnessStatus || null
+              }));
+              if (!fastFresh) allFresh = false;
             }
             if (allFresh) { verified = true; break; }
             if (round < 4) await new Promise(resolve => setTimeout(resolve, 35000));

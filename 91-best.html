@@ -1073,7 +1073,32 @@ function selfCorrectFromLedger(ledger){
   if(!settled.length)return {shift:0,flip:false,consecMiss:0,reason:""};
   let consecMiss=0;
   for(let i=settled.length-1;i>=0&&settled[i].status==="MISS";i--)consecMiss++;
-  if(consecMiss===0)return {shift:0,flip:false,consecMiss:0,reason:""};
+  if(consecMiss===0){
+    let consecMatch=0;
+    for(let i=settled.length-1;i>=0&&settled[i].status==="MATCH";i--)consecMatch++;
+    if(consecMatch>=2){
+      let streak=0,postWinLosses=0,sameCallTrap=0,flipTrap=0;
+      for(let i=0;i<settled.length;i++){
+        if(settled[i].status==="MATCH"){streak++;continue;}
+        if(streak>=2&&i>0){
+          postWinLosses++;
+          if(settled[i].call===settled[i-1].call)sameCallTrap++;
+          else flipTrap++;
+        }
+        streak=0;
+      }
+      const lastCall=settled[settled.length-1].call;
+      if(postWinLosses>=3&&sameCallTrap/postWinLosses>=.65){
+        const shift=lastCall==="BIG"?-.04:.04;
+        return {shift,flip:false,consecMiss:0,reason:"Win-Streak Guard ("+consecMatch+"x wins; learned "+sameCallTrap+"/"+postWinLosses+" post-win repeat traps, "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
+      }
+      if(postWinLosses>=3&&flipTrap/postWinLosses>=.65){
+        const shift=lastCall==="BIG"?.03:-.03;
+        return {shift,flip:false,consecMiss:0,reason:"Win-Streak Guard ("+consecMatch+"x wins; learned "+flipTrap+"/"+postWinLosses+" post-win flip traps, "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
+      }
+    }
+    return {shift:0,flip:false,consecMiss:0,reason:""};
+  }
   const last=settled[settled.length-1];
   const recent=settled.slice(-6);
   let missBig=0,missSmall=0;

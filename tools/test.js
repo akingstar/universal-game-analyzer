@@ -2413,7 +2413,19 @@ function test91StreakRegimeNoFutureLeak() {
   const second=sandbox.streakRegimeAt(changed,214);
   assert.deepStrictEqual(JSON.parse(JSON.stringify(first)),JSON.parse(JSON.stringify(second)),
     "Streak model must not inspect future results");
-  assert.ok(first.run>=2&&first.weight>=0&&first.weight<=.18);
+  assert.ok(first.run>=2&&first.weight>=0&&first.weight<=.30);
+  const reversalBits=[];
+  for(let i=0;i<24;i++)reversalBits.push(0,0,0,1);
+  reversalBits.push(0,0,0);
+  const anti=sandbox.streakRegimeAt(reversalBits,reversalBits.length);
+  assert.ok(anti.samples>=12&&anti.prob>.80&&anti.weight>.18,
+    "Repeated historical reversals after the same SMALL streak must activate the stronger anti-streak expert");
+  const followBits=[];
+  for(let i=0;i<24;i++)followBits.push(1,1,1,1);
+  followBits.push(1,1,1);
+  const follow=sandbox.streakRegimeAt(followBits,followBits.length);
+  assert.ok(follow.prob>.80&&follow.weight<=.18,
+    "The stronger anti-streak weight must not activate when matched history supports continuation");
 }
 
 function test91ColourModelNoFutureLeak() {

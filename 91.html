@@ -361,7 +361,11 @@ function saveOwnHist(tf,newRows){
 }
 
 const initH=readJson(HIST_KEY,{});
-const state={tf:"30s",mode:localStorage.getItem("wingo91_mode_v1")==="cloud"?"cloud":"local",cloudHist:{"30s":[],"1m":[]},cloudAt:{"30s":0,"1m":0},cloudSynced:{"30s":"","1m":""},cloudReady:{"30s":false,"1m":false},cloudStatus:{"30s":"SYNCING","1m":"SYNCING"},cloudError:{"30s":"","1m":""},cloudPushBusy:{"30s":false,"1m":false},predSync:{},sound:false,lastBeep:"",meta:{"30s":null,"1m":null},busy:{"30s":false,"1m":false},archAt:{"30s":0,"1m":0},lastLiveAt:{"30s":0,"1m":0},lastSlot:{"30s":0,"1m":0},history:{"30s":normAsc(initH["30s"]||[]),"1m":normAsc(initH["1m"]||[])}};
+// Cloud history is the default training source; migrate older LOCAL-default installs once.
+const savedModeV2=localStorage.getItem("wingo91_mode_v2");
+const initialMode=savedModeV2==="local"?"local":"cloud";
+try{localStorage.setItem("wingo91_mode_v2",initialMode);localStorage.setItem("wingo91_mode_v1",initialMode);}catch(_){}
+const state={tf:"30s",mode:initialMode,cloudHist:{"30s":[],"1m":[]},cloudAt:{"30s":0,"1m":0},cloudSynced:{"30s":"","1m":""},cloudReady:{"30s":false,"1m":false},cloudStatus:{"30s":"SYNCING","1m":"SYNCING"},cloudError:{"30s":"","1m":""},cloudPushBusy:{"30s":false,"1m":false},predSync:{},sound:false,lastBeep:"",meta:{"30s":null,"1m":null},busy:{"30s":false,"1m":false},archAt:{"30s":0,"1m":0},lastLiveAt:{"30s":0,"1m":0},lastSlot:{"30s":0,"1m":0},history:{"30s":normAsc(initH["30s"]||[]),"1m":normAsc(initH["1m"]||[])}};
 
 function toggleSound(){state.sound=!state.sound;const b=document.getElementById("sndBtn");b.textContent=state.sound?"SOUND ON":"SOUND";b.className="btn"+(state.sound?" on":"");}
 function beep(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const x=new C(),o=x.createOscillator(),g=x.createGain();o.frequency.value=880;g.gain.value=.06;o.connect(g);g.connect(x.destination);o.start();setTimeout(()=>{o.stop();x.close();},130);}catch(_){}}
@@ -851,7 +855,7 @@ async function syncForecastCloud(tf,key,ledger){
 }
 function setMode(md){
   state.btCache=null;state.mode=md==="cloud"?"cloud":"local";
-  try{localStorage.setItem("wingo91_mode_v1",state.mode);}catch(_){}
+  try{localStorage.setItem("wingo91_mode_v1",state.mode);localStorage.setItem("wingo91_mode_v2",state.mode);}catch(_){}
   if(state.mode==="cloud")fetchCloud91(state.tf,true);
   render();
 }

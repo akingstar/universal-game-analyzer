@@ -2309,6 +2309,9 @@ function test91WalkForwardAudit() {
   assert.match(match[1], /localStorage\.setItem\("wingo91_mode_v2",state\.mode\)/, "91 must persist an explicit user-selected history source after migration");
   assert.match(match[1], /const historyReady=state\.mode!=="cloud"\|\|state\.cloudReady\[tf\];[\s\S]{0,180}historyReady\?updateLearning\(rows,bits,mKey\):loadMem\(mKey\)/, "91 must not seed cloud self-learning from the small local cache before Firebase history is ready");
   assert.match(match[1], /freshnessStatus:"request-failed",requestError:/, "A failed fast-feed request must clear stale LIVE state and disable signals");
+  assert.match(match[1], /m&&m\.stale===false&&m\.live===true&&m\.signalAllowed===true/, "91 must not show LIVE or settle calls unless the Worker explicitly permits signals");
+  assert.doesNotMatch(html, /RECENT TOP STRATEGY \(12\/35\)/, "Strategy label must not show a stale hard-coded sample count");
+  assert.match(html, /id="sigBS" class="val wait">—</div>/, "Initial B/S placeholder must not imply a WAIT call");
   assert.match(match[1], /function marketRegimeAt\(bits,end\)/, "Self-learning must classify the current market regime using past results only");
   assert.match(match[1], /contextIndices\.push\(j\)/, "Adaptive strategy must collect matching past market regimes");
   assert.match(match[1], /contextBlend=liveLearning&&contextN>=12\?Math\.min\(\.25,contextN\/\(contextN\+36\)\*\.25\):0/, "Same-regime history must be support-gated and shrinkage-weighted");

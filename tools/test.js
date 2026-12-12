@@ -2305,12 +2305,12 @@ function test91WalkForwardAudit() {
   assert.match(match[1], /async function syncForecastCloud\(tf,key,ledger\)/, "91 forecast ledger must sync to Firebase");
   assert.match(match[1], /async function reset91\(\)/, "91 reset must await cloud prediction-ledger deletion");
   assert.match(match[1], /method:"DELETE"/, "91 reset must delete the remote prediction ledger");
-  assert.match(match[1], /track\\.resetting\\|\\|track\\.resetFailed\\|\\|track\\.busy/, "91 cloud sync must not race or undo a failed remote reset");
-  assert.match(match[1], /while\\(track\\.busy\\)await new Promise/, "91 reset must wait for any in-flight cloud write before deletion");
+  assert.match(match[1], /track\.resetting\|\|track\.resetFailed\|\|track\.busy/, "91 cloud sync must not race or undo a failed remote reset");
+  assert.match(match[1], /while\(track\.busy\)await new Promise/, "91 reset must wait for any in-flight cloud write before deletion");
   assert.match(match[1], /Prediction cloud RESET readback not empty/, "91 cloud reset must verify deletion");
   assert.match(match[1], /Prediction cloud PATCH HTTP/, "91 forecast cloud writes must report failed writes");
   assert.match(match[1], /e\.exactHit=e\.exact===act\.number/, "91 settlement must score exact digit separately from B/S");
-  assert.match(match[1], /function reset91\(\)\{const key=state\.tf\+"_"\+state\.mode,/, "RESET 91 must clear the active timeframe and mode ledger used by settlement");
+  assert.match(match[1], /async function reset91\(\)\{\s*const key=state\.tf\+"_"\+state\.mode,/, "RESET 91 must clear the active timeframe and mode ledger used by settlement");
   assert.match(match[1], /r40=recent\.slice\(-40\)/, "91 strategy learning must inspect a 40-call loss window");
   assert.match(match[1], /Math\.min\(acc,effective\)-\.50/, "91 must suppress strategies without both recent and current edge");
   assert.match(match[1], /const support=Math\.min\(1,r40\.length\/24\)/, "91 must shrink low-sample strategy weights");

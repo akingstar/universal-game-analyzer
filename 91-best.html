@@ -176,6 +176,7 @@ body.dark .bar{background:#263b2b}body.dark .bar i{background:#51d46c}
     <button id="sndBtn" class="btn" onclick="toggleSound()">SOUND</button>
     <button id="themeBtn" class="btn" onclick="toggleTheme()">DARK</button>
     <button id="reverseBtn" class="btn" onclick="toggleReverse()">NORMAL</button>
+    <button id="filterBtn" class="btn on" onclick="toggleFilter()">SKIP WEAK</button>
     <button class="btn" onclick="fetchLive(state.tf,true)">↻</button>
     <button class="btn" onclick="if(confirm('Reset this ledger and its live record? This also clears its saved predictions in the cloud.'))reset91()">RESET 91</button>
   </div>
@@ -422,9 +423,10 @@ const initH=readJson(HIST_KEY,{});
 const savedModeV2=localStorage.getItem("wingo91_mode_v2");
 const initialMode=savedModeV2==="local"?"local":"cloud";
 try{localStorage.setItem("wingo91_mode_v2",initialMode);localStorage.setItem("wingo91_mode_v1",initialMode);}catch(_){}
-const state={tf:"30s",mode:initialMode,reverse:localStorage.getItem("wingo91_reverse_v1")==="true",cloudHist:{"30s":[],"1m":[]},cloudAt:{"30s":0,"1m":0},cloudSynced:{"30s":"","1m":""},cloudReady:{"30s":false,"1m":false},cloudStatus:{"30s":"SYNCING","1m":"SYNCING"},cloudError:{"30s":"","1m":""},cloudPushBusy:{"30s":false,"1m":false},predSync:{},sound:false,lastBeep:"",meta:{"30s":null,"1m":null},busy:{"30s":false,"1m":false},archAt:{"30s":0,"1m":0},lastLiveAt:{"30s":0,"1m":0},lastSlot:{"30s":0,"1m":0},history:{"30s":normAsc(initH["30s"]||[]),"1m":normAsc(initH["1m"]||[])}};
+const state={tf:"30s",mode:initialMode,reverse:localStorage.getItem("wingo91_reverse_v1")==="true",skipWeak:localStorage.getItem("wingo91_skipweak_v1")!=="false",cloudHist:{"30s":[],"1m":[]},cloudAt:{"30s":0,"1m":0},cloudSynced:{"30s":"","1m":""},cloudReady:{"30s":false,"1m":false},cloudStatus:{"30s":"SYNCING","1m":"SYNCING"},cloudError:{"30s":"","1m":""},cloudPushBusy:{"30s":false,"1m":false},predSync:{},sound:false,lastBeep:"",meta:{"30s":null,"1m":null},busy:{"30s":false,"1m":false},archAt:{"30s":0,"1m":0},lastLiveAt:{"30s":0,"1m":0},lastSlot:{"30s":0,"1m":0},history:{"30s":normAsc(initH["30s"]||[]),"1m":normAsc(initH["1m"]||[])}};
 
 function toggleReverse(){state.reverse=!state.reverse;try{localStorage.setItem("wingo91_reverse_v1",String(state.reverse));}catch(_){}render();}
+function toggleFilter(){state.skipWeak=!state.skipWeak;try{localStorage.setItem("wingo91_skipweak_v1",String(state.skipWeak));}catch(_){}render();}
 function toggleSound(){state.sound=!state.sound;const b=document.getElementById("sndBtn");b.textContent=state.sound?"SOUND ON":"SOUND";b.className="btn"+(state.sound?" on":"");}
 function beep(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const x=new C(),o=x.createOscillator(),g=x.createGain();o.frequency.value=880;g.gain.value=.06;o.connect(g);g.connect(x.destination);o.start();setTimeout(()=>{o.stop();x.close();},130);}catch(_){}}
 async function reset91(){
@@ -520,7 +522,7 @@ function patternFusionAt(rows,bits,end){
   const start=Math.max(5,end-320),experts=[];
   const add=(name,baseWeight,match)=>{
     let big=0,total=0;
-    for(let i=start;i<end;i++){if(!match(i))continue;const w=Math.pow(.992,end-i);total+=w;if(bits[i])big+=w;}
+    for(let i=start;i<end;i++){if(!match(i))continue;const w=Math.pow(.986,end-i);total+=w;if(bits[i])big+=w;}
     if(total<1)return;
     const prob=(big+2)/(total+4),support=total/(total+8);
     experts.push({name,prob,total,weight:baseWeight*support});
@@ -647,8 +649,8 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   }
   const patProb=.55*(c3b/(c3b+c3s))+.45*(c2b/(c2b+c2s));
 
-  // Fast 12-draw + Medium 35-draw dual-window strategy scoring
-  const st35=Math.max(5,end-35),st12=Math.max(5,end-12);
+  // Latest-20 priority strategy scoring (45% L20 + 35% L10 + 20% L35)
+  const st35=Math.max(5,end-35),st20=Math.max(5,end-20),st10=Math.max(5,end-10);
   let flips=0;for(let i=Math.max(1,end-12);i<end;i++)if(bits[i]!==bits[i-1])flips++;
   const chop=flips/Math.max(1,Math.min(11,end-1));
 
@@ -657,14 +659,14 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   if(useLearned||end===rows.length){for(let j=Math.max(5,end-60);j<end;j++)if(marketRegimeAt(bits,j)===currentRegime)contextIndices.push(j);}
   const stratList=[],cands=[];
   for(let id=0;id<N_STRAT;id++){
-    let h35=0,t35=0,h12=0,t12=0;
+    let h35=0,t35=0,h20=0,t20=0,h10=0,t10=0;
     for(let i=st35;i<end;i++){
       const hit=callAt(i,id)===bits[i];
       if(hit)h35++;t35++;
-      if(i>=st12){if(hit)h12++;t12++;}
+      if(i>=st20){if(hit)h20++;t20++;}
+      if(i>=st10){if(hit)h10++;t10++;}
     }
-    const acc35=t35?h35/t35:.5,acc12=t12?h12/t12:acc35;
-    const acc=.60*((h12+3)/(t12+6))+.40*((h35+8.75)/(t35+17.5));
+    const acc=.45*((h20+5)/(t20+10))+.35*((h10+2.5)/(t10+5))+.20*((h35+8.75)/(t35+17.5));
     const call=callAt(end,id);
     const total=mem.hits[id]+mem.misses[id];
     const lifetime=(mem.hits[id]+1)/(total+2);
@@ -701,7 +703,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   for(let i=regimeStart+1;i<end;i++){if(bits[i]!==bits[i-1])regimeFlips++;if(bits[i-1]===b1){sameN++;if(bits[i])nextBig++;}}
   const transitionBig=(nextBig+2)/(sameN+4);
   const regimeProb=.65*transitionBig+.35*regimeRate;
-  const baseRegimeWeight=regimeN>=16?.28:regimeN>=8?.18:0;
+  const baseRegimeWeight=regimeN>=16?.35:regimeN>=8?.22:0;
   // When many independent experts are simultaneously cold, trust the recent regime model a little more.
   const collectiveLossPressure=streakPressure/N_STRAT;
   const regimeWeight=Math.min(.30,baseRegimeWeight+collectiveLossPressure*.18);
@@ -749,7 +751,8 @@ function settle91(tf,rows,p,liveOk,mem,useLearned=true,reverse=false,preNext3=nu
     if(act){e.actual=act.number;e.bsHit=e.call===sizeOf(act.number);e.exactHit=e.exact===act.number;e.status=e.bsHit?"MATCH":"MISS";e.top3Hit=Array.isArray(e.top3)&&e.top3.includes(act.number);}
     else if(rows.length&&(BigInt(rows[rows.length-1].period)-BigInt(k))>60n)e.status="EXPIRED";
   }
-  if(liveOk&&p&&rows.length){
+  const rawLean=p?Math.max(p.bsProb,1-p.bsProb):.5;
+  if(liveOk&&p&&rows.length&&(!state.skipWeak||rawLean>=.55)){
     const forecasts=Array.isArray(preNext3)&&preNext3.length?preNext3:forecastNext3(rows,rows.map(r=>r.number>=5?1:0),mem||loadMem(tf),useLearned,reverse);
     forecasts.forEach((fc,index)=>{const target=String(BigInt(rows[rows.length-1].period)+BigInt(index+1));if(!map[target])map[target]={period:target,horizon:index+1,call:fc.call,top3:fc.top3,exact:fc.exact,status:"PENDING"};});
   }
@@ -1069,6 +1072,7 @@ function render(){
   const rawP=adaptiveHasEvidence?adaptiveRaw:flatRaw,p=state.reverse?reversePrediction(rawP):rawP;
   const m=state.meta[tf],liveOk=Boolean((m&&m.stale===false&&m.live===true&&m.signalAllowed===true&&(!Number.isFinite(Number(m.ageMinutes))||Number(m.ageMinutes)<=2))||(!m&&state.lastLiveAt[tf]&&Date.now()-state.lastLiveAt[tf]<25000));
   const rb=document.getElementById("reverseBtn");if(rb){rb.textContent=state.reverse?"REVERSE ON":"NORMAL";rb.className="btn"+(state.reverse?" on":"");rb.title=state.reverse?"Predictions are inverted; scored in a separate ledger":"Original predictions and ledger";}
+  const flb=document.getElementById("filterBtn");if(flb){flb.textContent=state.skipWeak?"SKIP WEAK":"ALL CALLS";flb.className="btn"+(state.skipWeak?" on":"");flb.title=state.skipWeak?"Skips uncertain <55% raw-lean rounds":"Predicts every round";}
   const fp=document.getElementById("feedPill");
   fp.textContent=liveOk?(m&&m.ageMinutes!=null?("LIVE · "+m.ageMinutes+"m"):"LIVE · FAST"):(rows.length?"LOCAL":"SYNC");
   fp.className="pill"+(liveOk?" ok":"");
@@ -1132,8 +1136,10 @@ function render(){
   const hco=document.getElementById("heroPredColor");hco.textContent=activeColour?(activeColour.base+(activeColour.violetCall?" + VIOLET":"")):colorOf(activeP.exact);hco.className="chip "+(activeColour&&activeColour.violetCall?"violet":activeColour&&activeColour.base==="RED"?"small":"big");
   document.getElementById("heroPredParity").textContent=activeP.exact%2===0?"EVEN":"ODD";
 
-  document.getElementById("sigBS").textContent=activeP.call;
-  document.getElementById("sigBS").className="val "+(activeP.call==="BIG"?"bigc":"smallc");
+  const isSkipped=Boolean(state.skipWeak&&!lockedCurrent&&Math.max(activeP.bsProb,1-activeP.bsProb)<.55);
+  document.getElementById("sigBS").textContent=isSkipped?"SKIP":activeP.call;
+  document.getElementById("sigBS").className="val "+(isSkipped?"wait":activeP.call==="BIG"?"bigc":"smallc");
+  if(isSkipped){document.getElementById("heroPredNum").textContent="—";document.getElementById("heroPredSize").textContent="SKIP";document.getElementById("heroPredSize").className="chip";}
   document.getElementById("sigDigit").textContent=activeP.exact;
   document.getElementById("sigTop3").textContent=activeP.top3.join(" · ");
   if(pColour){

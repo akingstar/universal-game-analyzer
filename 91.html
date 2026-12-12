@@ -1177,8 +1177,15 @@ async function fetchLive(tf,force){
       const fresh=normAsc(d?.data?.list||d?.records||[]);
       if(fresh.length){state.history[tf]=saveOwnHist(tf,fresh);pushCloud91(tf,fresh);}
       if(tf===state.tf)render();
+    }else{
+      throw new Error("Fast feed HTTP "+r.status);
     }
-  }catch(_){}finally{
+  }catch(error){
+    state.meta[tf]={...(state.meta[tf]||{}),stale:true,live:false,signalAllowed:false,
+      freshnessStatus:"request-failed",requestError:String(error&&error.message||error||"Feed request failed").slice(0,180)};
+    state.lastLiveAt[tf]=0;
+    if(tf===state.tf)render();
+  }finally{
     state.busy[tf]=false;
     if(state.queued&&state.queued[tf]){state.queued[tf]=false;setTimeout(()=>fetchLive(tf),120);}
   }

@@ -2317,6 +2317,14 @@ function test91WalkForwardAudit() {
   assert.match(match[1], /\.55\*r20/, "91 colour model must prioritize the latest 20 settled outcomes");
   assert.match(match[1], /\.60\*violet20/, "91 violet model must prioritize the latest 20 settled outcomes");
   assert.match(match[1], /Math\.min\(acc,effective\)-\.50/, "91 must suppress strategies without both recent and current edge");
+  assert.match(match[1], /const acc=\.60\*\(\(h12\+3\)\/\(t12\+6\)\)\+\.40\*\(\(h35\+8\.75\)\/\(t35\+17\.5\)\)/,
+    "Recent strategy scores must be shrunk toward 50% to reduce small-window overfitting");
+  assert.match(match[1], /<td>—<\/td><td>'\+pending\.call\+' · '\+pending\.exact/,
+    "Pending forecast rows must not show the predicted digit's colour as an actual result");
+  assert.match(match[1], /NO VERIFIED EDGE/,
+    "91 must disclose when walk-forward evidence does not validate an edge");
+  assert.match(match[1], /win200\.adaptiveBS>win200\.flatBS&&auditEdgeZ>=1\.64/,
+    "An edge badge requires both adaptive improvement over flat and a positive significance threshold");
   assert.match(match[1], /const support=Math\.min\(1,r40\.length\/24\)/, "91 must shrink low-sample strategy weights");
   assert.match(match[1], /trailingLosses=0;for\(let j=recent\.length-1;j>=0&&recent\[j\]===0;j--\)trailingLosses\+\+/, "91 must detect consecutive losses for each strategy");
   assert.match(match[1], /support\*streakPenalty/, "91 must rapidly down-weight strategies after consecutive losses");

@@ -406,8 +406,15 @@ function stratCallAt(rows,bits,end,id){
   if(id===58){const eq=rows[n-1].number===rows[n-3].number?1:0,st=Math.max(3,n-250);let b=0,s=0;for(let i=st;i<n;i++)if((rows[i-1].number===rows[i-3].number?1:0)===eq)(bits[i]?b++:s++);return b>=s?1:0;}
   const [b3,c3]=sumB(3),[b10,c10]=sumB(10),[b30,c30]=sumB(30);return (.4*(b3/c3)+.35*(b10/c10)+.25*(b30/c30))>=.5?1:0;
 }
-function emptyMem(){return {hits:new Array(N_STRAT).fill(0),misses:new Array(N_STRAT).fill(0),lastPeriod:"",rounds:0};}
-function loadMem(tf){const a=readJson(LEARN_KEY,{});return(a[tf]&&a[tf].hits&&a[tf].hits.length===N_STRAT)?a[tf]:emptyMem();}
+function emptyMem(){return {hits:new Array(N_STRAT).fill(0),misses:new Array(N_STRAT).fill(0),recent:Array.from({length:N_STRAT},()=>[]),lastPeriod:"",rounds:0};}
+function loadMem(tf){
+  const a=readJson(LEARN_KEY,{}),old=a[tf];
+  if(!old||!Array.isArray(old.hits)||old.hits.length!==N_STRAT)return emptyMem();
+  if(!Array.isArray(old.misses)||old.misses.length!==N_STRAT)old.misses=new Array(N_STRAT).fill(0);
+  if(!Array.isArray(old.recent)||old.recent.length!==N_STRAT)old.recent=Array.from({length:N_STRAT},()=>[]);
+  old.recent=old.recent.map(x=>Array.isArray(x)?x.filter(v=>v===0||v===1).slice(-200):[]);
+  return old;
+}
 function updateLearning(rows,bits,tf){
   const mem=loadMem(tf);if(!rows.length)return mem;
   let start=Math.max(5,rows.length-60);
@@ -419,9 +426,14 @@ function updateLearning(rows,bits,tf){
   if(start>=rows.length)return mem;
   for(let i=start;i<rows.length;i++){
     const act=bits[i];
-    for(let id=0;id<N_STRAT;id++)(stratCallAt(rows,bits,i,id)===act?mem.hits[id]++:mem.misses[id]++);
+    for(let id=0;id<N_STRAT;id++){
+      const hit=stratCallAt(rows,bits,i,id)===act;
+      if(hit)mem.hits[id]++;else mem.misses[id]++;
+      const recent=mem.recent[id];recent.push(hit?1:0);
+      if(recent.length>200)recent.splice(0,recent.length-200);
+    }
   }
-  mem.rounds+=(rows.length-start);mem.lastPeriod=rows[rows.length-1].period;
+  mem.rounds=(Number(mem.rounds)||0)+(rows.length-start);mem.lastPeriod=rows[rows.length-1].period;
   const a=readJson(LEARN_KEY,{});a[tf]=mem;writeJson(LEARN_KEY,a);return mem;
 }
 
@@ -463,7 +475,12 @@ function predictAt(rows,bits,end,mem){
     const acc=.60*acc12+.40*acc35;
     const call=stratCallAt(rows,bits,end,id);
     const edge=Math.max(0,acc-.48);
-    const life=end===rows.length?(mem.hits[id]+1)/(mem.hits[id]+mem.misses[id]+2):.5;
+    const total=mem.hits[id]+mem.misses[id];
+    const lifetime=(mem.hits[id]+1)/(total+2);
+    const recent=Array.isArray(mem.recent)&&Array.isArray(mem.recent[id])?mem.recent[id]:[];
+    const recentRate=(recent.reduce((a,v)=>a+v,0)+4)/(recent.length+8);
+    const learned=recent.length>=12?.75*recentRate+.25*lifetime:lifetime;
+    const life=end===rows.length?learned:.5;
     const w=Math.max(.001,edge*edge*120)*(.35+.65*life);
     cands.push({call,w,acc});if(call===bits[end-1])agree++;topAcc=Math.max(topAcc,acc);sumAcc+=acc;
     if(end===rows.length)stratList.push({name:STRATS[id],call,acc,status:acc>=.6?"HOT":acc<=.4?"COLD":"NEUTRAL"});
@@ -757,7 +774,9 @@ function render(){
     tsc.textContent=p.topStrat.call===1?"BIG":"SMALL";
     tsc.className="chip "+(p.topStrat.call===1?"big":"small");
   }
-  document.getElementById("sigMeta").textContent="Blended B/S "+(p.bsProb*100).toFixed(1)+"% · Top digit score share "+(p.order[0].p*100).toFixed(1)+"% · 55% digit + 45% all 60 strategy ensemble ("+rows.length+(state.mode==="cloud"?" merged cloud + local rounds":" local rounds")+")";
+  const learnedRounds=Number(mem.rounds)||0;
+  const recentSamples=mem.recent.reduce((m,a)=>Math.max(m,a.length),0);
+  document.getElementById("sigMeta").textContent="Blended B/S "+(p.bsProb*100).toFixed(1)+"% · Top digit score share "+(p.order[0].p*100).toFixed(1)+"% · 55% digit + 45% 60-strategy ensemble · SELF-LEARNING "+learnedRounds+" settled rounds (rolling memory "+recentSamples+")";
 
   let streak=1;for(let i=bits.length-2;i>=0&&bits[i]===bits[bits.length-1];i--)streak++;
   let alt=0;for(let i=Math.max(1,rows.length-6);i<rows.length;i++)if((rows[i].number%2)!==(rows[i-1].number%2))alt++;

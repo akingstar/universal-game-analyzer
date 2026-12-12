@@ -195,6 +195,12 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
 </div>
 
 <div class="card">
+  <div class="head"><span class="title">Upcoming 3 Periods</span><span class="pill">FORECAST · NOT GUARANTEED</span></div>
+  <div class="scroll"><table><thead><tr><th>Horizon</th><th>Period</th><th>Best digit</th><th>Top 3</th><th>B/S</th><th>Status</th></tr></thead><tbody id="next3Rows"><tr><td colspan="6">Waiting for verified live history…</td></tr></tbody></table></div>
+  <div class="meta">Each horizon is estimated separately. Period +2 and +3 use earlier model estimates as simulation inputs, so uncertainty increases with each step. Actual results settle the saved calls.</div>
+</div>
+
+<div class="card">
   <div class="head"><span class="title">91 Colour Prediction</span><span id="colourModePill" class="pill">CLOUD + LOCAL</span></div>
   <div class="siggrid">
     <div class="sigbox"><div class="lbl">RED / GREEN</div><div id="colourBaseCall" class="val cy">—</div></div>
@@ -579,6 +585,18 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   return {probs,order,bsProb,baseBsProb,regimeProb,regimeWeight,regimeType,regimeN,regimeFlips,pattern,patternWeight,patternReliability,call,exact,top3,conf:displayScore,last,
     ensemble:{avgAcc:sumAcc/N_STRAT,topAcc,agree:agree/N_STRAT},stratList:stratList.sort((a,b)=>b.acc-a.acc),topStrat:stratList.slice().sort((a,b)=>b.acc-a.acc)[0]};
 }
+function forecastNext3(rows,bits,mem){
+  const simRows=rows.slice(),simBits=bits.slice(),out=[];
+  for(let h=1;h<=3;h++){
+    const q=predictAt(simRows,simBits,simRows.length,mem,false);
+    if(!q)break;
+    out.push({horizon:h,exact:q.exact,top3:q.top3.slice(),call:q.call,score:q.conf});
+    const period=String(BigInt(simRows[simRows.length-1].period)+1n);
+    simRows.push({period,number:q.exact});
+    simBits.push(q.exact>=5?1:0);
+  }
+  return out;
+}
 function settle91(tf,rows,p,liveOk){
   const all=readJson(LEDGER_KEY,{}),map=all[tf]&&typeof all[tf]==="object"?all[tf]:{};
   const byP=new Map(rows.map(r=>[r.period,r]));
@@ -589,8 +607,8 @@ function settle91(tf,rows,p,liveOk){
     else if(rows.length&&(BigInt(rows[rows.length-1].period)-BigInt(k))>60n)e.status="EXPIRED";
   }
   if(liveOk&&p&&rows.length){
-    const nextP=String(BigInt(rows[rows.length-1].period)+1n);
-    if(!map[nextP])map[nextP]={period:nextP,call:p.call,top3:p.top3,exact:p.exact,status:"PENDING"};
+    const forecasts=forecastNext3(rows,rows.map(r=>r.number>=5?1:0),loadMem(tf));
+    forecasts.forEach((fc,index)=>{const target=String(BigInt(rows[rows.length-1].period)+BigInt(index+1));if(!map[target])map[target]={period:target,horizon:index+1,call:fc.call,top3:fc.top3,exact:fc.exact,status:"PENDING"};});
   }
   const keys=Object.keys(map).sort((a,b)=>(BigInt(a)<BigInt(b)?1:-1)).slice(0,300);
   const trimmed={};for(const k of keys)trimmed[k]=map[k];
@@ -838,6 +856,8 @@ function render(){
 
   const p=predictAt(rows,bits,rows.length,mem);
   const pColour=predictColourAt(rows,rows.length);
+  const next3=forecastNext3(rows,bits,mem),next3Body=document.getElementById("next3Rows");
+  if(next3Body)next3Body.innerHTML=next3.map((fc,i)=>{const period=String(BigInt(rows[rows.length-1].period)+BigInt(i+1));const saved=readJson(LEDGER_KEY,{}),entry=saved[tf]&&saved[tf][period];const status=entry?(entry.status==="PENDING"?"PENDING":entry.status==="MATCH"?"HIT":entry.status==="MISS"?"MISS":entry.status):"PREVIEW";return '<tr><td>+'+(i+1)+'</td><td class="mono">'+period+'</td><td><b>'+fc.exact+'</b></td><td>'+fc.top3.join(" · ")+'</td><td>'+fc.call+'</td><td>'+status+'</td></tr>';}).join("")||'<tr><td colspan="6">Not enough history</td></tr>';
   const ledger=settle91(mKey,rows,p,liveOk);
   const colourLedger=settleColour91(mKey,rows,pColour,liveOk);
   let myW=0,myL=0,myT3=0;

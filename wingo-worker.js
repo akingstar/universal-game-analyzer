@@ -1421,19 +1421,34 @@ export default {
     const requestUrl = new URL(request.url);
     if (request.method === "GET" && requestUrl.pathname.endsWith("/fast")) {
       const game = requestUrl.searchParams.get("game") === "1m" ? "1m" : "30s";
-      const targetUrl = "https://draw.ar-lottery01.com/WinGo/" +
-        (game === "1m" ? "WinGo_1M" : "WinGo_30S") + "/GetHistoryIssuePage.json?ts=" + Date.now();
       try {
-        const up = await fetchNoStore(targetUrl, { headers: { "Accept": "application/json" } });
-        if (!up.ok) throw new Error("Upstream HTTP " + up.status);
-        const data = await up.json();
-        const list = Array.isArray(data?.data?.list) ? data.data.list : [];
+        // The fast route must share the same period-advance freshness gate as the main feed.
+        const upstream = await fetchUpstreamWithRetry(game, env);
+        const validation = upstream.validation;
+        const list = validation.records.map(row => ({
+          issueNumber: row.issueNumber, number: row.number,
+          ...(row.timestamp !== undefined ? { timestamp: row.timestamp } : {})
+        }));
         return Response.json({
           data: { list },
-          meta: { game, stale: false, live: list.length > 0, ageMinutes: 0, source: "fast-direct" }
+          meta: {
+            game, stale: validation.stale === true,
+            live: validation.live === true && validation.signalAllowed === true,
+            signalAllowed: validation.signalAllowed === true,
+            ageMinutes: validation.ageMinutes,
+            latestPeriod: validation.latestPeriod,
+            periodAdvanced: validation.periodAdvanced === true,
+            freshnessStatus: validation.freshnessStatus || "unconfirmed",
+            freshnessSource: validation.freshnessSource || "none",
+            source: "fast-validated"
+          }
         }, { headers });
       } catch (err) {
-        return Response.json({ ok: false, error: String(err?.message || err) }, { status: 502, headers });
+        return Response.json({
+          ok: false, error: String(err?.message || err),
+          meta: { game, stale: true, live: false, signalAllowed: false,
+            freshnessStatus: "validation-unavailable", source: "fast-validated" }
+        }, { status: 502, headers });
       }
     }
     if (request.method === "GET" && requestUrl.pathname.endsWith("/predictions/snapshot")) {

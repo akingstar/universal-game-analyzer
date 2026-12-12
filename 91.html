@@ -317,7 +317,7 @@ function saveOwnHist(tf,newRows){
 }
 
 const initH=readJson(HIST_KEY,{});
-const state={tf:"30s",mode:localStorage.getItem("wingo91_mode_v1")==="cloud"?"cloud":"local",cloudHist:{"30s":[],"1m":[]},cloudAt:{"30s":0,"1m":0},cloudSynced:{"30s":"","1m":""},cloudPushBusy:{"30s":false,"1m":false},sound:false,lastBeep:"",meta:{"30s":null,"1m":null},busy:{"30s":false,"1m":false},archAt:{"30s":0,"1m":0},lastLiveAt:{"30s":0,"1m":0},lastSlot:{"30s":0,"1m":0},history:{"30s":normAsc(initH["30s"]||[]),"1m":normAsc(initH["1m"]||[])}};
+const state={tf:"30s",mode:localStorage.getItem("wingo91_mode_v1")==="cloud"?"cloud":"local",cloudHist:{"30s":[],"1m":[]},cloudAt:{"30s":0,"1m":0},cloudSynced:{"30s":"","1m":""},cloudReady:{"30s":false,"1m":false},cloudStatus:{"30s":"SYNCING","1m":"SYNCING"},cloudError:{"30s":"","1m":""},cloudPushBusy:{"30s":false,"1m":false},sound:false,lastBeep:"",meta:{"30s":null,"1m":null},busy:{"30s":false,"1m":false},archAt:{"30s":0,"1m":0},lastLiveAt:{"30s":0,"1m":0},lastSlot:{"30s":0,"1m":0},history:{"30s":normAsc(initH["30s"]||[]),"1m":normAsc(initH["1m"]||[])}};
 
 function toggleSound(){state.sound=!state.sound;const b=document.getElementById("sndBtn");b.textContent=state.sound?"SOUND ON":"SOUND";b.className="btn"+(state.sound?" on":"");}
 function beep(){try{const C=window.AudioContext||window.webkitAudioContext;if(!C)return;const x=new C(),o=x.createOscillator(),g=x.createGain();o.frequency.value=880;g.gain.value=.06;o.connect(g);g.connect(x.destination);o.start();setTimeout(()=>{o.stop();x.close();},130);}catch(_){}}
@@ -488,33 +488,67 @@ function activeRows(tf){
 }
 async function fetchCloud91(tf,force){
   const now=Date.now();
-  if(!force&&now-state.cloudAt[tf]<10000&&state.cloudHist[tf].length)return;
+  if(!force&&state.cloudReady[tf]&&now-state.cloudAt[tf]<10000)return true;
   state.cloudAt[tf]=now;
+  state.cloudStatus[tf]="SYNCING";
   try{
     const r=await fetch(FB91+"/"+tf+".json",{cache:"no-store"});
-    if(r.ok){
-      const d=await r.json();
-      if(d&&typeof d==="object"){
-        state.cloudHist[tf]=normAsc(d);
-        if(tf===state.tf&&state.mode==="cloud")render();
-      }
-    }
-  }catch(_){}
+    if(!r.ok)throw new Error("Firebase GET HTTP "+r.status);
+    const d=await r.json();
+    state.cloudHist[tf]=normAsc(d||[]);
+    state.cloudSynced[tf]=state.cloudHist[tf].length?state.cloudHist[tf][state.cloudHist[tf].length-1].period:"";
+    state.cloudReady[tf]=true;
+    state.cloudStatus[tf]="SYNCED";
+    state.cloudError[tf]="";
+    if(tf===state.tf&&state.mode==="cloud")render();
+    return true;
+  }catch(err){
+    state.cloudReady[tf]=false;
+    state.cloudStatus[tf]="ERROR";
+    state.cloudError[tf]=String(err&&err.message||err||"Firebase read failed");
+    state.cloudAt[tf]=0;
+    console.warn("91 cloud read pending; will retry",tf,state.cloudError[tf]);
+    if(tf===state.tf)render();
+    return false;
+  }
 }
 async function pushCloud91(tf,fresh){
   if(!fresh||!fresh.length||state.cloudPushBusy[tf])return;
-  const lastP=fresh[fresh.length-1].period;
-  if(state.cloudSynced[tf]===lastP)return;
-  const slice=state.cloudSynced[tf]?fresh.filter(r=>BigInt(r.period)>BigInt(state.cloudSynced[tf])):fresh;
-  if(!slice.length){state.cloudSynced[tf]=lastP;return;}
-  const patch={};slice.forEach(r=>{patch[r.period]=r.number;});
   state.cloudPushBusy[tf]=true;
   try{
-    const r=await fetch(FB91+"/"+tf+".json",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch)});
-    if(!r.ok)throw new Error("Firebase PATCH HTTP "+r.status);
-    state.cloudSynced[tf]=lastP;
+    if(!state.cloudReady[tf]&&!await fetchCloud91(tf,true))
+      throw new Error(state.cloudError[tf]||"Firebase cloud history unavailable");
+    const lastP=fresh[fresh.length-1].period;
+    const slice=state.cloudSynced[tf]?fresh.filter(r=>BigInt(r.period)>BigInt(state.cloudSynced[tf])):fresh;
+    if(!slice.length){
+      state.cloudStatus[tf]="SYNCED";
+      return;
+    }
+    const patch={};slice.forEach(r=>{patch[r.period]=r.number;});
+    const write=await fetch(FB91+"/"+tf+".json",{method:"PATCH",headers:{"Content-Type":"application/json"},body:JSON.stringify(patch),cache:"no-store"});
+    if(!write.ok)throw new Error("Firebase PATCH HTTP "+write.status);
+    const verify=await fetch(FB91+"/"+tf+".json",{cache:"no-store"});
+    if(!verify.ok)throw new Error("Firebase verify GET HTTP "+verify.status);
+    const saved=await verify.json();
+    const savedRows=normAsc(saved||[]);
+    const savedMap=new Map(savedRows.map(r=>[r.period,r.number]));
+    for(const row of slice){
+      if(savedMap.get(row.period)!==row.number)
+        throw new Error("Firebase readback mismatch at period "+row.period);
+    }
+    state.cloudHist[tf]=savedRows;
+    state.cloudSynced[tf]=savedRows.length?savedRows[savedRows.length-1].period:lastP;
+    state.cloudReady[tf]=true;
+    state.cloudStatus[tf]="SYNCED";
+    state.cloudError[tf]="";
+    if(tf===state.tf&&state.mode==="cloud")render();
   }catch(err){
-    console.warn("91 cloud sync pending; will retry",tf,err);
+    state.cloudStatus[tf]="ERROR";
+    state.cloudError[tf]=String(err&&err.message||err||"Firebase write failed");
+    state.cloudReady[tf]=false;
+    state.cloudAt[tf]=0;
+    console.warn("91 cloud sync pending; will retry",tf,state.cloudError[tf]);
+    if(tf===state.tf)render();
   }finally{state.cloudPushBusy[tf]=false;}
 }
 function setMode(md){
@@ -535,7 +569,7 @@ function render(){
   const fp=document.getElementById("feedPill");
   fp.textContent=liveOk?(m&&m.ageMinutes!=null?("LIVE · "+m.ageMinutes+"m"):"LIVE · FAST"):(rows.length?"LOCAL":"SYNC");
   fp.className="pill"+(liveOk?" ok":"");
-  document.getElementById("histCount").textContent=(state.mode==="cloud"?"CLOUD · ":"LOCAL · ")+rows.length;
+  document.getElementById("histCount").textContent=state.mode==="cloud"?("CLOUD · "+rows.length+" · "+state.cloudStatus[tf]):("LOCAL · "+rows.length);document.getElementById("histCount").title=state.mode==="cloud"?(state.cloudError[tf]||"Firebase cloud history "+state.cloudStatus[tf]):"Saved on this device";
 
   const p=predictAt(rows,bits,rows.length,mem);
   const ledger=settle91(mKey,rows,p,liveOk);

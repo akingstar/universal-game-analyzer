@@ -759,7 +759,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
     const support=liveLearning?Math.max(.25,Math.min(1,r40.length/24)):1;
     let trailingLosses=0;for(let j=recent.length-1;j>=0&&recent[j]===0;j--)trailingLosses++;streakPressure+=Math.min(5,trailingLosses)/5;const streakPenalty=Math.pow(.82,Math.min(3,trailingLosses));const w=Math.pow(edge,1.2)*25*(.20+.80*life)*support*streakPenalty;
     cands.push({call,w,acc:effective});if(call===bits[end-1])agree++;topAcc=Math.max(topAcc,effective);sumAcc+=effective;
-    if(end===rows.length)stratList.push({name:STRATS[id],call,acc:effective,windowAcc:acc,losses:r12.length-r12.reduce((a,v)=>a+v,0),status:effective>=.6?"HOT":effective<=.4?"COLD":"NEUTRAL"});
+    if(end===rows.length)stratList.push({name:STRATS[id],call,acc:effective,windowAcc:acc,hits:mem.hits[id]||0,total:(mem.hits[id]||0)+(mem.misses[id]||0),losses:r12.length-r12.reduce((a,v)=>a+v,0),status:effective>=.6?"HOT":effective<=.4?"COLD":"NEUTRAL"});
   }
   const working=cands.filter(c=>c.w>0);
   const voters=working.length>=3?working:cands.slice().sort((a,b)=>b.acc-a.acc).slice(0,5);
@@ -817,7 +817,7 @@ function settle91(tf,rows,p,liveOk,mem,useLearned=true,reverse=false,preNext3=nu
   for(const[k,e]of Object.entries(map)){
     if(!e||e.status!=="PENDING")continue;
     const act=byP.get(k);
-    if(act){e.actual=act.number;e.bsHit=e.call===sizeOf(act.number);e.exactHit=e.exact===act.number;e.status=e.bsHit?"MATCH":"MISS";e.top3Hit=Array.isArray(e.top3)&&e.top3.includes(act.number);}
+    if(act){e.actual=act.number;e.bsHit=e.call===sizeOf(act.number);e.exactHit=e.exact===act.number;e.status=e.bsHit?"MATCH":"MISS";e.top3Hit=Array.isArray(e.top3)&&e.top3.includes(act.number);if(e.topStratCall)e.topStratHit=(e.topStratCall===sizeOf(act.number));}
     else if(rows.length&&(BigInt(rows[rows.length-1].period)-BigInt(k))>60n)e.status="EXPIRED";
   }
   if(rows.length){
@@ -827,7 +827,7 @@ function settle91(tf,rows,p,liveOk,mem,useLearned=true,reverse=false,preNext3=nu
   const rawLean=p?Math.max(p.bsProb,1-p.bsProb):.5;
   if(liveOk&&p&&rows.length&&(!state.skipWeak||rawLean>=.57)){
     const target=String(BigInt(rows[rows.length-1].period)+1n);
-    if(!map[target])map[target]={period:target,horizon:1,call:p.call,top3:p.top3.slice(),exact:p.exact,status:"PENDING"};
+    if(!map[target])map[target]={period:target,horizon:1,call:p.call,top3:p.top3.slice(),exact:p.exact,topStratCall:p.topStrat?(p.topStrat.call===1?"BIG":"SMALL"):"",status:"PENDING"};
   }
   const keys=Object.keys(map).sort((a,b)=>(BigInt(a)<BigInt(b)?1:-1)).slice(0,300);
   const trimmed={};for(const k of keys)trimmed[k]=map[k];
@@ -1365,7 +1365,11 @@ function render(){
   eb.className="pill";
   if(p.topStrat){
     document.getElementById("topStratName").textContent=p.topStrat.name;
-    document.getElementById("topStratAcc").textContent=(p.topStrat.acc*100).toFixed(1)+"%";
+    const tsAll=Object.values(ledger||{}).filter(e=>e&&(e.status==="MATCH"||e.status==="MISS")&&e.topStratCall);
+    const tsWin=tsAll.filter(e=>e.topStratHit===true).length,tsTot=tsAll.length;
+    const tsLiveTxt=tsTot?(" · Top Calls: "+tsWin+"/"+tsTot+" ("+(tsWin/tsTot*100).toFixed(0)+"%)"):"";
+    const tsLifeTxt=p.topStrat.total?(" · All: "+p.topStrat.hits+"/"+p.topStrat.total):"";
+    document.getElementById("topStratAcc").textContent=(p.topStrat.acc*100).toFixed(1)+"%"+tsLiveTxt+tsLifeTxt;
     const tsc=document.getElementById("topStratCall");
     tsc.textContent=p.topStrat.call===1?"BIG":"SMALL";
     tsc.className="chip "+(p.topStrat.call===1?"big":"small");

@@ -265,7 +265,7 @@ body.dark .nocall{background:rgba(139,154,171,.12);color:#9aabbb}
         <div class="st"><span class="lbl">Agreement</span><b id="ensAgree" class="pu">—</b></div>
         <div class="st"><span class="lbl">Model score</span><b id="ensConf" class="cy">—</b></div>
       </div>
-      <div class="meta" id="ensNote">Directional score only; not a calibrated probability. Strategy score is a 60% 12-round + 40% 35-round blend.</div>
+      <div class="meta" id="ensNote">Directional score only; not a calibrated probability. Live selection is loss-adjusted with 12/20/40-call and lifetime history; weak strategies are down-weighted.</div>
     </div>
 
     <div class="card">
@@ -976,7 +976,7 @@ function render(){
   const learnedRounds=Number(mem.rounds)||0;
   const recentSamples=mem.recent.reduce((m,a)=>Math.max(m,a.length),0);
   const patternCalls=Array.isArray(mem.patternRecent)?mem.patternRecent:[],patternN=patternCalls.length,patternRate=patternN>=20?((patternCalls.reduce((a,v)=>a+v,0)/patternN)*100).toFixed(1)+"%":"warming up";
-  document.getElementById("sigMeta").textContent="B/S directional score "+(p.conf*100).toFixed(1)+"% (not calibrated probability) · Raw model "+(Math.max(p.bsProb,1-p.bsProb)*100).toFixed(1)+"% · Pattern AI "+patternRate+" / "+patternN+" calls · Pattern blend "+(p.patternWeight*100).toFixed(1)+"% · LAST 20: "+p.regimeType+" · SELF-LEARNING "+learnedRounds+" settled rounds";
+  document.getElementById("sigMeta").textContent="B/S directional score "+(p.conf*100).toFixed(1)+"% (not calibrated probability) · Raw model "+(Math.max(p.bsProb,1-p.bsProb)*100).toFixed(1)+"% · Loss-aware experts "+p.ensemble.activeExperts+"/60 · Pattern AI "+patternRate+" / "+patternN+" calls · Pattern blend "+(p.patternWeight*100).toFixed(1)+"% · LAST 20: "+p.regimeType+" · SELF-LEARNING "+learnedRounds+" settled rounds";
 
   let streak=1;for(let i=bits.length-2;i>=0&&bits[i]===bits[bits.length-1];i--)streak++;
   let alt=0;for(let i=Math.max(1,rows.length-6);i<rows.length;i++)if((rows[i].number%2)!==(rows[i-1].number%2))alt++;
@@ -999,7 +999,7 @@ function render(){
   document.getElementById("ensAgree").textContent=(e.agree*100).toFixed(0)+"%";
   document.getElementById("ensConf").textContent=(p.conf*100).toFixed(0)+"%";
   document.getElementById("ensemblePill").textContent=p.conf>=.58?"LEAN":p.conf>=.53?"SLIGHT LEAN":"NEAR 50/50";
-  document.getElementById("modelRows").innerHTML=p.stratList.map((m,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+m.name+'</b></td><td>'+(m.call?"BIG":"SMALL")+'</td><td>'+(m.acc*100).toFixed(1)+'%</td><td class="'+(m.status==="HOT"?"bigc":m.status==="COLD"?"smallc":"")+'">'+m.status+'</td></tr>').join("");
+  document.getElementById("modelRows").innerHTML=p.stratList.map((m,i)=>'<tr><td>'+(i+1)+'</td><td><b>'+m.name+'</b></td><td>'+(m.call?"BIG":"SMALL")+'</td><td>'+(m.acc*100).toFixed(1)+'%</td><td class="'+(m.status==="HOT"?"bigc":m.status==="COLD"?"smallc":"")+'">'+m.status+' · L12 '+m.losses+'</td></tr>').join("");
 
   const btKey=tf+":"+rows.length+":"+(last?last.period:"");
   if(!state.btCache||state.btCache.key!==btKey){

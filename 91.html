@@ -331,28 +331,34 @@ function stratCallAt(rows,bits,end,id){
   if(id===1){const[b,c]=sumB(200);return b>=c/2?1:0;}
   if(id===2){let s=0,w=0,st=Math.max(0,n-20);for(let i=st;i<n;i++){const wt=i-st+1;s+=bits[i]*wt;w+=wt;}return s>=w/2?1:0;}
   if(id===3){let e=.5,st=Math.max(0,n-40);for(let i=st;i<n;i++)e=.25*bits[i]+.75*e;return e>=.5?1:0;}
-  if(id===4||id===31){let sa=0,df=0;for(let i=Math.max(1,n-250);i<n;i++)if(bits[i-1]===p1)(bits[i]===p1?sa++:df++);const r=sa>=df?p1:1-p1;return id===31?1-r:r;}
-  if(id===5||id===19){let sa=0,df=0;for(let i=Math.max(2,n-250);i<n;i++)if(bits[i-2]===p2&&bits[i-1]===p1)(bits[i]===p1?sa++:df++);return sa>=df?p1:1-p1;}
-  if(id===6||id===20){let sa=0,df=0;for(let i=Math.max(3,n-250);i<n;i++)if(bits[i-3]===p3&&bits[i-2]===p2&&bits[i-1]===p1)(bits[i]===p1?sa++:df++);return sa>=df?p1:1-p1;}
+  if(id===4){let sa=0,df=0;for(let i=Math.max(1,n-250);i<n;i++)if(bits[i-1]===p1)(bits[i]===p1?sa++:df++);return sa>=df?p1:1-p1;}
+  if(id===5){let sa=0,df=0;for(let i=Math.max(2,n-250);i<n;i++)if(bits[i-2]===p2&&bits[i-1]===p1)(bits[i]===p1?sa++:df++);return sa>=df?p1:1-p1;}
+  if(id===6){let sa=0,df=0;for(let i=Math.max(3,n-250);i<n;i++)if(bits[i-3]===p3&&bits[i-2]===p2&&bits[i-1]===p1)(bits[i]===p1?sa++:df++);return sa>=df?p1:1-p1;}
   if(id===7){let st=1;for(let i=n-2;i>=0&&bits[i]===p1;i--)st++;return st>=2?p1:1-p1;}
   if(id===8){let st=1;for(let i=n-2;i>=0&&bits[i]===p1;i--)st++;return st>=3?1-p1:p1;}
-  if(id===9||id===17)return 1-p1;
+  if(id===9)return 1-p1;
   if(id===10){let s=0,st=Math.max(0,n-30);for(let i=st;i<n;i++)s+=rows[i].number;return s/(n-st)>=4.5?1:0;}
   if(id===11){let sa=0,df=0,po=rows[n-1].number%2;for(let i=Math.max(1,n-250);i<n;i++)if(rows[i-1].number%2===po)((rows[i].number%2===po)?sa++:df++);return sa>=df?p1:1-p1;}
-  if(id===12||id===24){const[b,c]=sumB(30);return b>=c/2?1:0;}
-  if(id===13||id===27){let gb=0,gs=0;for(let i=n-1;i>=0;i--){if(bits[i]&&!gb)gb=n-i;if(!bits[i]&&!gs)gs=n-i;if(gb&&gs)break;}return id===13?(gb>gs?0:1):(gb>=gs?1:0);}
+  if(id===12){const[b,c]=sumB(30);return b>=c/2?1:0;}
+  if(id===13){let gb=0,gs=0;for(let i=n-1;i>=0;i--){if(bits[i]&&!gb)gb=n-i;if(!bits[i]&&!gs)gs=n-i;if(gb&&gs)break;}return gb>gs?0:1;}
   if(id===14){const[b]=sumB(3);return b>=2?1:0;}
   if(id===15){let sa=0,df=0,ld=rows[n-1].number;for(let i=Math.max(1,n-250);i<n;i++)if(rows[i-1].number===ld)(bits[i]===p1?sa++:df++);return sa>=df?p1:1-p1;}
   if(id===16)return p1;
+  if(id===17){let fl=0,st=Math.max(2,n-150);for(let i=st;i<n;i++)if(bits[i]!==bits[i-1]&&bits[i-1]!==bits[i-2])fl++;return fl>(n-st)/3?1-p1:p1;}
   if(id===18){const[b,c]=sumB(n);return b>c-b?1:0;}
+  if(id===19){const d1=rows[n-1].number,d2=rows[n-2].number,st=Math.max(2,n-300);let b=0,s=0;for(let i=st;i<n;i++)if(rows[i-2].number===d2&&rows[i-1].number===d1)(bits[i]?b++:s++);return (b+s)?(b>=s?1:0):p2;}
+  if(id===20){const m=(rows[n-1].number+rows[n-2].number)%5,st=Math.max(2,n-250);let b=0,s=0;for(let i=st;i<n;i++)if((rows[i-1].number+rows[i-2].number)%5===m)(bits[i]?b++:s++);return b>=s?1:0;}
   if(id===21){let s=0,w=0,st=Math.max(0,n-10);for(let i=st;i<n;i++){const wt=i-st+1;s+=bits[i]*wt;w+=wt;}return s>=w/2?1:0;}
   if(id===22){let fl=0,st=Math.max(1,n-5);for(let i=st;i<n;i++)if(bits[i]!==bits[i-1])fl++;return fl>=3?1-p1:p1;}
   if(id===23){const[b,c]=sumB(100);return b>=c/2?0:1;}
+  if(id===24){const[b,c]=sumB(30),[ab,ac]=sumB(n),pr=ac?ab/ac:.5;return ((b+4*pr)/(c+4))>=.5?1:0;}
   if(id===25){let e=.5,st=Math.max(0,n-25);for(let i=st;i<n;i++)e=.2*bits[i]+.8*e;return e>=.5?1:0;}
   if(id===26){const[b]=sumB(5);return b>=3?1:0;}
+  if(id===27){const lastSeen=new Array(10).fill(-1);for(let i=n-1;i>=Math.max(0,n-150);i--){const d=rows[i].number;if(lastSeen[d]<0)lastSeen[d]=n-i;}let maxG=-1,maxD=0;for(let d=0;d<10;d++){const g=lastSeen[d]<0?151:lastSeen[d];if(g>maxG){maxG=g;maxD=d;}}return maxD>=5?1:0;}
   if(id===28){let bo=0,so=0;for(let i=Math.max(1,n-250);i<n;i++)if(rows[i-1].number%2===1)(bits[i]?bo++:so++);return bo>=so?1:0;}
   if(id===29){let be=0,se=0;for(let i=Math.max(1,n-250);i<n;i++)if(rows[i-1].number%2===0)(bits[i]?be++:se++);return be>=se?1:0;}
   if(id===30){let st=1;for(let i=n-2;i>=0&&bits[i]===p1;i--)st++;return st>=5?1-p1:p1;}
+  if(id===31){let fl=0,st=Math.max(1,n-12);for(let i=st;i<n;i++)if(bits[i]!==bits[i-1])fl++;const r=fl/Math.max(1,n-st);return r>=.65?1-p1:r<=.35?p1:(sumB(12)[0]>=6?1:0);}
   if(id===32){let st=1;for(let i=n-2;i>=0&&bits[i]===p1;i--)st++;return st>=4?1-p1:p1;}
   if(id===33){if(n>=4&&bits[n-1]!==bits[n-2]&&bits[n-2]!==bits[n-3])return 1-p1;if(n>=4&&bits[n-1]===bits[n-2]&&bits[n-3]===bits[n-4]&&bits[n-2]!==bits[n-3])return 1-p1;return p1;}
   if(id===34){const md=9-rows[n-1].number;let b=0,s=0,st=Math.max(1,n-250);for(let i=st;i<n;i++)if(rows[i-1].number===md)(bits[i]?b++:s++);return (b+s)>=2?(b>=s?1:0):1-p1;}
@@ -370,7 +376,8 @@ function stratCallAt(rows,bits,end,id){
   if(id===46){let up=0,dn=0,st=Math.max(1,n-14);for(let i=st;i<n;i++){const d=rows[i].number-rows[i-1].number;if(d>0)up+=d;else dn-=d;}const rsi=(up+dn)?100*up/(up+dn):50;return rsi>=68?0:rsi<=32?1:(rsi>=50?1:0);}
   if(id===47){const f=new Array(10).fill(0),st=Math.max(0,n-60);for(let i=st;i<n;i++)f[rows[i].number]++;let b=0,s=0;for(let d=0;d<10;d++)(d>=5?b+=f[d]:s+=f[d]);return b>=s?1:0;}
   if(id===48){let b=0,s=0;for(const k of [1,2,3,5,8])if(n>k)(bits[n-k]?b+=(9-k):s+=(9-k));return b>=s?1:0;}
-  const st=Math.max(3,n-200);let b=0,s=0;for(let i=st;i<n;i++)if(bits[i-3]===p3&&bits[i-2]===p2&&bits[i-1]===p1)(bits[i]?b++:s++);return (b+s)?(b>=s?1:0):1-p1;
+  if(p1!==p2&&p2===p3)return p1;
+  const st=Math.max(3,n-200);let rev=0,cont=0;for(let i=st;i<n;i++)if(bits[i-1]===bits[i-2]&&bits[i-2]!==bits[i-3])(bits[i]!==bits[i-1]?rev++:cont++);return rev>=cont?1-p1:p1;
 }
 function emptyMem(){return {hits:new Array(N_STRAT).fill(0),misses:new Array(N_STRAT).fill(0),lastPeriod:"",rounds:0};}
 function loadMem(tf){const a=readJson(LEARN_KEY,{});return(a[tf]&&a[tf].hits&&a[tf].hits.length===N_STRAT)?a[tf]:emptyMem();}

@@ -2351,7 +2351,7 @@ function test91WalkForwardAudit() {
   assert.match(match[1], /textContent=activeP\.exact/, "91 hero digit must match the saved active prediction");
   assert.match(match[1], /textContent=activeP\.call/, "91 hero B/S must match the saved active prediction");
   assert.match(match[1], /function forecastNext3\(rows,bits,mem\)/, "91 must generate three rolling future-period estimates");
-  assert.match(match[1], /const ledger=settle91\(mKey,rows,p,liveOk\);[\s\S]{0,220}const entry=ledger\[period\],shown=entry\|\|fc/, "Forecast table must render from the same locked ledger as the active prediction");
+  assert.match(match[1], /const ledger=settle91\(mKey,rows,p,liveOk,mem\);[\s\S]{0,220}const entry=ledger\[period\],shown=entry\|\|fc/, "Forecast table must render from the same locked ledger and learner memory as the active prediction");
   assert.match(match[1], /forecasts\.forEach\(\(fc,index\)=>\{const target=String\(BigInt\(rows\[rows\.length-1\]\.period\)\+BigInt\(index\+1\)\)/, "Each forecast horizon must be saved against its own target period");
   assert.match(html, /id="next3Rows"/, "91 must display the upcoming three period forecasts");
   assert.match(match[1], /function buildWalkForwardAudit\(rows,bits,limit=200\)/,
@@ -2395,10 +2395,10 @@ function test91StreakRegimeNoFutureLeak() {
 
 function test91ColourModelNoFutureLeak() {
   const html=fs.readFileSync(path.join(root,"91.html"),"utf8");
-  const inline=html.match(/<script>([\\s\\S]*?)<\\/script>/);
+  const inline=html.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(inline,"91 inline engine must exist");
   const start=inline[1].indexOf("function predictColourAt(");
-  const end=inline[1].indexOf("\\nfunction settleColour91(",start);
+  const end=inline[1].indexOf("\nfunction settleColour91(",start);
   assert.ok(start>=0&&end>start,"Colour model helper boundaries must exist");
   const sandbox={Math,
     baseColorOf:n=>n===0||n%2===0?"RED":"GREEN",
@@ -2406,7 +2406,7 @@ function test91ColourModelNoFutureLeak() {
     colorOf:n=>n===0?"RED/VIOLET":n===5?"GREEN/VIOLET":n%2===0?"RED":"GREEN",
     sizeOf:n=>n>=5?"BIG":"SMALL"
   };
-  vm.runInNewContext(inline[1].slice(start,end)+"\\nthis.predictColourAt=predictColourAt;",sandbox);
+  vm.runInNewContext(inline[1].slice(start,end)+"\nthis.predictColourAt=predictColourAt;",sandbox);
   const nonViolet=Array.from({length:240},(_,i)=>({period:String(i+1),number:1}));
   const noViolet=sandbox.predictColourAt(nonViolet,nonViolet.length);
   assert.strictEqual(noViolet.violetCall,false,"A low Violet base rate must not trigger a Violet prediction");

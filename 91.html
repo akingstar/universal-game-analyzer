@@ -558,7 +558,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
     const edge=Math.max(0,Math.min(acc,effective)-.50);
     const life=liveLearning?learned:.5;
     const support=Math.min(1,r40.length/24);
-    const w=edge*edge*120*(.20+.80*life)*support;
+    let trailingLosses=0;for(let j=recent.length-1;j>=0&&recent[j]===0;j--)trailingLosses++;const streakPenalty=Math.pow(.65,trailingLosses);const w=edge*edge*120*(.20+.80*life)*support*streakPenalty;
     cands.push({call,w,acc:effective});if(call===bits[end-1])agree++;topAcc=Math.max(topAcc,effective);sumAcc+=effective;
     if(end===rows.length)stratList.push({name:STRATS[id],call,acc:effective,windowAcc:acc,losses:r12.length-r12.reduce((a,v)=>a+v,0),status:effective>=.6?"HOT":effective<=.4?"COLD":"NEUTRAL"});
   }
@@ -581,7 +581,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   const patternRecentRate=(patternRecent.reduce((a,v)=>a+v,0)+4)/(patternRecent.length+8);
   const patternLife=((Number(mem.patternHits)||0)+1)/((Number(mem.patternHits)||0)+(Number(mem.patternMisses)||0)+2);
   const patternReliability=.7*patternRecentRate+.3*patternLife;
-  const patternWeight=(useLearned||end===rows.length)&&patternRecent.length>=20&&pattern.samples>=6&&patternReliability>=.53?Math.min(.12,(patternReliability-.5)*.6):0;
+  let patternLossStreak=0;for(let j=patternRecent.length-1;j>=0&&patternRecent[j]===0;j--)patternLossStreak++;const patternStreakPenalty=Math.pow(.65,patternLossStreak);const patternWeight=(useLearned||end===rows.length)&&patternRecent.length>=20&&pattern.samples>=6&&patternReliability>=.53?Math.min(.12,(patternReliability-.5)*.6)*patternStreakPenalty:0;
   const bsProb=prePatternProb*(1-patternWeight)+pattern.prob*patternWeight;
   const regimeType=regimeFlips>=Math.max(1,regimeN-8)?"CHOP":regimeFlips<=Math.max(1,Math.floor(regimeN*.30))?"STREAK / BIAS":"MIXED";
   const call=bsProb>=.5?"BIG":"SMALL";

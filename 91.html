@@ -711,7 +711,7 @@ function forecastNext3(rows,bits,mem){
   }
   return out;
 }
-function settle91(tf,rows,p,liveOk){
+function settle91(tf,rows,p,liveOk,mem){
   const all=readJson(LEDGER_KEY,{}),map=all[tf]&&typeof all[tf]==="object"?all[tf]:{};
   const byP=new Map(rows.map(r=>[r.period,r]));
   for(const[k,e]of Object.entries(map)){
@@ -721,7 +721,7 @@ function settle91(tf,rows,p,liveOk){
     else if(rows.length&&(BigInt(rows[rows.length-1].period)-BigInt(k))>60n)e.status="EXPIRED";
   }
   if(liveOk&&p&&rows.length){
-    const forecasts=forecastNext3(rows,rows.map(r=>r.number>=5?1:0),loadMem(tf));
+    const forecasts=forecastNext3(rows,rows.map(r=>r.number>=5?1:0),mem||loadMem(tf));
     forecasts.forEach((fc,index)=>{const target=String(BigInt(rows[rows.length-1].period)+BigInt(index+1));if(!map[target])map[target]={period:target,horizon:index+1,call:fc.call,top3:fc.top3,exact:fc.exact,status:"PENDING"};});
   }
   const keys=Object.keys(map).sort((a,b)=>(BigInt(a)<BigInt(b)?1:-1)).slice(0,300);
@@ -756,7 +756,7 @@ function predictColourAt(rows,end){
   const violetTransition=violetAfter/(violetAfter+nonVioletAfter);
   const transitionWeight=exactSamples>=4?.20:0;
   const violet=violetBase*(1-transitionWeight)+violetTransition*transitionWeight;
-  return {base:red>=.5?"RED":"GREEN",red,green:1-red,violet,violetCall:violet>=.20,lastPeriod:last.period,lastNumber:last.number,lastBase,lastColour:colorOf(last.number),lastSize:sizeOf(last.number),exactSamples};
+  return {base:red>=.5?"RED":"GREEN",red,green:1-red,violet,violetCall:violet>=.50,lastPeriod:last.period,lastNumber:last.number,lastBase,lastColour:colorOf(last.number),lastSize:sizeOf(last.number),exactSamples};
 }
 function settleColour91(tf,rows,p,liveOk){
   const all=readJson(COLOR_LEDGER_KEY,{}),map=all[tf]&&typeof all[tf]==="object"?all[tf]:{};
@@ -1008,7 +1008,7 @@ function render(){
   const p=predictAt(rows,bits,rows.length,mem);
   const pColour=predictColourAt(rows,rows.length);
   const next3=forecastNext3(rows,bits,mem);
-  const ledger=settle91(mKey,rows,p,liveOk);
+  const ledger=settle91(mKey,rows,p,liveOk,mem);
   const next3Body=document.getElementById("next3Rows");
   if(next3Body)next3Body.innerHTML=next3.map((fc,i)=>{const period=String(BigInt(rows[rows.length-1].period)+BigInt(i+1));const entry=ledger[period],shown=entry||fc;const status=entry?(entry.status==="PENDING"?"PENDING":entry.status==="MATCH"?"HIT":entry.status==="MISS"?"MISS":entry.status):"PREVIEW";return '<tr><td>+'+(i+1)+'</td><td class="mono">'+period+'</td><td><b>'+shown.exact+'</b></td><td>'+(shown.top3||fc.top3).join(" · ")+'</td><td>'+shown.call+'</td><td>'+status+'</td></tr>';}).join("")||'<tr><td colspan="6">Not enough history</td></tr>';
   const predSync=state.predSync[mKey],predCloudEl=document.getElementById("predictionCloudStatus");

@@ -590,6 +590,15 @@ function streakRegimeAt(bits,end){
   return {prob,weight,run,samples};
 }
 
+
+function marketRegimeAt(bits,end){
+  if(end<3)return "MIXED";
+  const start=Math.max(1,end-12);let flips=0,total=0;
+  for(let i=start;i<end;i++){total++;if(bits[i]!==bits[i-1])flips++;}
+  const chop=flips/Math.max(1,total);
+  return chop>=.64?"CHOP":chop<=.30?"STREAK":"MIXED";
+}
+
 function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   const callAt=(i,id)=>callCache&&callCache[i]?callCache[i][id]:stratCallAt(rows,bits,i,id);
   if(end<5)return null;
@@ -618,6 +627,8 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   const chop=flips/Math.max(1,Math.min(11,end-1));
 
   let wSum=0,wTot=0,agree=0,topAcc=0,sumAcc=0,streakPressure=0;
+  const currentRegime=marketRegimeAt(bits,end),contextIndices=[];
+  for(let j=Math.max(5,end-120);j<end;j++)if(marketRegimeAt(bits,j)===currentRegime)contextIndices.push(j);
   const stratList=[],cands=[];
   for(let id=0;id<N_STRAT;id++){
     let h35=0,t35=0,h12=0,t12=0;
@@ -639,7 +650,11 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
     // Loss-aware gate: a strategy must show both a current edge and a settled-history edge.
     // The posterior shrinkage prevents 1-2 lucky calls from dominating the ensemble.
     const liveLearning=useLearned||end===rows.length;
-    const effective=liveLearning&&r20.length>=12?.60*learned+.25*r12Rate+.15*acc:acc;
+    const learnedBase=liveLearning&&r20.length>=12?.60*learned+.25*r12Rate+.15*acc:acc;
+    let contextHits=0;for(const j of contextIndices)if(callAt(j,id)===bits[j])contextHits++;
+    const contextN=contextIndices.length,contextRate=(contextHits+6)/(contextN+12);
+    const contextBlend=liveLearning&&contextN>=12?Math.min(.25,contextN/(contextN+36)*.25):0;
+    const effective=learnedBase*(1-contextBlend)+contextRate*contextBlend;
     const edge=Math.max(0,Math.min(acc,effective)-.50);
     const life=liveLearning?learned:.5;
     const support=Math.min(1,r40.length/24);

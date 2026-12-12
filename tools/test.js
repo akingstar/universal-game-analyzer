@@ -2287,6 +2287,14 @@ function test91WalkForwardAudit() {
   const match = html.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(match, "91 page inline prediction engine must exist");
   new vm.Script(match[1], { filename: "91.html" });
+  assert.match(match[1], /function patternFusionAt\(rows,bits,end\)/,
+    "91 must include a multi-family pattern fusion expert");
+  assert.match(match[1], /patternRecent.length>=20/,
+    "Pattern expert must pass a minimum-sample online reliability gate");
+  assert.match(match[1], /const pq=patternFusionAt\(rows,bits,i\)/,
+    "Pattern expert outcomes must be learned only after their target settles");
+  assert.match(match[1], /pattern:rate\(x=>x.adaptive.pattern.call===/,
+    "Pattern expert must be independently measured in walk-forward windows");
   assert.match(match[1], /function buildWalkForwardAudit\(rows,bits,limit=200\)/,
     "91 must expose a dedicated bounded walk-forward audit");
   assert.match(match[1], /warmStart=Math\.max\(5,start-200\)/,

@@ -2366,7 +2366,10 @@ function test91WalkForwardAudit() {
   assert.match(match[1], /textContent=activeP\.exact/, "91 hero digit must match the saved active prediction");
   assert.match(match[1], /textContent=activeP\.call/, "91 hero B/S must match the saved active prediction");
   assert.match(match[1], /Active locked call: <b>"\+activeP\.call\+"<\/b>, Exact <b>"\+activeP\.exact\+"<\/b> \(Top-3: "\+activeP\.top3\.join\(","\)\+"\)\./, "Why This Prediction must describe the same locked active call shown in the hero and forecast table");
-  assert.match(match[1], /function forecastNext3\(rows,bits,mem\)/, "91 must generate three rolling future-period estimates");
+  assert.match(match[1], /function forecastNext3\(rows,bits,mem,useLearned=true\)/, "91 forecasts must use the selected adaptive or flat model consistently");
+  assert.match(match[1], /adaptiveHasEvidence=Boolean\(win200&&win200\.n>=40&&win200\.adaptiveBS>=win200\.flatBS\)/, "Live adaptive learning must be gated by past-only walk-forward performance against the flat baseline");
+  assert.match(match[1], /forecastNext3\(rows,bits,mem,adaptiveHasEvidence\)/, "All three forecast horizons must use the same evidence-gated model as the active call");
+  assert.match(match[1], /Selected model: "\+\(adaptiveHasEvidence\?"ADAPTIVE":"FLAT BASELINE \(adaptive below baseline\)"\)/, "The UI must disclose when the flat baseline is selected");
   assert.match(match[1], /const q=predictAt\(simRows,simBits,simRows\.length,mem,true\)/, "Every forecast horizon must use the same past-settled adaptive learner memory as the live call");
   assert.match(match[1], /const ledger=settle91\(mKey,rows,p,liveOk,mem\);[\s\S]{0,220}const entry=ledger\[period\],shown=entry\|\|fc/, "Forecast table must render from the same locked ledger and learner memory as the active prediction");
   assert.match(match[1], /forecasts\.forEach\(\(fc,index\)=>\{const target=String\(BigInt\(rows\[rows\.length-1\]\.period\)\+BigInt\(index\+1\)\)/, "Each forecast horizon must be saved against its own target period");

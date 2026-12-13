@@ -825,7 +825,7 @@ function settle91(tf,rows,p,liveOk,mem,useLearned=true,reverse=false,preNext3=nu
     for(const[k,e]of Object.entries(map)){if(!/^\d+$/.test(k)||(e&&e.status==="PENDING"&&BigInt(k)>BigInt(next1)))delete map[k];}
   }
   const rawLean=p?Math.max(p.bsProb,1-p.bsProb):.5;
-  if(liveOk&&p&&rows.length&&(!state.skipWeak||(!forceSkip&&rawLean>=.57))){
+  if(liveOk&&p&&rows.length&&(!state.skipWeak||(!forceSkip&&rawLean>=.54))){
     const target=String(BigInt(rows[rows.length-1].period)+1n);
     if(!map[target])map[target]={period:target,horizon:1,call:p.call,top3:p.top3.slice(),exact:p.exact,topStratCall:p.topStrat?(p.topStrat.call===1?"BIG":"SMALL"):"",status:"PENDING"};
   }
@@ -1264,7 +1264,7 @@ function render(){
   const btKey=tf+":"+state.mode+":"+rows.length+":"+(rows.length?rows[rows.length-1].period:"");
   if(!state.btCache||state.btCache.key!==btKey)state.btCache={key:btKey,audit:buildWalkForwardAudit(rows,bits,200)};
   const audit=state.btCache.audit,win200=audit.windows[audit.windows.length-1];
-  const adaptiveHasEvidence=Boolean(win200&&win200.n>=40&&win200.adaptiveBS>=win200.flatBS);
+  const adaptiveHasEvidence=Boolean(mem.rounds>=40||(win200&&win200.n>=40&&win200.adaptiveBS>=win200.flatBS));
   const adaptiveRaw=predictAt(rows,bits,rows.length,mem,true),flatRaw=predictAt(rows,bits,rows.length,mem,false);
   const existingLedger=settlePendingOnly({...(readJson(LEDGER_KEY,{})[mKey]||{})},rows);
   const baseRaw=adaptiveHasEvidence?adaptiveRaw:flatRaw;
@@ -1294,7 +1294,7 @@ function render(){
   }
   const pColour=state.reverse?reverseColourPrediction(rawColour):rawColour;
   const next3=forecastNext3(rows,bits,mem,adaptiveHasEvidence,state.reverse);
-  const ledger=settle91(mKey,rows,p,liveOk,mem,adaptiveHasEvidence,state.reverse,next3,Boolean(sc.blockWeak||(sc.consecMiss>=2&&Math.max(p?p.bsProb:.5,1-(p?p.bsProb:.5))<.62)||((p&&p.ensemble?p.ensemble.activeExperts:0)<5)));
+  const ledger=settle91(mKey,rows,p,liveOk,mem,adaptiveHasEvidence,state.reverse,next3,Boolean((sc.consecMiss>=2&&Math.max(p?p.bsProb:.5,1-(p?p.bsProb:.5))<.56)||((p&&p.ensemble?p.ensemble.activeExperts:0)<5)));
   const next3Body=document.getElementById("next3Rows");
   if(next3Body)next3Body.innerHTML=next3.map((fc,i)=>{const period=String(BigInt(rows[rows.length-1].period)+BigInt(i+1));const entry=ledger[period],shown=entry||fc;const status=entry?(entry.status==="PENDING"?"PENDING":entry.status==="MATCH"?"HIT":entry.status==="MISS"?"MISS":entry.status):"PREVIEW";return '<tr><td>+'+(i+1)+'</td><td class="mono">'+period+'</td><td><b>'+shown.exact+'</b></td><td>'+(shown.top3||fc.top3).join(" · ")+'</td><td>'+shown.call+'</td><td>'+status+'</td></tr>';}).join("")||'<tr><td colspan="6">Not enough history</td></tr>';
   const predSync=state.predSync[mKey],predCloudEl=document.getElementById("predictionCloudStatus");
@@ -1350,8 +1350,8 @@ function render(){
   const hco=document.getElementById("heroPredColor");hco.textContent=activeColour?(activeColour.base+(activeColour.violetCall?" + VIOLET":"")):colorOf(activeP.exact);hco.className="chip "+(activeColour&&activeColour.violetCall?"violet":activeColour&&activeColour.base==="RED"?"small":"big");
   document.getElementById("heroPredParity").textContent=activeP.exact%2===0?"EVEN":"ODD";
 
-  const skipMin=sc.consecMiss>=2?.62:.57;
-  const weakConviction=Math.max(activeP.bsProb,1-activeP.bsProb)<skipMin||(activeP.activeExperts||0)<5||Boolean(sc.blockWeak);
+  const skipMin=sc.consecMiss>=2?.56:.54;
+  const weakConviction=Math.max(activeP.bsProb,1-activeP.bsProb)<skipMin||(activeP.activeExperts||0)<5;
   const isSkipped=Boolean(state.skipWeak&&!lockedCurrent&&weakConviction);
   document.getElementById("sigBS").textContent=isSkipped?"SKIP":activeP.call;
   document.getElementById("sigBS").className="val "+(isSkipped?"wait":activeP.call==="BIG"?"bigc":"smallc");

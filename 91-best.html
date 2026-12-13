@@ -1520,14 +1520,14 @@ function bootstrapShadowFromHistory(rows,bits,sh){
     learnStep(i);
   }
   if(sh.log.length>2000)sh.log=sh.log.slice(-2000);
-  sh.bootstrapped=state.tf+":"+rows[rows.length-1].period;
+  sh.bootstrappedByTf=sh.bootstrappedByTf||{};sh.bootstrappedByTf[state.tf]=rows[rows.length-1].period;
 }
 function updateShadowLearning(rows,bits,p,ledger){
   const sh=readJson(SHADOW_KEY,{log:[],seen:{},variants:{SKIP:{n:0,wins:0,coinN:0,coinWins:0,trail100:[]},FLIP:{n:0,wins:0,coinN:0,coinWins:0,trail100:[]},SWITCH:{n:0,wins:0,coinN:0,coinWins:0,trail100:[]},MARKOV:{n:0,wins:0,coinN:0,coinWins:0,trail100:[]}},pending:{}});
   if(!Array.isArray(sh.log))sh.log=[];
   if(!sh.seen)sh.seen={};
   if(!sh.pending)sh.pending={};
-  if(!sh.bootstrapped&&sh.log.length<120&&rows.length>=120)bootstrapShadowFromHistory(rows,bits,sh);
+  sh.bootstrappedByTf=sh.bootstrappedByTf||{};if(!sh.bootstrappedByTf[state.tf]&&rows.length>=120)bootstrapShadowFromHistory(rows,bits,sh);
   const byP=new Map(rows.map(r=>[r.period,r]));
   const spots=detectWeakSpots(sh.log),realIds=new Set(spots.filter(x=>x.real).map(x=>x.id));
   if(p&&rows.length>=5){

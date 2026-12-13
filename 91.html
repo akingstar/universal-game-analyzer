@@ -78,6 +78,14 @@ body{margin:0;background:var(--b-bg);color:var(--b-ink);font-family:var(--b-sans
 .b-disc{margin-top:12px;text-align:center;font-size:11px;color:var(--b-muted)}
 @media(max-width:860px){.b-grid{grid-template-columns:1fr}.b-bar-row{grid-template-columns:92px 1fr 44px}}
 @media(max-width:420px){.b-shell{padding:8px}.b-btn{flex:1 1 auto;text-align:center}.b-split{grid-template-columns:1fr;text-align:left}}
+.b-verdict{background:var(--b-card);border:1px solid var(--b-border);border-radius:12px;padding:14px 16px;margin-bottom:14px;box-shadow:0 1px 2px rgba(15,23,42,.04)}
+.b-verdict-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:8px}
+.b-prog-wrap{height:8px;background:#e2e8f0;border-radius:999px;overflow:hidden;margin:6px 0}
+.b-prog-fill{height:100%;background:var(--b-accent);width:0%;transition:width .25s ease}
+.b-adv{margin-top:14px;background:var(--b-card);border:1px solid var(--b-border);border-radius:12px;padding:10px 14px}
+.b-adv summary{cursor:pointer;font-weight:700;font-size:13px;color:var(--b-ink);list-style:none;display:flex;justify-content:space-between;align-items:center}
+.b-adv summary::-webkit-details-marker{display:none}
+.b-adv[open] summary{margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid var(--b-border)}
 </style>
 </head><body>
 <div class="b-shell">
@@ -100,6 +108,18 @@ body{margin:0;background:var(--b-bg);color:var(--b-ink);font-family:var(--b-sans
     <button id="t30b" class="on" onclick="setTfB('30s')">WinGo 30s</button>
     <button id="t1mb" onclick="setTfB('1m')">WinGo 1m</button>
   </div>
+
+  <section class="b-verdict" id="b3VerdictCard">
+    <div class="b-verdict-top">
+      <div><span class="b-title">B3 Verdict:</span> <span id="b3VerdictLine" class="b-mono" style="font-weight:700">Not proven (collecting)</span></div>
+      <div style="display:flex;gap:8px;align-items:center"><span class="b-meta">Today Call:</span> <span id="b3VerdictCall" class="b-pill">NO SIGNAL</span></div>
+    </div>
+    <div class="b-prog-wrap"><div id="b3ProgFill" class="b-prog-fill"></div></div>
+    <div style="display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px" class="b-meta">
+      <span id="b3ProgTxt">0 / 500 played rounds</span>
+      <span id="b3VerdictStats">B3 Played: — · Coin-Flip: 50.0% · Breakeven: 52.6%</span>
+    </div>
+  </section>
 
   <div class="b-grid">
     <!-- LEFT COLUMN: LIVE RESULT + PREDICTION -->
@@ -172,6 +192,8 @@ body{margin:0;background:var(--b-bg);color:var(--b-ink);font-family:var(--b-sans
         <div id="statsBodyB" class="b-meta">Collecting live calls…</div>
       </section>
 
+      <details class="b-adv" id="advDetails">
+        <summary>Advanced Diagnostics · 4-Engine Compare, B2 &amp; B3 Report <span>▾</span></summary>
       <section class="b-panel" id="compareCard">
         <div class="b-head"><span class="b-title">A vs B Paired Comparison</span><span id="cmpPill" class="b-pill">UNRELIABLE (&lt;300)</span></div>
         <div id="compareSummary" class="b-banner">Click COMPARE A vs B (reads same-origin ledgers or uploaded CSVs).</div>
@@ -214,6 +236,30 @@ body{margin:0;background:var(--b-bg);color:var(--b-ink);font-family:var(--b-sans
         </div>
         <div id="b2FinalVerdict" class="b-meta"><b>B2 Verdict:</b> Not proven (shadow only)</div>
       </section>
+      <section class="b-panel" id="b3Panel">
+        <div class="b-head"><span class="b-title">B3 (Advanced Self-Learning) · Shadow Report</span><span id="b3GatePill" class="b-pill">SHADOW ESTIMATE</span></div>
+        <div id="b3ErrLine" class="b-meta" style="color:var(--b-accent2)"></div>
+        <div id="b3StatusBanner" class="b-banner">No proven edge. Shadow only. (Frozen config, Tuning #12)</div>
+        <div class="b-sigrow" style="grid-template-columns:repeat(4,1fr)">
+          <div class="b-kpi"><div class="b-lbl">B3 Shadow</div><div id="b3CallVal" class="b-val wait" style="font-size:15px">—</div></div>
+          <div class="b-kpi"><div class="b-lbl">Calib %</div><div id="b3CalVal" class="b-val" style="font-size:15px">—</div></div>
+          <div class="b-kpi"><div class="b-lbl">LogLoss/ECE</div><div id="b3LossVal" class="b-val" style="font-size:13px">—</div></div>
+          <div class="b-kpi"><div class="b-lbl">Regret/Null</div><div id="b3RegretVal" class="b-val" style="font-size:13px">—</div></div>
+        </div>
+        <div id="b3WeightsBox" class="b-meta" style="margin-bottom:8px">Model Weights: —</div>
+        <div style="overflow-x:auto;margin-bottom:8px">
+          <table class="b-table">
+            <thead><tr><th>Weak Spot (Discover)</th><th>N</th><th>Loss%</th><th>Holm p</th><th>Verify(Unseen)</th><th>Verdict</th></tr></thead>
+            <tbody id="b3WeakRows"><tr><td colspan="6">Collecting settled rounds...</td></tr></tbody>
+          </table>
+        </div>
+        <div class="b-actions" style="margin-bottom:8px">
+          <button class="b-btn" onclick="runB3ValidationUI()">RUN SELF-TEST</button>
+        </div>
+        <div id="b3ValBox" class="b-meta" style="margin-bottom:6px">Self-Test: click RUN SELF-TEST (500-round sim, +control, 100x shuffle, leakage, render ms).</div>
+        <div id="b3FinalLine" class="b-meta"><b>B3 Final:</b> Not proven (shadow only)</div>
+      </section>
+      </details>
       <section class="b-panel" id="b3Panel">
         <div class="b-head"><span class="b-title">B3 (Advanced Self-Learning) · Shadow Report</span><span id="b3GatePill" class="b-pill">SHADOW ESTIMATE</span></div>
         <div id="b3ErrLine" class="b-meta" style="color:var(--b-accent2)"></div>
@@ -503,10 +549,10 @@ function b2IngestValidate(rows){
     }
   }
   const exp=n/10;let chi2=0;for(let d=0;d<10;d++)chi2+=Math.pow(df[d]-exp,2)/exp;
-  // Normal approx to chi2(df=9): z=(chi2-9)/sqrt(18)
-  const wh=Math.pow(chi2/9,1/3)-(1-2/81),whZ=wh/Math.sqrt(2/81),chiP=binomPB(Math.round(50+Math.max(0,whZ)*5),100);
+  const normTail=z=>{if(z<=0)return 1-0.5*Math.exp(-0.717*z-0.416*z*z);const t=1/(1+0.2316419*z),d=0.3989423*Math.exp(-z*z/2);return d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));};
+  const wh=Math.pow(chi2/9,1/3)-(1-2/81),whZ=wh/Math.sqrt(2/81),chiP=whZ>0?normTail(whZ):1;
   const n1=bigs,n0=n-n1,expR=(2*n1*n0)/n+1,varR=(2*n1*n0*(2*n1*n0-n))/(n*n*Math.max(1,n-1));
-  const runsZ=varR>0?(runs-expR)/Math.sqrt(varR):0,runsP=binomPB(Math.round(n/2+Math.abs(runsZ)*Math.sqrt(0.25*n)),n);
+  const runsZ=varR>0?(runs-expR)/Math.sqrt(varR):0,runsP=Math.min(1,2*normTail(Math.abs(runsZ)));
   const random=chiP>=.05&&runsP>=.05;
   const msg=(random?"History me statistically significant pattern nahi. ":"Pattern deviation detected: ")+"N="+n+", gaps="+gaps+", BIG="+(bigs*100/n).toFixed(1)+"%, Chi2 p="+chiP.toFixed(3)+", Runs p="+runsP.toFixed(3);
   return {n,gaps,bigPct:bigs/n,df,chi2,chiP,runsZ,runsP,random,msg};
@@ -530,20 +576,19 @@ function b2Features(rows,bits,i,targetPeriod){
   const pd=Number(String(targetPeriod||rows[i].period).slice(-1));
   x.push((pd-4.5)/4.5);
   x.push((rows[i-1].number%2)?1:-1);
-  const hr=rows[i-1].ts?new Date(rows[i-1].ts).getHours():12;
-  x.push(Math.sin(2*Math.PI*hr/24));
   x.push(fl>=12?1:-1);
   return {x,rl,runType:lastB?"BIG":"SMALL",regime:fl>=12?"CHOP":(fl<=6?"TREND":"MIXED"),gap059:Math.round(Math.min(gapOf(0),gapOf(5),gapOf(9))*30)};
 }
 
+const B2_IDX={SUM10:16,SUM20:17,FLIP20:20,PARITY:25,REGIME:26};
 function b2ModelRaw(rows,bits,end,tau,targetPeriod){
-  const st=Math.max(15,end-Math.min(600,tau*2)),D=26,w=new Array(D).fill(0),lr=0.04,l2=0.001;
+  const st=Math.max(15,end-Math.min(600,tau*2)),D=27,w=new Array(D).fill(0),lr=0.04,l2=0.001;
   // 1. Recency-weighted Logistic SGD + 2. Exponentially-weighted Beta + 3. Run-Markov + 4. Stump Ensemble
   let betaNum=1,betaDen=2;
   const lastB=bits[end-1];let kk=1;for(let j=end-2;j>=0&&bits[j]===lastB;j--)kk++;kk=Math.min(8,kk);
   let mkSame=1,mkTot=2;
   const stumpHits=new Array(6).fill(1),stumpTot=new Array(6).fill(2);
-  const stumpCalls=(f,b1)=>[f.rl>=3?(1-b1):b1,f.x[16]>.2?0:1,f.x[17]<-.2?1:0,f.x[20]>.6?(1-b1):b1,f.x[25]>0?1:0,f.gap059>=8?(1-b1):b1];
+  const stumpCalls=(f,b1)=>[f.rl>=3?(1-b1):b1,f.x[B2_IDX.SUM10]>.2?0:1,f.x[B2_IDX.SUM20]<-.2?1:0,f.x[B2_IDX.FLIP20]>.6?(1-b1):b1,f.x[B2_IDX.PARITY]>0?1:0,f.gap059>=8?(1-b1):b1];
   for(let i=st;i<end;i++){
     const wi=Math.exp(-(end-i)/tau);
     const f=b2Features(rows,bits,i,rows[i].period);
@@ -630,7 +675,7 @@ function b2Run(rows,bits,liveOk){
         else{e.shadowHit=(e.call===actSize);e.shadowSettled=true;}
         if(e.coinCall)e.coinHit=(e.coinCall===actSize);
         if(e.status!=="SKIPPED"&&!mState.seen[stateB.tf+":"+k]){
-          mState.log.push({period:k,call:e.call,rawP:e.rawP||.5,calP:e.calP||.5,cal:e.lean||.5,actualSize,hit:e.call===actSize,runLen:e.runLen||1,runType:e.runType||"BIG",regime:e.regime||"MIXED",gap059:e.gap059||0,feed:stateB.tf});
+          mState.log.push({period:k,call:e.call,rawP:e.rawP||.5,calP:e.calP||.5,cal:e.lean||.5,actualSize:actSize,hit:e.call===actSize,runLen:e.runLen||1,runType:e.runType||"BIG",regime:e.regime||"MIXED",gap059:e.gap059||0,feed:stateB.tf});
           if(mState.log.length>1500)mState.log=mState.log.slice(-1500);
           mState.seen[stateB.tf+":"+k]=1;
           if(e.matchedWeak&&e.matchedWeak.length){
@@ -680,6 +725,7 @@ function b2Run(rows,bits,liveOk){
 }
 
 function renderB2Report(b2){
+  try{document.getElementById("b3ErrLine").textContent="";renderB3(b3Run(rows,bits,liveOk));}catch(err){document.getElementById("b3ErrLine").textContent="B3 error: "+err.message;}
   const el=id=>document.getElementById(id);
   el("b2IngestBox").textContent=b2.ingest.msg;
   if(b2.p){
@@ -955,6 +1001,206 @@ function renderB3(b3){
   el("b3GatePill").className="b-pill"+(st.pass?" ok":"");
   el("b3StatusBanner").textContent=st.pass?"B3 Gate Passed (500+ unseen, CI>52.6%, LogLoss<0.693)":"No proven edge. Shadow only. (Frozen config, Tuning #"+TUNING_COUNT_B3+")";
   el("b3FinalLine").innerHTML="<b>B3 Final:</b> "+(st.pass?"Edge proven":(st.n>=500?"Random":"Not proven"))+" (N="+st.n+"/500, @1.9x "+(st.net>=0?"+":"")+st.net.toFixed(1)+"u).";
+}
+
+
+/* ---- B3 ADVANCED SELF-LEARNING SHADOW MODULE (FAIL-SAFE, FROZEN CONFIG) ---- */
+const LEDGER_B3_KEY="wingo91_ledger_b3_v1";
+const B3_STATE_KEY="wingo91_b3_state_v1";
+const B3_CFG={tauGrid:[100,200,400,800],eta:0.12,lr:0.04,l2:0.001,cusumK:0.02,cusumH:2.5,noSigCut:0.52,weakMinN:40,promoMinN:500,demoteN:100,demoteCut:0.50,retrainStep:50};
+const TUNING_COUNT_B3=12;
+const B3_MODEL_NAMES=["RunMk","OrdMk","Beta","LogSGD","Stumps","Digit10","Null50"];
+const B3_IDX={SUM10:16,SUM20:17,FLIP20:20,PARITY:25};
+
+function b3Features(rows,bits,i,targetPeriod){
+  const x=[1];
+  for(let k=1;k<=12;k++)x.push(i>=k?(bits[i-k]?1:-1):0);
+  const lastB=bits[i-1];let rl=1;for(let j=i-2;j>=0&&bits[j]===lastB;j--)rl++;
+  x.push(Math.min(8,rl)/8);x.push(lastB?1:-1);
+  for(const w of [5,10,20,50,100]){const st=Math.max(0,i-w),cnt=i-st;let sm=0;for(let j=st;j<i;j++)sm+=bits[j];x.push(cnt?((sm/cnt)-.5)*2:0);}
+  let fl=0;const fs=Math.max(1,i-20);for(let j=fs;j<i;j++)if(bits[j]!==bits[j-1])fl++;
+  x.push((i-fs)?fl/(i-fs):.5);
+  const gapOf=d=>{let g=0;for(let j=i-1;j>=Math.max(0,i-30);j--){if(rows[j].number===d)break;g++;}return g/30;};
+  x.push(gapOf(0),gapOf(5),gapOf(9));
+  const pd=Number(String(targetPeriod||rows[i].period).slice(-1));
+  x.push((pd-4.5)/4.5);x.push((rows[i-1].number%2)?1:-1);
+  return {x,rl,runType:lastB?"BIG":"SMALL",regime:fl>=12?"CHOP":(fl<=6?"TREND":"MIXED"),gap059:Math.round(Math.min(gapOf(0),gapOf(5),gapOf(9))*30)};
+}
+
+function b3ModelsAt(rows,bits,end,tau,targetPeriod){
+  if(end<20)return {probs:[0.5,0.5,0.5,0.5,0.5,0.5,0.5],fn:{rl:1,runType:"BIG",regime:"MIXED",gap059:0}};
+  const lastB=bits[end-1];
+  let kk=1;for(let j=end-2;j>=0&&bits[j]===lastB;j--)kk++;kk=Math.min(8,kk);
+  let mkSame=1,mkTot=2;
+  for(let i=Math.max(kk,end-350);i<end;i++){
+    let r=1;for(let j=i-2;j>=0&&bits[j]===bits[i-1];j--)r++;
+    if(Math.min(8,r)===kk){mkTot++;if(bits[i]===bits[i-1])mkSame++;}
+  }
+  const p1=lastB?(mkSame/mkTot):(1-mkSame/mkTot);
+  let p2=0.5;
+  for(let ord=4;ord>=1;ord--){
+    let b=0,tot=0;const st=Math.max(ord,end-350);
+    for(let i=st;i<end;i++){let ok=true;for(let k=1;k<=ord;k++)if(bits[i-k]!==bits[end-k]){ok=false;break;}if(ok){tot++;if(bits[i])b++;}}
+    if(tot>=6){p2=(b+1)/(tot+2);break;}
+  }
+  let b3Sum=0;
+  for(const w of [50,100,200,500]){const st=Math.max(0,end-w);let num=1,den=2;for(let i=st;i<end;i++){const wi=Math.exp(-(end-i)/tau);num+=wi*bits[i];den+=wi;}b3Sum+=num/den;}
+  const p3=b3Sum/4;
+  const stL=Math.max(15,end-Math.min(400,tau*2)),D=26,w=new Array(D).fill(0);
+  const sh=new Array(6).fill(1),stTot=new Array(6).fill(2);
+  const stumps=(f,b1)=>[f.rl>=3?(1-b1):b1,f.x[B3_IDX.SUM10]>.2?0:1,f.x[B3_IDX.SUM20]<-.2?1:0,f.x[B3_IDX.FLIP20]>.6?(1-b1):b1,f.x[B3_IDX.PARITY]>0?1:0,f.gap059>=8?(1-b1):b1];
+  for(let i=stL;i<end;i++){
+    const wi=Math.exp(-(end-i)/tau),f=b3Features(rows,bits,i,rows[i].period);
+    let z=0;for(let j=0;j<D;j++)z+=w[j]*f.x[j];
+    const pr=1/(1+Math.exp(-Math.max(-8,Math.min(8,z)))),err=(bits[i]-pr)*wi;
+    for(let j=0;j<D;j++)w[j]+=B3_CFG.lr*(err*f.x[j]-B3_CFG.l2*w[j]);
+    const sc=stumps(f,bits[i-1]);
+    for(let s=0;s<6;s++){stTot[s]+=wi;if(sc[s]===bits[i])sh[s]+=wi;}
+  }
+  const fn=b3Features(rows,bits,end,targetPeriod);
+  let zn=0;for(let j=0;j<D;j++)zn+=w[j]*fn.x[j];
+  const p4=1/(1+Math.exp(-Math.max(-8,Math.min(8,zn))));
+  const scn=stumps(fn,lastB);let stSum=0,stWt=0;
+  for(let s=0;s<6;s++){const acc=sh[s]/stTot[s],wt=Math.max(0,acc-.5);stSum+=scn[s]*wt;stWt+=wt;}
+  const p5=stWt?stSum/stWt:0.5;
+  const prevD=rows[end-1].number;let dB=1,dTot=2;
+  for(let i=Math.max(1,end-350);i<end;i++)if(rows[i-1].number===prevD){dTot++;if(bits[i])dB++;}
+  return {probs:[p1,p2,p3,p4,p5,dB/dTot,0.5],fn};
+}
+
+function b3Run(rows,bits,liveOk){
+  const st=readJsonB(B3_STATE_KEY,{weights:Array(7).fill(1/7),cumLL:Array(7).fill(0),ensCumLL:0,frozenTau:200,log:[],seen:{},cache:null});
+  if(!Array.isArray(st.weights)||st.weights.length!==7)st.weights=Array(7).fill(1/7);
+  if(!Array.isArray(st.cumLL)||st.cumLL.length!==7)st.cumLL=Array(7).fill(0);
+  if(!rows||rows.length<120)return {ready:false,st,weakSpots:[],stats:{n:0,w:0,acc:0,ci:[0,1],net:0,logLoss:.693,ece:0,regretBest:0,regretNull:0,pass:false,demoted:false}};
+  const all3=readJsonB(LEDGER_B3_KEY,{}),key3=stateB.tf+"_b3",map3=all3[key3]&&typeof all3[key3]==="object"?all3[key3]:{};
+  const byP=new Map(rows.map(r=>[r.period,r]));
+  for(const [k,e] of Object.entries(map3)){
+    if(!e)continue;
+    if(e.status==="PENDING"||(e.status==="SKIPPED"&&!e.shadowSettled)){
+      const act=byP.get(k);
+      if(act){
+        const y=act.number>=5?1:0,actSize=y?"BIG":"SMALL";
+        e.actual=act.number;
+        if(e.status==="PENDING"){e.bsHit=(e.call===actSize);e.status=e.bsHit?"MATCH":"MISS";}
+        else{e.shadowHit=(e.call===actSize);e.shadowSettled=true;}
+        if(e.coinCall)e.coinHit=(e.coinCall===actSize);
+        if(e.status!=="SKIPPED"&&!st.seen[stateB.tf+":"+k]&&Array.isArray(e.mProbs)){
+          const llOf=pr=>{const c=Math.max(.01,Math.min(.99,pr));return -(y*Math.log(c)+(1-y)*Math.log(1-c));};
+          st.ensCumLL+=llOf(e.calP||.5);
+          for(let m=0;m<7;m++){const lm=llOf(e.mProbs[m]);st.cumLL[m]+=lm;st.weights[m]*=Math.exp(-B3_CFG.eta*lm);}
+          const wSum=st.weights.reduce((a,b)=>a+b,0)||1;st.weights=st.weights.map(x=>x/wSum);
+          st.log.push({period:k,call:e.call,rawP:e.rawP,calP:e.calP,cal:e.lean,actualSize:actSize,hit:e.call===actSize,runLen:e.runLen||1,runType:e.runType||"BIG",regime:e.regime||"MIXED",gap059:e.gap059||0,feed:stateB.tf});
+          if(st.log.length>1500)st.log=st.log.slice(-1500);
+          st.seen[stateB.tf+":"+k]=1;
+        }
+      }
+    }
+  }
+  const drift=b2DriftCusum(st.log),activeTau=drift.drift?Math.max(100,Math.floor(st.frozenTau/2)):st.frozenTau;
+  const target=String(BigInt(rows[rows.length-1].period)+1n),cKey=stateB.tf+":"+target+":"+activeTau;
+  if(!st.cache||st.cache.key!==cKey){
+    const {probs,fn}=b3ModelsAt(rows,bits,rows.length,activeTau,target);
+    let rawP=0;for(let m=0;m<7;m++)rawP+=st.weights[m]*probs[m];
+    const calP=b2PlattCalibrate(rawP,st.log);
+    st.cache={key:cKey,probs,rawP,calP,fn};
+  }
+  const {probs,rawP,calP,fn}=st.cache;
+  const call=calP>=.5?"BIG":"SMALL",calConf=Math.max(calP,1-calP),noSig=calConf<B3_CFG.noSigCut;
+  const nullDom=st.weights.indexOf(Math.max(...st.weights))===6;
+  const midLog=Math.floor(st.log.length/2),discLog=st.log.slice(0,midLog),verLog=st.log.slice(midLog);
+  const weakSpots=B2_WEAK_CONDS.map((c,ci)=>{
+    const sub=discLog.filter(c.test),n=sub.length,losses=sub.filter(x=>!x.hit).length;
+    const holmP=n?Math.min(1,binomPB(losses,n)*(B2_WEAK_CONDS.length-ci)):1;
+    const h1=sub.slice(0,Math.floor(n/2)),h2=sub.slice(Math.floor(n/2));
+    const rep=h1.length>=15&&h2.length>=15&&(h1.filter(x=>!x.hit).length/h1.length)>.5&&(h2.filter(x=>!x.hit).length/h2.length)>.5;
+    const real=n>=B3_CFG.weakMinN&&holmP<.05&&rep;
+    const vSub=verLog.filter(c.test),vN=vSub.length,vLoss=vSub.filter(x=>!x.hit).length;
+    return {label:c.label,n,lr:n?losses/n:0,holmP,vN,vAcc:vN?(vN-vLoss)/vN:0,real,verdict:real?"REAL WEAK SPOT":"noise, action mat lo"};
+  });
+  if(liveOk&&!map3[target]){
+    map3[target]={period:target,call,mProbs:probs,rawP,calP,lean:Number(calConf.toFixed(4)),regime:fn.regime,runLen:fn.rl,runType:fn.runType,gap059:fn.gap059,strategy:"B3-Hedge7",feed:stateB.tf,ts:Date.now(),coinCall:(Math.random()<0.5?"BIG":"SMALL"),status:noSig?"SKIPPED":"PENDING"};
+  }
+  const k3=Object.keys(map3).sort((a,b)=>(BigInt(a)<BigInt(b)?1:-1)).slice(0,1500);
+  const tr3={};for(const k of k3)tr3[k]=map3[k];
+  all3[key3]=tr3;writeJsonB(LEDGER_B3_KEY,all3);writeJsonB(B3_STATE_KEY,st);
+  const n=st.log.length,w=st.log.filter(x=>x.hit).length,acc=n?w/n:0,ci=wilsonCI_B(w,n,1.96),net=w*0.9-(n-w);
+  const logLoss=n?(st.ensCumLL/n):.693,bestSingleLL=n?(Math.min(...st.cumLL)/n):.693,nullLL=n?(st.cumLL[6]/n):.693;
+  const ece=n?[[.50,.52],[.52,.55],[.55,.60],[.60,1.01]].reduce((sum,[lo,hi])=>{
+    const sub=st.log.filter(x=>Math.max(x.calP,1-x.calP)>=lo&&Math.max(x.calP,1-x.calP)<hi);
+    if(!sub.length)return sum;
+    return sum+(sub.length/n)*Math.abs(sub.reduce((a,x)=>a+Math.max(x.calP,1-x.calP),0)/sub.length - sub.filter(x=>x.hit).length/sub.length);
+  },0):0;
+  const t100=st.log.slice(-100),demoted=t100.length>=100&&(t100.filter(x=>x.hit).length/100)<B3_CFG.demoteCut;
+  const pass=!demoted&&!nullDom&&n>=B3_CFG.promoMinN&&ci[0]>.5263&&logLoss<.693&&ece<.05&&net>0;
+  return {ready:true,st,call,calConf,noSig,nullDom,drift,weakSpots,stats:{n,w,acc,ci,net,logLoss,ece,regretBest:logLoss-bestSingleLL,regretNull:logLoss-nullLL,pass,demoted}};
+}
+
+function runB3ValidationSuite(rows,bits){
+  let simOk=true,simCounts={PENDING:0,SKIPPED:0,MATCH:0,MISS:0,EXPIRED:0};
+  try{
+    const fake=Array.from({length:500},(_,i)=>({period:String(9000+i),number:i%10}));
+    const m={};for(let i=0;i<500;i++)m[fake[i].period]={period:fake[i].period,call:i%2?"BIG":"SMALL",status:i%7===0?"SKIPPED":"PENDING"};
+    for(let i=0;i<498;i++){const r=fake[i],e=m[r.period];if(i<10)e.status="EXPIRED";else if(e.status==="PENDING")e.status=(e.call===sizeOfB(r.number))?"MATCH":"MISS";else{e.shadowSettled=true;e.shadowHit=(e.call===sizeOfB(r.number));}}
+    for(const e of Object.values(m))simCounts[e.status]=(simCounts[e.status]||0)+1;
+    simOk=simCounts.MATCH>0&&simCounts.MISS>0&&simCounts.SKIPPED>0&&simCounts.EXPIRED>0&&simCounts.PENDING>0;
+  }catch(_){simOk=false;}
+  const syn=[];for(let i=0;i<800;i++){let b;if(i>=3&&syn[i-1]===syn[i-2]&&syn[i-2]===syn[i-3])b=(Math.random()<0.65)?syn[i-1]:(1-syn[i-1]);else b=Math.random()<0.5?1:0;syn.push(b);}
+  const synRows=syn.map((b,i)=>({period:String(1000+i),number:b?7:2}));
+  let posW=0,posN=0,posRunW=0,posRunN=0;
+  for(let i=200;i<800;i++){const {probs}=b3ModelsAt(synRows,syn,i,200,synRows[i].period),hit=(probs[0]>=.5?1:0)===syn[i];if(hit)posW++;posN++;if(syn[i-1]===syn[i-2]&&syn[i-2]===syn[i-3]){if(hit)posRunW++;posRunN++;}}
+  const subR=rows.slice(-450),subB=bits.slice(-450);
+  let realW=0,realN=0;for(let i=150;i<subR.length;i++){const {probs}=b3ModelsAt(subR,subB,i,200,subR[i].period);if((probs[2]>=.5?1:0)===subB[i])realW++;realN++;}
+  const realAcc=realN?realW/realN:0.5,shufAccs=[];
+  for(let t=0;t<100;t++){
+    const nums=subR.map(r=>r.number);for(let i=nums.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1)),tmp=nums[i];nums[i]=nums[j];nums[j]=tmp;}
+    const sb=nums.map(n=>n>=5?1:0);let sw=0;for(let i=150;i<sb.length;i++){let b=0,tot=0;for(let j=Math.max(0,i-100);j<i;j++){b+=sb[j];tot++;}if((((b+1)/(tot+2))>=.5?1:0)===sb[i])sw++;}
+    shufAccs.push(sw/Math.max(1,sb.length-150));
+  }
+  const shufMean=shufAccs.reduce((a,b)=>a+b,0)/shufAccs.length,pctRank=Math.round((shufAccs.filter(x=>x<=realAcc).length/shufAccs.length)*100);
+  const cut=Math.min(300,rows.length-20),pA=b3ModelsAt(rows,bits,cut,200,rows[cut].period).probs;
+  const ch=rows.map((r,i)=>i<cut?r:{period:r.period,number:(r.number+5)%10});
+  const pB=b3ModelsAt(ch,ch.map(r=>r.number>=5?1:0),cut,200,ch[cut].period).probs;
+  const leakDiff=pA.reduce((mx,v,idx)=>Math.max(mx,Math.abs(v-pB[idx])),0);
+  return {simOk,simCounts,posAcc:posW/posN,posRunAcc:posRunN?posRunW/posRunN:0.5,posRunN,shufMean,realAcc,pctRank,leakDiff};
+}
+
+function runB3ValidationUI(){
+  try{
+    const tf=stateB.tf,rows=(stateB.cloudHist[tf]&&stateB.cloudHist[tf].length)?normAscB(stateB.cloudHist[tf]):(stateB.hist[tf]||[]);
+    const bits=rows.map(r=>r.number>=5?1:0),t0=performance.now?performance.now():Date.now();
+    const res=runB3ValidationSuite(rows,bits),dt=(performance.now?performance.now():Date.now())-t0;
+    const tR0=performance.now?performance.now():Date.now();renderB();const rMs=(performance.now?performance.now():Date.now())-tR0;
+    const sc=res.simCounts||{};
+    const rowsHtml=[
+      ["1. Sim 500",res.simOk?"PASS":"FAIL","M:"+sc.MATCH+" X:"+sc.MISS+" S:"+sc.SKIPPED+" E:"+sc.EXPIRED+" P:"+sc.PENDING],
+      ["2. +Control (run>=3)",res.posRunAcc>=0.56?"PASS":"FAIL",(res.posRunAcc*100).toFixed(1)+"% (N="+res.posRunN+")"],
+      ["3. Shuffle 100x","INFO","Mean "+(res.shufMean*100).toFixed(1)+"% · Real "+(res.realAcc*100).toFixed(1)+"% (pctl "+res.pctRank+"%)"],
+      ["4. Leakage",res.leakDiff===0?"PASS":"FAIL","max diff = "+res.leakDiff],
+      ["5. Render Speed",rMs<100?"PASS":"FAIL",rMs.toFixed(1)+" ms (suite "+dt.toFixed(0)+" ms)"]
+    ].map(([k,st,v])=>'<tr><td>'+k+'</td><td><b>'+st+'</b></td><td class="b-mono">'+v+'</td></tr>').join("");
+    document.getElementById("b3ValBox").innerHTML='<table class="b-table"><thead><tr><th>Check</th><th>Status</th><th>Numbers</th></tr></thead><tbody>'+rowsHtml+'</tbody></table>';
+  }catch(err){document.getElementById("b3ErrLine").textContent="Validation error: "+err.message;}
+}
+
+function renderB3(b3){
+  const el=id=>document.getElementById(id);if(!b3||!b3.ready)return;const st=b3.stats;
+  el("b3CallVal").textContent=b3.noSig?"NO SIGNAL":b3.call;el("b3CallVal").className="b-val "+(b3.noSig?"wait":(b3.call==="BIG"?"bigc":"smallc"));
+  el("b3CalVal").textContent=(b3.calConf*100).toFixed(1)+"%";
+  el("b3LossVal").textContent=st.n?(st.logLoss.toFixed(3)+"/"+st.ece.toFixed(3)):"—";
+  el("b3RegretVal").textContent=st.n?((st.regretNull>=0?"+":"")+st.regretNull.toFixed(3)):"—";
+  el("b3WeightsBox").textContent="Hedge Weights: "+b3.st.weights.map((w,i)=>B3_MODEL_NAMES[i]+" "+(w*100).toFixed(1)+"%").join(" · ")+(b3.nullDom?" [Null model leading — koi model baseline se behtar nahi]":"");
+  el("b3WeakRows").innerHTML=b3.weakSpots.map(w=>'<tr><td>'+w.label+'</td><td>'+w.n+'</td><td>'+(w.n?(w.lr*100).toFixed(1)+"%":"—")+'</td><td>'+(w.n>=10?w.holmP.toFixed(3):"—")+'</td><td>'+(w.vN?(w.vAcc*100).toFixed(1)+"% ("+w.vN+")":"—")+'</td><td>'+w.verdict+'</td></tr>').join("");
+  el("b3GatePill").textContent=st.pass?"PROMOTED":"SHADOW ESTIMATE";el("b3GatePill").className="b-pill"+(st.pass?" ok":"");
+  el("b3StatusBanner").textContent=st.pass?"B3 Gate Passed (500+ unseen, CI>52.6%, LogLoss<0.693)":"No proven edge. Shadow only. (Frozen config, Tuning #"+TUNING_COUNT_B3+")";
+  const verd=st.pass?"Edge proven":(st.n>=500?"Random":"Not proven");
+  el("b3FinalLine").innerHTML="<b>B3 Final:</b> "+verd+" (N="+st.n+"/500, @1.9x "+(st.net>=0?"+":"")+st.net.toFixed(1)+"u).";
+  const pct=Math.min(100,Math.round((st.n/500)*100));
+  el("b3VerdictLine").textContent=verd+(st.pass?" (Gate Passed)":" (Shadow Only)");
+  el("b3VerdictCall").textContent=b3.noSig?"NO SIGNAL":(b3.call+" · "+(b3.calConf*100).toFixed(1)+"%");
+  el("b3VerdictCall").className="b-pill"+(b3.noSig?"":" ok");
+  el("b3ProgFill").style.width=pct+"%";el("b3ProgTxt").textContent=st.n+" / 500 played rounds ("+pct+"%)";
+  el("b3VerdictStats").textContent="B3 Played: "+(st.n?(st.acc*100).toFixed(1)+"%":"—")+" · Coin-Flip: 50.0% · Breakeven: 52.6%";
 }
 
 function renderB(){

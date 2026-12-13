@@ -764,7 +764,8 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   const working=cands.filter(c=>c.w>0);
   const voters=working.length>=3?working:cands.slice().sort((a,b)=>b.acc-a.acc).slice(0,5);
   voters.forEach(c=>{const wt=c.w>0?c.w:Math.max(.001,c.acc-.40);wSum+=c.call*wt;wTot+=wt;});
-  const ensProb=wTot?wSum/wTot:.5;
+  const rawEns=wTot?wSum/wTot:.5;
+  const ensProb=.5+(rawEns-.5)*.65;
   const activeExperts=cands.filter(c=>c.w>0).length;
   const ensW=chop>=.64?.90:.86,patW=1-ensW;
   const baseBsProb=ensW*ensProb+patW*patProb;
@@ -811,7 +812,7 @@ function forecastNext3(rows,bits,mem,useLearned=true,reverse=false){
   }
   return out;
 }
-function settle91(tf,rows,p,liveOk,mem,useLearned=true,reverse=false,preNext3=null){
+function settle91(tf,rows,p,liveOk,mem,useLearned=true,reverse=false,preNext3=null,forceSkip=false){
   const all=readJson(LEDGER_KEY,{}),map=all[tf]&&typeof all[tf]==="object"?all[tf]:{};
   const byP=new Map(rows.map(r=>[r.period,r]));
   for(const[k,e]of Object.entries(map)){
@@ -825,7 +826,7 @@ function settle91(tf,rows,p,liveOk,mem,useLearned=true,reverse=false,preNext3=nu
     for(const[k,e]of Object.entries(map)){if(!/^\d+$/.test(k)||(e&&e.status==="PENDING"&&BigInt(k)>BigInt(next1)))delete map[k];}
   }
   const rawLean=p?Math.max(p.bsProb,1-p.bsProb):.5;
-  if(liveOk&&p&&rows.length&&(!state.skipWeak||rawLean>=.57)){
+  if(liveOk&&p&&rows.length&&(!state.skipWeak||(!forceSkip&&rawLean>=.57))){
     const target=String(BigInt(rows[rows.length-1].period)+1n);
     if(!map[target])map[target]={period:target,horizon:1,call:p.call,top3:p.top3.slice(),exact:p.exact,topStratCall:p.topStrat?(p.topStrat.call===1?"BIG":"SMALL"):"",status:"PENDING"};
   }
@@ -1294,7 +1295,7 @@ function render(){
   }
   const pColour=state.reverse?reverseColourPrediction(rawColour):rawColour;
   const next3=forecastNext3(rows,bits,mem,adaptiveHasEvidence,state.reverse);
-  const ledger=settle91(mKey,rows,p,liveOk,mem,adaptiveHasEvidence,state.reverse,next3);
+  const ledger=settle91(mKey,rows,p,liveOk,mem,adaptiveHasEvidence,state.reverse,next3,Boolean(sc.blockWeak||(sc.consecMiss>=2&&Math.max(p?p.bsProb:.5,1-(p?p.bsProb:.5))<.62)||((p&&p.ensemble?p.ensemble.activeExperts:0)<12)));
   const next3Body=document.getElementById("next3Rows");
   if(next3Body)next3Body.innerHTML=next3.map((fc,i)=>{const period=String(BigInt(rows[rows.length-1].period)+BigInt(i+1));const entry=ledger[period],shown=entry||fc;const status=entry?(entry.status==="PENDING"?"PENDING":entry.status==="MATCH"?"HIT":entry.status==="MISS"?"MISS":entry.status):"PREVIEW";return '<tr><td>+'+(i+1)+'</td><td class="mono">'+period+'</td><td><b>'+shown.exact+'</b></td><td>'+(shown.top3||fc.top3).join(" · ")+'</td><td>'+shown.call+'</td><td>'+status+'</td></tr>';}).join("")||'<tr><td colspan="6">Not enough history</td></tr>';
   const predSync=state.predSync[mKey],predCloudEl=document.getElementById("predictionCloudStatus");

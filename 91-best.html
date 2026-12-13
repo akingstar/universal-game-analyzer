@@ -177,6 +177,7 @@ body.dark .bar{background:#263b2b}body.dark .bar i{background:#51d46c}
     <button id="themeBtn" class="btn" onclick="toggleTheme()">DARK</button>
     <button id="reverseBtn" class="btn" onclick="toggleReverse()">NORMAL</button>
     <button id="filterBtn" class="btn on" onclick="toggleFilter()">SKIP WEAK</button>
+    <button class="btn" onclick="exportLedgerCsv()">EXPORT CSV</button>
     <button class="btn" onclick="fetchLive(state.tf,true)">↻</button>
     <button class="btn" onclick="if(confirm('Reset this ledger, local history, and its live record? This also clears its saved predictions in the cloud.'))reset91()">RESET 91</button>
   </div>
@@ -855,10 +856,15 @@ function settle91(tf,rows,p,liveOk,mem,useLearned=true,reverse=false,preNext3=nu
   const all=readJson(LEDGER_KEY,{}),map=all[tf]&&typeof all[tf]==="object"?all[tf]:{};
   const byP=new Map(rows.map(r=>[r.period,r]));
   for(const[k,e]of Object.entries(map)){
-    if(!e||e.status!=="PENDING")continue;
-    const act=byP.get(k);
-    if(act){e.actual=act.number;e.bsHit=e.call===sizeOf(act.number);e.exactHit=e.exact===act.number;e.status=e.bsHit?"MATCH":"MISS";e.top3Hit=Array.isArray(e.top3)&&e.top3.includes(act.number);if(e.topStratCall)e.topStratHit=(e.topStratCall===sizeOf(act.number));}
-    else if(rows.length&&(BigInt(rows[rows.length-1].period)-BigInt(k))>60n)e.status="EXPIRED";
+    if(!e)continue;
+    if(e.status==="PENDING"){
+      const act=byP.get(k);
+      if(act){e.actual=act.number;e.bsHit=e.call===sizeOf(act.number);e.exactHit=e.exact===act.number;e.status=e.bsHit?"MATCH":"MISS";e.top3Hit=Array.isArray(e.top3)&&e.top3.includes(act.number);if(e.topStratCall)e.topStratHit=(e.topStratCall===sizeOf(act.number));if(e.coinCall)e.coinHit=(e.coinCall===sizeOf(act.number));}
+      else if(rows.length&&(BigInt(rows[rows.length-1].period)-BigInt(k))>60n)e.status="EXPIRED";
+    }else if(e.status==="SKIPPED"&&!e.shadowSettled){
+      const act=byP.get(k);
+      if(act){e.actual=act.number;e.shadowHit=(e.call===sizeOf(act.number));e.shadowSettled=true;if(e.coinCall)e.coinHit=(e.coinCall===sizeOf(act.number));}
+    }
   }
   if(rows.length){
     const next1=String(BigInt(rows[rows.length-1].period)+1n);
@@ -869,9 +875,10 @@ function settle91(tf,rows,p,liveOk,mem,useLearned=true,reverse=false,preNext3=nu
     const target=String(BigInt(rows[rows.length-1].period)+1n);
     const shouldPlay=!state.skipWeak||(!forceSkip&&rawLean>=.55);
     if(shouldPlay){
-      if(!map[target]||map[target].status==="SKIPPED")map[target]={period:target,horizon:1,call:p.call,top3:p.top3.slice(),exact:p.exact,lean:Number(rawLean.toFixed(3)),regime:p.regimeType||"MIXED",topStratCall:p.topStrat?(p.topStrat.call===1?"BIG":"SMALL"):"",status:"PENDING"};
+      const prevCoin=(map[target]&&map[target].coinCall)?map[target].coinCall:(Math.random()<0.5?"BIG":"SMALL");
+      if(!map[target]||map[target].status==="SKIPPED")map[target]={period:target,horizon:1,call:p.call,coinCall:prevCoin,top3:p.top3.slice(),exact:p.exact,lean:Number(rawLean.toFixed(3)),regime:p.regimeType||"MIXED",strategy:p.topStrat?p.topStrat.name:"",feed:state.tf,ts:Date.now(),topStratCall:p.topStrat?(p.topStrat.call===1?"BIG":"SMALL"):"",status:"PENDING"};
     }else if(!map[target]){
-      map[target]={period:target,horizon:1,call:p.call,lean:Number(rawLean.toFixed(3)),regime:p.regimeType||"MIXED",status:"SKIPPED",skipReason:forceSkip?"REST/GUARD":"<55% LEAN"};
+      map[target]={period:target,horizon:1,call:p.call,coinCall:(Math.random()<0.5?"BIG":"SMALL"),lean:Number(rawLean.toFixed(3)),regime:p.regimeType||"MIXED",strategy:p.topStrat?p.topStrat.name:"",feed:state.tf,ts:Date.now(),status:"SKIPPED",skipReason:forceSkip?"REST/GUARD":"<55% LEAN"};
     }
   }
   const keys=Object.keys(map).sort((a,b)=>(BigInt(a)<BigInt(b)?1:-1)).slice(0,300);
@@ -1206,6 +1213,33 @@ function tallyHonest(key,ledger){
   if(ch){t.seen=[...seen].sort((a,b)=>(BigInt(a)<BigInt(b)?-1:1)).slice(-600);all[key]=t;writeJson(HONEST_KEY,all);}
   return t;
 }
+function binomP2(w,n){if(!n)return 1;const z=Math.abs(w-0.5*n)/Math.sqrt(0.25*n),t=1/(1+0.3275911*(z/Math.SQRT2));return Math.min(1,t*(0.254829592+t*(-0.284496736+t*(1.421413741+t*(-1.453152027+t*1.061405429))))*Math.exp(-z*z/2));}
+function ledgerStats(map){
+  let played=0,wins=0,skipTotal=0,skipSettled=0,skipWins=0,coinN=0,coinWins=0;
+  for(const e of Object.values(map||{})){
+    if(!e)continue;
+    if(e.status==="MATCH"||e.status==="MISS"){played++;if(e.status==="MATCH")wins++;}
+    else if(e.status==="SKIPPED"){skipTotal++;if(e.shadowSettled){skipSettled++;if(e.shadowHit)skipWins++;}}
+    if(typeof e.coinHit==="boolean"){coinN++;if(e.coinHit)coinWins++;}
+  }
+  const acc=played?wins/played:0,ci=wilsonCI(wins,played,1.96),p=binomP2(wins,played);
+  const net19=wins*0.9-(played-wins),beDiff=acc-(1/1.9),cov=(played+skipTotal)?played/(played+skipTotal):0;
+  return {played,wins,acc,ci,p,net19,beDiff,cov,skipTotal,skipSettled,skipWins,skipAcc:skipSettled?skipWins/skipSettled:0,coinN,coinWins,coinAcc:coinN?coinWins/coinN:0};
+}
+function exportLedgerCsv(){
+  const all=readJson(LEDGER_KEY,{}),rows=["period,call,actual,status,shadowHit,coinCall,coinHit,lean,regime,strategy,timestamp,feed"];
+  const esc=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"';
+  for(const [k,map] of Object.entries(all)){
+    if(!map||typeof map!=="object")continue;
+    const feed=k.startsWith("1m")?"1m":"30s";
+    const list=Object.values(map).filter(Boolean).sort((a,b)=>(BigInt(a.period||0)<BigInt(b.period||0)?-1:1));
+    for(const e of list){
+      rows.push([e.period,e.call,e.actual??"",e.status,e.shadowHit??"",e.coinCall??"",e.coinHit??"",e.lean??"",e.regime??"",e.strategy??"",e.ts?new Date(e.ts).toISOString():"",e.feed||feed].map(esc).join(","));
+    }
+  }
+  const blob=new Blob([rows.join("\n")],{type:"text/csv;charset=utf-8;"});
+  const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="wingo91-ledger.csv";document.body.appendChild(a);a.click();document.body.removeChild(a);
+}
 function renderHonest(key,ledger,win200,audit){
   const body=document.getElementById("honestBody");if(!body)return;
   const t=tallyHonest(key,ledger),n=t.n,h=t.h,[lo,hi]=wilsonCI(h,n,2.576),pc=x=>(x*100).toFixed(1)+"%";
@@ -1223,6 +1257,12 @@ function renderHonest(key,ledger,win200,audit){
   const top=audit&&audit.strategy&&audit.strategy[0];
   if(top&&top.total>=40){const luck=luckBest(N_STRAT,top.total);
     L.push("<b>Best of "+N_STRAT+" strategies:</b> "+top.name+" "+pc(top.rate)+". Pure luck alone gives about "+pc(luck)+" for the best of "+N_STRAT+" — "+(top.rate>luck+.02?"above luck, keep watching it on fresh rounds.":"so this is within luck, not skill.")+"");}
+  const stCur=ledgerStats(ledger),allL=readJson(LEDGER_KEY,{}),suf="_"+state.mode+(state.reverse?"_reverse":"");
+  const st30=ledgerStats(allL["30s"+suf]||{}),st1m=ledgerStats(allL["1m"+suf]||{});
+  const fmtSt=(lbl,st)=>st.played?("<b>"+lbl+":</b> N="+st.played+", W="+st.wins+" ("+pc(st.acc)+"), 95%CI ["+pc(st.ci[0])+"–"+pc(st.ci[1])+"], p="+st.p.toFixed(3)+", vs52.6% "+(st.beDiff>=0?"+":"")+pc(st.beDiff)+", @1.9x "+(st.net19>=0?"+":"")+st.net19.toFixed(1)+"u, cov "+pc(st.cov)):"<b>"+lbl+":</b> N=0";
+  L.push(fmtSt("Current Ledger",stCur));
+  L.push("<b>Shadow Skipped:</b> "+(stCur.skipSettled?(stCur.skipWins+"/"+stCur.skipSettled+" ("+pc(stCur.skipAcc)+")"):"0 settled")+" · <b>Coin-Flip Baseline:</b> "+(stCur.coinN?(stCur.coinWins+"/"+stCur.coinN+" ("+pc(stCur.coinAcc)+")"):"0 settled"));
+  L.push(fmtSt("30s",st30)+" | "+fmtSt("1m",st1m));
   L.push(n<100?"Verdict needs 100 live calls.":k==="none"?"An edge needs 300+ live calls with the whole 99% range above 50%.":"");
   body.innerHTML=L.filter(Boolean).join("<br>");
 }
@@ -1230,10 +1270,15 @@ function renderHonest(key,ledger,win200,audit){
 function settlePendingOnly(map,rows){
   const byP=new Map(rows.map(r=>[r.period,r]));
   for(const[k,e]of Object.entries(map)){
-    if(!e||e.status!=="PENDING")continue;
-    const act=byP.get(k);
-    if(act){e.actual=act.number;e.bsHit=e.call===sizeOf(act.number);e.exactHit=e.exact===act.number;e.status=e.bsHit?"MATCH":"MISS";e.top3Hit=Array.isArray(e.top3)&&e.top3.includes(act.number);}
-    else if(rows.length&&/^\d+$/.test(k)&&(BigInt(rows[rows.length-1].period)-BigInt(k))>60n)e.status="EXPIRED";
+    if(!e)continue;
+    if(e.status==="PENDING"){
+      const act=byP.get(k);
+      if(act){e.actual=act.number;e.bsHit=e.call===sizeOf(act.number);e.exactHit=e.exact===act.number;e.status=e.bsHit?"MATCH":"MISS";e.top3Hit=Array.isArray(e.top3)&&e.top3.includes(act.number);if(e.coinCall)e.coinHit=(e.coinCall===sizeOf(act.number));}
+      else if(rows.length&&/^\d+$/.test(k)&&(BigInt(rows[rows.length-1].period)-BigInt(k))>60n)e.status="EXPIRED";
+    }else if(e.status==="SKIPPED"&&!e.shadowSettled){
+      const act=byP.get(k);
+      if(act){e.actual=act.number;e.shadowHit=(e.call===sizeOf(act.number));e.shadowSettled=true;if(e.coinCall)e.coinHit=(e.coinCall===sizeOf(act.number));}
+    }
   }
   return map;
 }

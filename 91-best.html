@@ -518,6 +518,44 @@ function stratCallAt(rows,bits,end,id){
   if(id===58){const eq=rows[n-1].number===rows[n-3].number?1:0,st=Math.max(3,n-250);let b=0,s=0;for(let i=st;i<n;i++)if((rows[i-1].number===rows[i-3].number?1:0)===eq)(bits[i]?b++:s++);return b>=s?1:0;}
   const [b3,c3]=sumB(3),[b10,c10]=sumB(10),[b30,c30]=sumB(30);return (.4*(b3/c3)+.35*(b10/c10)+.25*(b30/c30))>=.5?1:0;
 }
+function buildAutoAIStrategies(rows,bits,end,fullHistory=true){
+  const rules=[],start=fullHistory?5:Math.max(5,end-600),recStart=Math.max(start,end-80);
+  if(end<25)return {prob:.5,weight:0,rules:[]};
+  for(const k of [5,4,3]){
+    if(end<k+15)continue;
+    let fBig=0,fTot=0,rBig=0,rTot=0;
+    for(let i=Math.max(k,start);i<end;i++){
+      let ok=true;for(let j=1;j<=k;j++)if(bits[i-j]!==bits[end-j]){ok=false;break;}
+      if(ok){fTot++;if(bits[i])fBig++;if(i>=recStart){rTot++;if(bits[i])rBig++;}}
+    }
+    if(fTot>=8){
+      const fRate=fBig/fTot,rRate=rTot>=2?rBig/rTot:fRate;
+      const sameSide=(fRate>=.5)===(rRate>=.5);
+      if((fRate>=.60||fRate<=.40)&&sameSide){
+        const pat=bits.slice(end-k,end).map(b=>b?"B":"S").join("-");
+        const conf=Math.max(fRate,1-fRate);
+        rules.push({name:"AI-Seq-"+k+"b ("+pat+")",call:fRate>=.5?1:0,prob:(fBig+1.5)/(fTot+3),conf,samples:fTot,recentHit:rTot>=2?Math.round((fRate>=.5?rRate:1-rRate)*100)+"%":null});
+      }
+    }
+  }
+  const lastD=rows[end-1].number;
+  let dBig=0,dTot=0,drBig=0,drTot=0;
+  for(let i=Math.max(1,start);i<end;i++){
+    if(rows[i-1].number===lastD){dTot++;if(bits[i])dBig++;if(i>=recStart){drTot++;if(bits[i])drBig++;}}
+  }
+  if(dTot>=15){
+    const dRate=dBig/dTot,drRate=drTot>=3?drBig/drTot:dRate;
+    if((dRate>=.59||dRate<=.41)&&((dRate>=.5)===(drRate>=.5))){
+      rules.push({name:"AI-Digit-"+lastD+"-Follow",call:dRate>=.5?1:0,prob:(dBig+2)/(dTot+4),conf:Math.max(dRate,1-dRate),samples:dTot,recentHit:drTot>=3?Math.round((dRate>=.5?drRate:1-drRate)*100)+"%":null});
+    }
+  }
+  if(!rules.length)return {prob:.5,weight:0,rules:[]};
+  let wSum=0,wTot=0;
+  for(const r of rules){const wt=(r.conf-.5)*Math.min(1,r.samples/20);wSum+=r.prob*wt;wTot+=wt;}
+  const prob=wTot?wSum/wTot:.5;
+  const weight=Math.min(.22,.08*rules.length);
+  return {prob,weight,rules};
+}
 function patternFusionAt(rows,bits,end,fullHistory=true){
   if(end<6)return {prob:.5,samples:0,experts:0,call:bits[end-1]||0};
   const start=fullHistory?5:Math.max(5,end-600),experts=[];
@@ -754,7 +792,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
     const contextBlend=liveLearning&&contextN>=10?Math.min(.45,contextN/(contextN+24)*.45):0;
     const effective=learnedBase*(1-contextBlend)+contextRate*contextBlend;
     const scoreBase=liveLearning?(.5*acc+.5*effective):acc;
-    const edge=scoreBase>.52?(scoreBase-.52):0;
+    const edge=(acc>.515&&effective>.52&&scoreBase>.52)?(scoreBase-.52):0;
     const life=liveLearning?learned:.5;
     const support=liveLearning?Math.max(.25,Math.min(1,r40.length/24)):1;
     let trailingLosses=0;for(let j=recent.length-1;j>=0&&recent[j]===0;j--)trailingLosses++;streakPressure+=Math.min(5,trailingLosses)/5;const streakPenalty=Math.pow(.82,Math.min(3,trailingLosses));const w=Math.pow(edge,1.2)*25*(.20+.80*life)*support*streakPenalty;
@@ -786,7 +824,8 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   const patternAdjusted=prePatternProb*(1-patternWeight)+pattern.prob*patternWeight;
   // Learn what historically followed this exact-length BIG/SMALL run; shrink heavily on weak support.
   const streakModel=streakRegimeAt(bits,end);
-  const bsProb=patternAdjusted;
+  const autoAI=buildAutoAIStrategies(rows,bits,end,!callCache);
+  const bsProb=autoAI.weight>0?patternAdjusted*(1-autoAI.weight)+autoAI.prob*autoAI.weight:patternAdjusted;
   const regimeType=regimeFlips>=Math.max(1,regimeN-8)?"CHOP":regimeFlips<=Math.max(1,Math.floor(regimeN*.30))?"STREAK / BIAS":"MIXED";
   const call=bsProb>=.5?"BIG":"SMALL";
   // Display confidence is shrunk toward 50%; it is not a calibrated win probability.
@@ -794,7 +833,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   const sideOrder=order.filter(x=>(x.d>=5)===(call==="BIG"));
   const exact=(sideOrder.length?sideOrder[0]:order[0]).d;
   const top3=(sideOrder.length>=3?sideOrder.slice(0,3):order.slice(0,3)).map(x=>x.d);
-  return {probs,order,bsProb,baseBsProb,regimeProb,regimeWeight,regimeType,regimeN,regimeFlips,pattern,patternWeight,patternReliability,streakModel,call,exact,top3,conf:displayScore,last,
+  return {probs,order,bsProb,baseBsProb,regimeProb,regimeWeight,regimeType,regimeN,regimeFlips,pattern,patternWeight,patternReliability,streakModel,autoAI,call,exact,top3,conf:displayScore,last,
     ensemble:{avgAcc:sumAcc/N_STRAT,topAcc,agree:agree/N_STRAT,activeExperts},stratList:stratList.sort((a,b)=>b.acc-a.acc),topStrat:stratList.slice().sort((a,b)=>b.acc-a.acc)[0]};
 }
 function reversePrediction(p){if(!p)return p;const rStrats=Array.isArray(p.stratList)?p.stratList.map(x=>({...x,call:1-x.call,acc:1-x.acc,windowAcc:1-x.windowAcc})):p.stratList;const rTop=rStrats&&rStrats.length?rStrats.slice().sort((a,b)=>b.acc-a.acc)[0]:(p.topStrat?{...p.topStrat,call:1-p.topStrat.call,acc:1-p.topStrat.acc}:p.topStrat);return {...p,call:p.call==="BIG"?"SMALL":"BIG",exact:9-p.exact,top3:(p.top3||[]).map(d=>9-d),probs:Array.isArray(p.probs)?p.probs.slice().reverse():p.probs,order:Array.isArray(p.order)?p.order.map(x=>({...x,d:9-x.d})):p.order,bsProb:1-p.bsProb,baseBsProb:1-p.baseBsProb,regimeProb:1-p.regimeProb,pattern:p.pattern?{...p.pattern,prob:1-p.pattern.prob,call:1-p.pattern.call}:p.pattern,streakModel:p.streakModel?{...p.streakModel,prob:1-p.streakModel.prob}:p.streakModel,stratList:rStrats,topStrat:rTop};}
@@ -1450,7 +1489,7 @@ function render(){
   const bestId=mem.hits.map((h,id)=>({id,a:(h+1)/(h+mem.misses[id]+2)})).sort((a,b)=>b.a-a.a)[0];
   const misses=Object.values(ledger).filter(x=>x&&x.status==="MISS").slice(0,2);
   const mNote=misses.length?"Recent 91 misses: "+misses.map(x=>x.period.slice(-4)+" ("+x.call+"→"+sizeOf(x.actual)+")").join(", ")+".":"";
-  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+(p.pattern&&p.pattern.patternSummary?". "+p.pattern.patternSummary:"")+(p.pattern&&p.pattern.autoRule?". "+p.pattern.autoRule:"")+(p.pattern&&p.pattern.lastMatchNote?". "+p.pattern.lastMatchNote:"")+".<br><b>2. 60-strategy ensemble:</b> Best lifetime-learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" settled rounds). Recent Top Strategy above uses a separate 12/35-round score. Pattern Fusion AI: <b>"+(p.pattern.prob*100).toFixed(1)+"% BIG-side score</b> · "+p.pattern.experts+" pattern families · "+p.pattern.samples.toFixed(0)+" weighted matches · online hit rate "+patternRate+" ("+patternN+" calls) · blend "+(p.patternWeight*100).toFixed(1)+"%. Active locked call: <b>"+activeP.call+"</b>, Exact <b>"+activeP.exact+"</b> (Top-3: "+activeP.top3.join(",")+").<br><b>3. Colour model:</b> <b>"+(pColour?pColour.base:"—")+"</b> · Violet "+(pColour?(pColour.violet*100).toFixed(1):"—")+"%. Colour accuracy is tracked separately.<br><b>4. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight."+(sc.reason?" <b>"+sc.reason+".</b>":"");
+  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+(p.pattern&&p.pattern.patternSummary?". "+p.pattern.patternSummary:"")+(p.pattern&&p.pattern.autoRule?". "+p.pattern.autoRule:"")+(p.pattern&&p.pattern.lastMatchNote?". "+p.pattern.lastMatchNote:"")+".<br><b>2. 60-strategy ensemble:</b> Best lifetime-learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" settled rounds). Recent Top Strategy above uses a separate 12/35-round score. Pattern Fusion AI: <b>"+(p.pattern.prob*100).toFixed(1)+"% BIG-side score</b> · "+p.pattern.experts+" pattern families · "+p.pattern.samples.toFixed(0)+" weighted matches · online hit rate "+patternRate+" ("+patternN+" calls) · blend "+(p.patternWeight*100).toFixed(1)+"%. "+(p.autoAI&&p.autoAI.rules&&p.autoAI.rules.length?"<b>AI Auto-Strategies ("+p.autoAI.rules.length+"):</b> "+p.autoAI.rules.map(r=>r.name+" → "+(r.call?"BIG":"SMALL")+" ("+Math.round(r.conf*100)+"% / "+r.samples+"x"+(r.recentHit?", recent "+r.recentHit:"")+")").join(" · ")+". ":"")+"Active locked call: <b>"+activeP.call+"</b>, Exact <b>"+activeP.exact+"</b> (Top-3: "+activeP.top3.join(",")+").<br><b>3. Colour model:</b> <b>"+(pColour?pColour.base:"—")+"</b> · Violet "+(pColour?(pColour.violet*100).toFixed(1):"—")+"%. Colour accuracy is tracked separately.<br><b>4. Self-Correction:</b> "+mNote+" Wrong calls automatically reduce a strategy's weight."+(sc.reason?" <b>"+sc.reason+".</b>":"");
 }
 
 function sNow(){return Date.now()+(state.clockOffset||0);}

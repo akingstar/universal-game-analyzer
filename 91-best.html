@@ -754,7 +754,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
     const contextBlend=liveLearning&&contextN>=10?Math.min(.45,contextN/(contextN+24)*.45):0;
     const effective=learnedBase*(1-contextBlend)+contextRate*contextBlend;
     const scoreBase=liveLearning?(.5*acc+.5*effective):acc;
-    const edge=scoreBase>.50?(scoreBase-.50):0;
+    const edge=scoreBase>.52?(scoreBase-.52):0;
     const life=liveLearning?learned:.5;
     const support=liveLearning?Math.max(.25,Math.min(1,r40.length/24)):1;
     let trailingLosses=0;for(let j=recent.length-1;j>=0&&recent[j]===0;j--)trailingLosses++;streakPressure+=Math.min(5,trailingLosses)/5;const streakPenalty=Math.pow(.82,Math.min(3,trailingLosses));const w=Math.pow(edge,1.2)*25*(.20+.80*life)*support*streakPenalty;
@@ -762,13 +762,12 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
     if(end===rows.length)stratList.push({name:STRATS[id],call,acc:effective,windowAcc:acc,hits:mem.hits[id]||0,total:(mem.hits[id]||0)+(mem.misses[id]||0),losses:r12.length-r12.reduce((a,v)=>a+v,0),status:effective>=.6?"HOT":effective<=.4?"COLD":"NEUTRAL"});
   }
   const working=cands.filter(c=>c.w>0);
-  const voters=working.length>=3?working:cands.slice().sort((a,b)=>b.acc-a.acc).slice(0,5);
+  const voters=working.length>=5?working:cands.slice().sort((a,b)=>b.acc-a.acc).slice(0,8);
   voters.forEach(c=>{const wt=c.w>0?c.w:Math.max(.001,c.acc-.40);wSum+=c.call*wt;wTot+=wt;});
   const rawEns=wTot?wSum/wTot:.5;
   const ensProb=.5+(rawEns-.5)*.65;
   const activeExperts=cands.filter(c=>c.w>0).length;
-  const ensW=chop>=.64?.90:.86,patW=1-ensW;
-  const baseBsProb=ensW*ensProb+patW*patProb;
+  const baseBsProb=ensProb;
   // Pure transition-based regime learner (no lagging count bias).
   const regimeStart=Math.max(0,end-20),regimeN=end-regimeStart;
   let sameN=0,nextBig=0,regimeFlips=0;
@@ -787,7 +786,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   const patternAdjusted=prePatternProb*(1-patternWeight)+pattern.prob*patternWeight;
   // Learn what historically followed this exact-length BIG/SMALL run; shrink heavily on weak support.
   const streakModel=streakRegimeAt(bits,end);
-  const bsProb=patternAdjusted*(1-streakModel.weight)+streakModel.prob*streakModel.weight;
+  const bsProb=patternAdjusted;
   const regimeType=regimeFlips>=Math.max(1,regimeN-8)?"CHOP":regimeFlips<=Math.max(1,Math.floor(regimeN*.30))?"STREAK / BIAS":"MIXED";
   const call=bsProb>=.5?"BIG":"SMALL";
   // Display confidence is shrunk toward 50%; it is not a calibrated win probability.
@@ -1295,7 +1294,7 @@ function render(){
   }
   const pColour=state.reverse?reverseColourPrediction(rawColour):rawColour;
   const next3=forecastNext3(rows,bits,mem,adaptiveHasEvidence,state.reverse);
-  const ledger=settle91(mKey,rows,p,liveOk,mem,adaptiveHasEvidence,state.reverse,next3,Boolean(sc.blockWeak||(sc.consecMiss>=2&&Math.max(p?p.bsProb:.5,1-(p?p.bsProb:.5))<.62)||((p&&p.ensemble?p.ensemble.activeExperts:0)<12)));
+  const ledger=settle91(mKey,rows,p,liveOk,mem,adaptiveHasEvidence,state.reverse,next3,Boolean(sc.blockWeak||(sc.consecMiss>=2&&Math.max(p?p.bsProb:.5,1-(p?p.bsProb:.5))<.62)||((p&&p.ensemble?p.ensemble.activeExperts:0)<5)));
   const next3Body=document.getElementById("next3Rows");
   if(next3Body)next3Body.innerHTML=next3.map((fc,i)=>{const period=String(BigInt(rows[rows.length-1].period)+BigInt(i+1));const entry=ledger[period],shown=entry||fc;const status=entry?(entry.status==="PENDING"?"PENDING":entry.status==="MATCH"?"HIT":entry.status==="MISS"?"MISS":entry.status):"PREVIEW";return '<tr><td>+'+(i+1)+'</td><td class="mono">'+period+'</td><td><b>'+shown.exact+'</b></td><td>'+(shown.top3||fc.top3).join(" · ")+'</td><td>'+shown.call+'</td><td>'+status+'</td></tr>';}).join("")||'<tr><td colspan="6">Not enough history</td></tr>';
   const predSync=state.predSync[mKey],predCloudEl=document.getElementById("predictionCloudStatus");
@@ -1352,7 +1351,7 @@ function render(){
   document.getElementById("heroPredParity").textContent=activeP.exact%2===0?"EVEN":"ODD";
 
   const skipMin=sc.consecMiss>=2?.62:.57;
-  const weakConviction=Math.max(activeP.bsProb,1-activeP.bsProb)<skipMin||(activeP.activeExperts||0)<12||Boolean(sc.blockWeak);
+  const weakConviction=Math.max(activeP.bsProb,1-activeP.bsProb)<skipMin||(activeP.activeExperts||0)<5||Boolean(sc.blockWeak);
   const isSkipped=Boolean(state.skipWeak&&!lockedCurrent&&weakConviction);
   document.getElementById("sigBS").textContent=isSkipped?"SKIP":activeP.call;
   document.getElementById("sigBS").className="val "+(isSkipped?"wait":activeP.call==="BIG"?"bigc":"smallc");

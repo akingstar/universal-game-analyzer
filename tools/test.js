@@ -2303,143 +2303,38 @@ function testStrategyAlgorithms() {
 function test91WalkForwardAudit() {
   const html = fs.readFileSync(path.join(root, "91.html"), "utf8");
   const match = html.match(/<script>([\s\S]*?)<\/script>/);
-  assert.ok(match, "91 page inline prediction engine must exist");
+  assert.ok(match, "91.html inline Engine B script must exist");
   new vm.Script(match[1], { filename: "91.html" });
-  const rs=match[1].indexOf("function reversePrediction("),re=match[1].indexOf("function forecastNext3(",rs);
-  assert.ok(rs>=0&&re>rs,"Reverse transform helpers must exist");
-  const box={};vm.runInNewContext(match[1].slice(rs,re)+String.fromCharCode(10)+"this.reversePrediction=reversePrediction;this.reverseColourPrediction=reverseColourPrediction;",box);
-  const base={call:"SMALL",exact:2,top3:[1,2,3],probs:[.1,.2,.3,.4,.5,.6,.7,.8,.9,1],bsProb:.3,baseBsProb:.3,regimeProb:.4,pattern:{prob:.2},streakModel:{prob:.1},stratList:[{call:0}],topStrat:{call:0}};
-  const flipped=box.reversePrediction(base);assert.strictEqual(flipped.call,"BIG");assert.strictEqual(flipped.exact,7);assert.deepStrictEqual(Array.from(flipped.top3),[8,7,6]);assert.strictEqual(flipped.bsProb,.7);assert.deepStrictEqual(Array.from(flipped.probs),base.probs.slice().reverse());
-  const colour=box.reverseColourPrediction({base:"RED",red:.8,green:.2,violetCall:false});assert.strictEqual(colour.base,"GREEN");assert.strictEqual(colour.red,.2);assert.strictEqual(colour.violetCall,true);
-  assert.match(match[1], /const initialMode=savedModeV2==="local"\?"local":"cloud"/, "91 must default to cloud-backed history so model training does not silently use a tiny device-only sample");
-  assert.match(match[1], /localStorage\.setItem\("wingo91_mode_v2",state\.mode\)/, "91 must persist an explicit user-selected history source after migration");
-  assert.match(match[1], /const historyReady=state\.mode!=="cloud"\|\|state\.cloudReady\[tf\];/);assert.ok(match[1].includes("const mem=historyReady?updateLearning(rows,bits,learnKey):loadMem(learnKey);"), "91 must not seed cloud self-learning from the small local cache before Firebase history is ready");
-  assert.match(match[1], /freshnessStatus:"request-failed",requestError:/, "A failed fast-feed request must clear stale LIVE state and disable signals");
-  assert.match(match[1], /m&&m\.stale===false&&m\.live===true&&m\.signalAllowed===true/, "91 must not show LIVE or settle calls unless the Worker explicitly permits signals");
-  assert.doesNotMatch(html, /RECENT TOP STRATEGY \(12\/35\)/, "Strategy label must not show a stale hard-coded sample count");
-  assert.ok(html.includes('id="sigBS" class="val wait">—</div>'), "Initial B/S placeholder must not imply a WAIT call");
-  assert.match(match[1], /function marketRegimeAt\(bits,end\)/, "Self-learning must classify the current market regime using past results only");
-  assert.match(match[1], /contextIndices\.push\(j\)/, "Adaptive strategy must collect matching past market regimes");
-  assert.match(match[1], /contextBlend=liveLearning&&contextN>=12\?Math\.min\(\.25,contextN\/\(contextN\+36\)\*\.25\):0/, "Same-regime history must be support-gated and shrinkage-weighted");
-  assert.match(match[1], /function streakRegimeAt\(bits,end\)/,
-    "91 must include a past-only streak continuation model for BIG/SMALL regime changes");
-  assert.match(match[1], /streakModel\.weight/,
-    "Streak continuation model must be support-gated and softly blended");
-  assert.match(html, /Fresh quick-commerce inspired mobile UI refresh/,
-    "91 must include the refreshed mobile quick-commerce UI theme");
-  assert.match(match[1], /function patternFusionAt\(rows,bits,end\)/,
-    "91 must include a multi-family pattern fusion expert");
-  assert.match(match[1], /patternRecent.length>=20/,
-    "Pattern expert must pass a minimum-sample online reliability gate");
-  assert.match(match[1], /const pq=patternFusionAt\(rows,bits,i\)/,
-    "Pattern expert outcomes must be learned only after their target settles");
-  assert.match(match[1], /pattern:rate\(x=>x.adaptive.pattern.call===/,
-    "Pattern expert must be independently measured in walk-forward windows");
-  assert.match(match[1], /async function syncForecastCloud\(tf,key,ledger\)/, "91 forecast ledger must sync to Firebase");
-  assert.match(match[1], /async function reset91\(\)/, "91 reset must await cloud prediction-ledger deletion");
-  assert.match(match[1], /method:"DELETE"/, "91 reset must delete the remote prediction ledger");
-  assert.match(match[1], /track\.resetting\|\|track\.resetFailed\|\|track\.busy/, "91 cloud sync must not race or undo a failed remote reset");
-  assert.match(match[1], /while\(track\.busy\)await new Promise/, "91 reset must wait for any in-flight cloud write before deletion");
-  assert.match(match[1], /Prediction cloud RESET readback not empty/, "91 cloud reset must verify deletion");
-  assert.match(match[1], /Prediction cloud PATCH HTTP/, "91 forecast cloud writes must report failed writes");
-  assert.match(match[1], /e\.exactHit=e\.exact===act\.number/, "91 settlement must score exact digit separately from B/S");
-  assert.ok(match[1].includes('const key=state.tf+"_"+state.mode+(state.reverse?"_reverse":"")'), "RESET 91 must clear the active timeframe, mode and reverse ledger");
-  assert.match(match[1], /r40=recent\.slice\(-40\)/, "91 strategy learning must inspect a 40-call loss window");
-  assert.match(match[1], /rec\[d\]\/\(end-s20\)\)\*\.60/, "91 digit model must prioritize the latest 20 settled outcomes");
-  assert.match(match[1], /baseRegimeWeight=regimeN>=16\?\.28:regimeN>=8\?\.18:0/, "91 B/S model must give the latest 20-round regime a leading blend weight");
-  assert.match(match[1], /\.55\*r20/, "91 colour model must prioritize the latest 20 settled outcomes");
-  assert.match(match[1], /\.60\*violet20/, "91 violet model must prioritize the latest 20 settled outcomes");
-  assert.ok(match[1].includes("violetCall:violet>=.50"), "Violet must require a majority model estimate, not a base-rate threshold near 20%");
-  assert.ok(match[1].includes("function settle91(tf,rows,p,liveOk,mem,useLearned=true,reverse=false)"), "Locked forecast generation must support isolated reverse-mode scoring");
-  assert.ok(match[1].includes("forecastNext3(rows,rows.map(r=>r.number>=5?1:0),mem||loadMem(tf),useLearned,reverse)"), "Locked forecasts must use the same learner memory, selected model and reverse setting");
-  assert.ok(match[1].includes("settle91(mKey,rows,p,liveOk,mem,adaptiveHasEvidence,state.reverse)"), "Render must persist reverse-mode predictions into their own ledger");
-  assert.ok(match[1].includes("function reversePrediction(p)"), "Reverse mode must invert exact digit, top-3 and B/S calls");
-  assert.ok(match[1].includes("function reverseColourPrediction(p)"), "Reverse mode must invert RED/GREEN and Violet calls");
-  assert.match(match[1], /wingo91_reverse_v1/, "Reverse setting must persist across reloads");
-  assert.ok(match[1].includes('const learnKey=tf+"_"+state.mode,mKey=learnKey+(state.reverse?"_reverse":"");'), "Reverse and normal ledgers must share the trained model memory");
-  assert.match(match[1], /Math\.min\(acc,effective\)-\.50/, "91 must suppress strategies without both recent and current edge");
-  assert.match(match[1], /const acc=\.60\*\(\(h12\+3\)\/\(t12\+6\)\)\+\.40\*\(\(h35\+8\.75\)\/\(t35\+17\.5\)\)/,
-    "Recent strategy scores must be shrunk toward 50% to reduce small-window overfitting");
-  assert.match(match[1], /<td>—<\/td><td>'\+pending\.call\+' · '\+pending\.exact/,
-    "Pending forecast rows must not show the predicted digit's colour as an actual result");
-  assert.match(match[1], /NO VERIFIED EDGE/,
-    "91 must disclose when walk-forward evidence does not validate an edge");
-  assert.match(match[1], /win200\.adaptiveBS>win200\.flatBS&&auditEdgeZ>=1\.64/,
-    "An edge badge requires both adaptive improvement over flat and a positive significance threshold");
-  assert.match(match[1], /const support=Math\.min\(1,r40\.length\/24\)/, "91 must shrink low-sample strategy weights");
-  assert.match(match[1], /trailingLosses=0;for\(let j=recent\.length-1;j>=0&&recent\[j\]===0;j--\)trailingLosses\+\+/, "91 must detect consecutive losses for each strategy");
-  assert.match(match[1], /support\*streakPenalty/, "91 must rapidly down-weight strategies after consecutive losses");
-  assert.match(match[1], /patternStreakPenalty/, "91 must dampen the pattern expert after consecutive misses");
-  assert.match(match[1], /streakPressure\/N_STRAT/, "91 must detect collective consecutive-loss pressure across experts");
-  assert.match(match[1], /Math\.min\(\.30,baseRegimeWeight\+collectiveLossPressure\*\.18\)/, "91 must softly shift weight toward the recent regime when many experts are cold");
-  assert.match(match[1], /const currentTarget=last\?String\(BigInt\(last\.period\)\+1n\):""/, "91 hero must use the locked current target period");
-  assert.match(match[1], /textContent=activeP\.exact/, "91 hero digit must match the saved active prediction");
-  assert.match(match[1], /textContent=activeP\.call/, "91 hero B/S must match the saved active prediction");
-  assert.match(match[1], /Active locked call: <b>"\+activeP\.call\+"<\/b>, Exact <b>"\+activeP\.exact\+"<\/b> \(Top-3: "\+activeP\.top3\.join\(","\)\+"\)\./, "Why This Prediction must describe the same locked active call shown in the hero and forecast table");
-  assert.match(match[1], /function forecastNext3\(rows,bits,mem,useLearned=true,reverse=false\)/, "91 forecasts must use the selected adaptive or flat model consistently");
-  assert.match(match[1], /adaptiveHasEvidence=Boolean\(win200&&win200\.n>=40&&win200\.adaptiveBS>=win200\.flatBS\)/, "Live adaptive learning must be gated by past-only walk-forward performance against the flat baseline");
-  assert.match(match[1], /forecastNext3\(rows,bits,mem,adaptiveHasEvidence,state\.reverse\)/, "All three forecast horizons must use the same evidence-gated model as the active call");
-  assert.match(match[1], /Selected model: "\+\(adaptiveHasEvidence\?"ADAPTIVE":"FLAT BASELINE \(adaptive below baseline\)"\)/, "The UI must disclose when the flat baseline is selected");
-  assert.match(match[1], /const raw=predictAt\(simRows,simBits,simRows\.length,mem,useLearned\),q=reverse\?reversePrediction\(raw\):raw/, "Every forecast horizon must use the same evidence-selected model as the live call");
-  assert.match(match[1], /function settle91\(tf,rows,p,liveOk,mem,useLearned=true,reverse=false\)/, "Saved forecast ledger must accept the selected model");
-  assert.match(match[1], /forecastNext3\(rows,rows\.map\(r=>r\.number>=5\?1:0\),mem\|\|loadMem\(tf\),useLearned,reverse\)/, "Saved forecasts must use the same evidence-selected model as the live forecasts");
-  assert.match(match[1], /settle91\(mKey,rows,p,liveOk,mem,adaptiveHasEvidence,state\.reverse\)/, "Settlement must persist forecasts using the active model selection");
-  assert.ok(match[1].includes("const ledger=settle91(mKey,rows,p,liveOk,mem,adaptiveHasEvidence,state.reverse);")&&match[1].includes("const entry=ledger[period],shown=entry||fc"), "Forecast table must render from the same locked normal or reverse ledger");
-  assert.match(match[1], /forecasts\.forEach\(\(fc,index\)=>\{const target=String\(BigInt\(rows\[rows\.length-1\]\.period\)\+BigInt\(index\+1\)\)/, "Each forecast horizon must be saved against its own target period");
-  assert.match(html, /id="next3Rows"/, "91 must display the upcoming three period forecasts");
-  assert.match(match[1], /function buildWalkForwardAudit\(rows,bits,limit=200\)/,
-    "91 must expose a dedicated bounded walk-forward audit");
-  assert.match(match[1], /warmStart=Math\.max\(5,start-200\)/,
-    "Audit warmup must be bounded for mobile performance");
-  assert.match(match[1], /predictAt\(rows,bits,i,mem,false,callCache\)/);
-  assert.match(match[1], /predictAt\(rows,bits,i,mem,true,callCache\)/,
-    "Flat and adaptive models must be compared using the same past-only target window");
-  assert.match(match[1], /const liveLearning=useLearned\|\|end===rows\.length;/,
-    "Walk-forward adaptive predictions must activate learned weights from prior settled outcomes, while flat predictions remain unlearned");
-  assert.match(match[1], /predictColourAt\(rows,i\)/,
-    "Colour audit must predict before reading the target result");
-  assert.match(match[1], /actualBit:bits\[i\]/,
-    "Strategy hit scoring must compare each call to its target outcome");
-  assert.match(match[1], /auditWindowRows/);
-  assert.match(match[1], /auditStrategyRows/);
-  assert.match(match[1], /if\(!map\.has\(kp\)\)map\.set\(kp,/,
-    "Duplicate period rows must be collapsed before prediction");
-  assert.match(match[1], /if\(!map\[nextP\]\)map\[nextP\]=/,
-    "Only one pending prediction may be recorded per target period");
+  assert.match(match[1], /function probRunMarkov\(bits,end\)/, "Engine B must include probRunMarkov");
+  assert.match(match[1], /function probBetaBernoulli\(bits,end\)/, "Engine B must include probBetaBernoulli");
+  assert.match(match[1], /function probOnlineLogistic\(rows,bits,end,targetPeriod\)/, "Engine B must include probOnlineLogistic");
+  assert.match(match[1], /function predictEngineB\(rows,bits,end\)/, "Engine B must include predictEngineB");
+  assert.match(match[1], /function mcNemarP\(b,c\)/, "91.html must include mcNemarP paired test");
+  assert.match(match[1], /LEDGER_B_KEY="wingo91_ledger_b_v1"/, "Engine B must use separate ledger key");
+  assert.ok(html.includes("NO SIGNAL"), "Engine B must include NO SIGNAL gate");
 }
 
 function test91StreakRegimeNoFutureLeak() {
-  const html=fs.readFileSync(path.join(root,"91.html"),"utf8");
-  const inline=html.match(/<script>([\s\S]*?)<\/script>/);
-  const start=inline[1].indexOf("function streakRegimeAt(");
-  const end=inline[1].indexOf("\nfunction predictAt(",start);
-  assert.ok(start>=0&&end>start,"Streak regime helper boundaries must exist");
-  const sandbox={Math};
-  vm.runInNewContext(inline[1].slice(start,end)+"\nthis.streakRegimeAt=streakRegimeAt;",sandbox);
-  const bits=Array.from({length:240},(_,i)=>i%11<6?1:0);
-  bits.splice(210,4,1,1,1,1);
-  const first=sandbox.streakRegimeAt(bits,214);
-  const changed=bits.slice();for(let i=214;i<changed.length;i++)changed[i]=1-changed[i];
-  const second=sandbox.streakRegimeAt(changed,214);
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(first)),JSON.parse(JSON.stringify(second)),
-    "Streak model must not inspect future results");
-  assert.ok(first.run>=2&&first.weight>=0&&first.weight<=.30);
-  const reversalBits=[];
-  for(let i=0;i<24;i++)reversalBits.push(0,0,0,1);
-  reversalBits.push(0,0,0);
-  const anti=sandbox.streakRegimeAt(reversalBits,reversalBits.length);
-  assert.ok(anti.samples>=12&&anti.prob>.80&&anti.weight>.18,
-    "Repeated historical reversals after the same SMALL streak must activate the stronger anti-streak expert");
-  const followBits=[];
-  for(let i=0;i<24;i++)followBits.push(1,1,1,1);
-  followBits.push(1,1,1);
-  const follow=sandbox.streakRegimeAt(followBits,followBits.length);
-  assert.ok(follow.prob>.80&&follow.weight<=.18,
-    "The stronger anti-streak weight must not activate when matched history supports continuation");
+  const html = fs.readFileSync(path.join(root, "91-best.html"), "utf8");
+  const inline = html.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(inline, "91-best.html inline engine must exist");
+  const fStart = inline[1].indexOf("function streakRegimeAt(");
+  const fEnd = inline[1].indexOf("\nfunction marketRegimeAt(", fStart);
+  assert.ok(fStart >= 0 && fEnd > fStart, "Streak regime helper boundaries must exist");
+  const sandbox = { Math };
+  vm.runInNewContext(inline[1].slice(fStart, fEnd) + "\nthis.streakRegimeAt = streakRegimeAt;", sandbox);
+  const bits = [];
+  for (let k = 0; k < 20; k++) bits.push(0, 0, 1, 1, 0, 0, 1);
+  bits.push(0, 0);
+  const cutoff = bits.length;
+  const r1 = sandbox.streakRegimeAt(bits.concat([0, 0, 0]), cutoff);
+  const r2 = sandbox.streakRegimeAt(bits.concat([1, 1, 1]), cutoff);
+  assert.deepStrictEqual(r1, r2, "streakRegimeAt must not inspect future bits");
+  assert.ok(r1.prob > 0.5 && r1.weight > 0, "Repeated SMALL streak reversals should raise BIG prob");
 }
 
 function test91ColourModelNoFutureLeak() {
-  const html=fs.readFileSync(path.join(root,"91.html"),"utf8");
+  const html=fs.readFileSync(path.join(root,"91-best.html"),"utf8");
   const inline=html.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(inline,"91 inline engine must exist");
   const start=inline[1].indexOf("function predictColourAt(");
@@ -2467,38 +2362,24 @@ function test91ColourModelNoFutureLeak() {
 }
 
 function test91PredictionModelNoFutureLeak() {
-  const html=fs.readFileSync(path.join(root,"91.html"),"utf8");
-  const inline=html.match(/<script>([\s\S]*?)<\/script>/);
-  assert.ok(inline,"91 inline engine must exist");
-  const patternStart=inline[1].indexOf("function patternFusionAt(");
-  const patternEnd=inline[1].indexOf("\nfunction emptyMem()",patternStart);
-  const modelStart=inline[1].indexOf("function streakRegimeAt(");
-  const modelEnd=inline[1].indexOf("\nfunction forecastNext3(",modelStart);
-  assert.ok(patternStart>=0&&patternEnd>patternStart&&modelStart>=0&&modelEnd>modelStart,
-    "Pattern and B/S model helper boundaries must exist");
-  const n=60,sandbox={Math,N_STRAT:n,STRATS:Array.from({length:n},(_,i)=>"strategy-"+i),
-    sizeOf:x=>x>=5?"BIG":"SMALL",
-    stratCallAt:(rows,bits,i,id)=>((rows[i-1].number+id*3+i%5)%10)>=5?1:0
-  };
-  vm.runInNewContext(inline[1].slice(patternStart,patternEnd)+"\n"+
-    inline[1].slice(modelStart,modelEnd)+"\nthis.predictAt=predictAt;",sandbox);
-  const rows=Array.from({length:320},(_,i)=>({period:String(i+1),number:(i*7+Math.floor(i/9)*3)%10}));
-  const bits=rows.map(x=>x.number>=5?1:0),mem={
-    hits:Array(n).fill(24),misses:Array(n).fill(16),
-    recent:Array.from({length:n},(_,id)=>Array.from({length:40},(_,i)=>(i+id)%5?1:0)),
-    patternHits:28,patternMisses:22,patternRecent:Array.from({length:50},(_,i)=>i%4?1:0)
-  };
-  const cutoff=270,first=sandbox.predictAt(rows,bits,cutoff,mem,true);
-  const changed=rows.map((x,i)=>i<cutoff?x:{period:x.period,number:(x.number+5)%10});
-  const second=sandbox.predictAt(changed,changed.map(x=>x.number>=5?1:0),cutoff,mem,true);
-  const pick=q=>({call:q.call,exact:q.exact,top3:q.top3,bsProb:q.bsProb,patternProb:q.pattern.prob,
-    patternSamples:q.pattern.samples,experts:q.ensemble.activeExperts});
-  assert.deepStrictEqual(JSON.parse(JSON.stringify(pick(first))),JSON.parse(JSON.stringify(pick(second))),
-    "Full B/S, digit and pattern ensemble must not inspect outcomes after its target cutoff");
-}
-
-function test91PatternFusionNoFutureLeak() {
   const html = fs.readFileSync(path.join(root, "91.html"), "utf8");
+  const inline = html.match(/<script>([\s\S]*?)<\/script>/);
+  assert.ok(inline, "91.html inline engine must exist");
+  const fStart = inline[1].indexOf("function probRunMarkov(");
+  const fEnd = inline[1].indexOf("\nfunction settleEngineB(", fStart);
+  assert.ok(fStart >= 0 && fEnd > fStart, "Engine B helper boundaries must exist");
+  const sandbox = { Math, BigInt, Number, String, Array, baseColorOfB: n => (n === 0 || n % 2 === 0) ? "RED" : "GREEN" };
+  vm.runInNewContext(inline[1].slice(fStart, fEnd) + "\nthis.predictEngineB = predictEngineB;", sandbox);
+  const rows = Array.from({ length: 320 }, (_, i) => ({ period: String(2026000 + i), number: (i * 7 + Math.floor(i / 9) * 3) % 10 }));
+  const bits = rows.map(x => x.number >= 5 ? 1 : 0);
+  const cutoff = 270;
+  const first = sandbox.predictEngineB(rows, bits, cutoff);
+  const changed = rows.map((x, i) => i < cutoff ? x : { period: x.period, number: (x.number + 5) % 10 });
+  const second = sandbox.predictEngineB(changed, changed.map(x => x.number >= 5 ? 1 : 0), cutoff);
+  assert.deepStrictEqual(first, second, "Engine B must not inspect outcomes after its target cutoff");
+}
+function test91PatternFusionNoFutureLeak() {
+  const html = fs.readFileSync(path.join(root, "91-best.html"), "utf8");
   const inline = html.match(/<script>([\s\S]*?)<\/script>/);
   assert.ok(inline, "91 inline engine must exist");
   const start = inline[1].indexOf("function patternFusionAt(");

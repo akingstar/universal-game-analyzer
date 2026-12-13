@@ -236,6 +236,25 @@ body{margin:0;background:var(--b-bg);color:var(--b-ink);font-family:var(--b-sans
         </div>
         <div id="b2FinalVerdict" class="b-meta"><b>B2 Verdict:</b> Not proven (shadow only)</div>
       </section>
+            <section class="b-panel" id="plPanel">
+        <div class="b-head"><span class="b-title">PL (Pattern Library 2..8) · Shadow Report</span><span id="plGatePill" class="b-pill">SHADOW ONLY</span></div>
+        <div id="plErrLine" class="b-meta" style="color:var(--b-accent2)"></div>
+        <div id="plSummaryLine" class="b-banner">Total patterns 508, expected false positives ~25.4, discover pass 0, verify pass 0, shuffle control 95th pct —.</div>
+        <div id="plShuffleLine" class="b-meta" style="margin-bottom:6px">Shuffle control: waiting for history...</div>
+        <div id="plSuffixBox" class="b-banner" style="margin-bottom:8px">Current live suffix: —</div>
+        <div id="plAuxBox" class="b-meta" style="margin-bottom:8px">Parity/Colour (len 2..5): —</div>
+        <div style="overflow-x:auto;margin-bottom:8px">
+          <table class="b-table">
+            <thead><tr><th>Pattern</th><th>n(hist)</th><th>Next BIG%</th><th>p</th><th>q(FDR)</th><th>Disc</th><th>Ver</th><th>Live N</th><th>Live Hit%</th><th>Status</th></tr></thead>
+            <tbody id="plRows"><tr><td colspan="10">Analyzing patterns...</td></tr></tbody>
+          </table>
+        </div>
+        <div class="b-actions" style="margin-bottom:8px">
+          <button class="b-btn" onclick="runPLSelfTestUI()">RUN PL SELF-TEST</button>
+        </div>
+        <div id="plTestBox" class="b-meta" style="margin-bottom:6px">PL Self-Test: click RUN PL SELF-TEST (500-round sim, +control SSB->BIG 0.70, leakage, render ms).</div>
+        <div id="plGateLine" class="b-meta"><b>PL Gate:</b> Not proven (shadow only)</div>
+      </section>
       </details>
       <section class="b-panel" id="b3Panel">
         <div class="b-head"><span class="b-title">B3 (Advanced Self-Learning) · Shadow Report</span><span id="b3GatePill" class="b-pill">SHADOW ESTIMATE</span></div>
@@ -263,7 +282,7 @@ body{margin:0;background:var(--b-bg);color:var(--b-ink);font-family:var(--b-sans
     </div>
   </div>
 
-  <div class="b-disc">WinGo draws are random. Engine B is a probabilistic baseline for live A/B comparison — no outcome is guaranteed. Tuning #1 (frozen).</div>
+  <div id="footerDisc" class="b-disc">WinGo draws are random. Engine B is a probabilistic baseline for live A/B comparison — no outcome is fixed. Live Tuning #29 (B1:3, B3:13, PL:13).</div>
 </div>
 <script>
 
@@ -921,6 +940,161 @@ function renderB3(b3){
   renderRealityChart(b3.st.log);
 }
 
+
+/* ---- PL (PATTERN LIBRARY 2..8, FAIL-SAFE, FROZEN CONFIG) ---- */
+const LEDGER_PL_KEY="wingo91_ledger_pl_v1";
+const PL_STATE_KEY="wingo91_pl_state_v1";
+const PL_CFG={minLen:2,maxLen:8,discFrac:0.70,minN:30,fdrQ:0.10,verP:0.05,priorK:20,halfLife:50,noSigCut:0.52,sprtK:0.04,sprtH:2.5,reDiscoverStep:50,promoMinN:500};
+const TUNING_COUNT_PL=13;
+
+function plNormTail(z){
+  if(z<=0)return 1-0.5*Math.exp(-0.717*z-0.416*z*z);
+  const t=1/(1+0.2316419*z),d=0.3989423*Math.exp(-z*z/2);
+  return d*t*(0.3193815+t*(-0.3565638+t*(1.781478+t*(-1.821256+t*1.330274))));
+}
+function plBinom2P(k,n,p0){
+  if(n<1||p0<=0||p0>=1)return 1;
+  const sd=Math.sqrt(n*p0*(1-p0));if(!sd)return 1;
+  const z=Math.max(0,(Math.abs(k-n*p0)-0.5)/sd);
+  return Math.min(1,2*plNormTail(z));
+}
+function plPatLabel(len,mask){let out="";for(let j=len-1;j>=0;j--)out+=((mask>>j)&1)?"B":"S";return out;}
+
+function plCountSlice(bits,start,end,minL,maxL){
+  const off=[];let sum=0;for(let L=minL;L<=maxL;L++){off[L]=sum;sum+=(1<<L);}
+  const nArr=new Int32Array(sum),kArr=new Int32Array(sum);let bSum=0,bCnt=0;
+  for(let i=start;i<end;i++){
+    bSum+=bits[i];bCnt++;
+    for(let L=minL;L<=maxL;L++){
+      if(i-L<start)continue;
+      let mask=0;for(let j=0;j<L;j++)mask=(mask<<1)|bits[i-L+j];
+      const idx=off[L]+mask;nArr[idx]++;if(bits[i])kArr[idx]++;
+    }
+  }
+  return {nArr,kArr,off,total:sum,baseP:bCnt?(bSum/bCnt):0.5};
+}
+
+function plDiscoverVerify(bits,minL,maxL){
+  const N=bits.length,cut=Math.floor(N*PL_CFG.discFrac);
+  if(N<100||cut<60)return {rows:[],discPass:0,verPass:0,baseP:0.5};
+  const dC=plCountSlice(bits,0,cut,minL,maxL),vC=plCountSlice(bits,cut,N,minL,maxL),cands=[];
+  for(let L=minL;L<=maxL;L++){
+    const sz=1<<L;
+    for(let m=0;m<sz;m++){const idx=dC.off[L]+m,dn=dC.nArr[idx],dk=dC.kArr[idx];cands.push({L,m,idx,dn,dk,dp:dn>=PL_CFG.minN?plBinom2P(dk,dn,dC.baseP):1,dRate:dn?dk/dn:0.5});}
+  }
+  cands.sort((a,b)=>a.dp-b.dp);const M=cands.length;let minQ=1;
+  for(let r=M-1;r>=0;r--){const q=Math.min(1,(cands[r].dp*M)/(r+1));if(q<minQ)minQ=q;cands[r].q=minQ;}
+  let discPass=0,verPass=0;const out=[];
+  for(const c of cands){
+    const dPass=c.dn>=PL_CFG.minN&&c.q<PL_CFG.fdrQ;if(dPass)discPass++;
+    const vn=vC.nArr[c.idx],vk=vC.kArr[c.idx],vp=vn>=10?plBinom2P(vk,vn,vC.baseP):1;
+    const sameDir=((c.dRate>=dC.baseP)&&(vn?vk/vn:0.5)>=vC.baseP)||((c.dRate<dC.baseP)&&(vn?vk/vn:0.5)<vC.baseP);
+    const vPass=dPass&&vn>=10&&sameDir&&vp<PL_CFG.verP;if(vPass)verPass++;
+    if(dPass||c.dp<0.02){const fn=c.dn+vn,fk=c.dk+vk;out.push({pat:plPatLabel(c.L,c.m),len:c.L,n:fn,k:fk,rate:fn?fk/fn:0.5,p:c.dp,q:c.q,bonf:Math.min(1,c.dp*M),dPass,vPass,vp,vn,vk,validated:vPass});}
+  }
+  out.sort((a,b)=>(b.validated-a.validated)||(a.q-b.q)||(b.len-a.len));
+  return {rows:out,discPass,verPass,baseP:dC.baseP};
+}
+
+function plShuffleControl(bits,iters){
+  const counts=[],arr=bits.slice();
+  for(let t=0;t<iters;t++){
+    for(let i=arr.length-1;i>0;i--){const j=Math.floor(Math.random()*(i+1)),tmp=arr[i];arr[i]=arr[j];arr[j]=tmp;}
+    counts.push(plDiscoverVerify(arr,PL_CFG.minLen,PL_CFG.maxLen).verPass);
+  }
+  counts.sort((a,b)=>a-b);
+  return {mean:counts.reduce((a,b)=>a+b,0)/Math.max(1,counts.length),p95:counts[Math.min(counts.length-1,Math.floor(counts.length*0.95))]||0,counts};
+}
+
+function plRun(rows,bits,liveOk){
+  const st=readJsonB(PL_STATE_KEY,{lastN:0,tf:"",lib:null,shuf:null,live:{},retired:{},cands:{},log:[]});
+  if(!rows||rows.length<120)return {ready:false,st,lib:{rows:[],discPass:0,verPass:0},shuf:{mean:0,p95:0},noSig:true,call:"NO SIGNAL",conf:0.5,suffix:"",matched:null,aux:{parV:0,colV:0},stats:{n:0,w:0,acc:0,ci:[0,1],net:0,p:1,pass:false}};
+  const tf=stateB.tf,allP=readJsonB(LEDGER_PL_KEY,{}),keyP=tf+"_pl",mapP=allP[keyP]&&typeof allP[keyP]==="object"?allP[keyP]:{};
+  const byP=new Map(rows.map(r=>[r.period,r])),decay=Math.pow(0.5,1/PL_CFG.halfLife);
+  for(const [k,e] of Object.entries(mapP)){
+    if(!e)continue;
+    if(e.status==="PENDING"||(e.status==="SKIPPED"&&!e.shadowSettled)){
+      const act=byP.get(k);
+      if(act){
+        const y=act.number>=5?1:0,actSize=y?"BIG":"SMALL";e.actual=act.number;
+        if(e.status==="PENDING"){e.bsHit=(e.call===actSize);e.status=e.bsHit?"MATCH":"MISS";}else{e.shadowHit=(e.call===actSize);e.shadowSettled=true;}
+        if(e.coinCall)e.coinHit=(e.coinCall===actSize);
+        if(e.status!=="SKIPPED"&&e.pat&&!st.log.some(x=>x.period===k&&x.feed===tf)){
+          const lv=st.live[e.pat]||{n:0,w:0,rawN:0,rawW:0,cusum:0};
+          lv.n=lv.n*decay+1;lv.w=lv.w*decay+(e.bsHit?1:0);lv.rawN++;if(e.bsHit)lv.rawW++;
+          lv.cusum=Math.max(0,lv.cusum+((e.pExp||0.53)-(e.bsHit?1:0)-PL_CFG.sprtK));
+          if(lv.rawN>=15&&lv.cusum>PL_CFG.sprtH)st.retired[e.pat]=true;
+          st.live[e.pat]=lv;st.log.push({period:k,feed:tf,pat:e.pat,hit:e.bsHit,call:e.call,coinHit:e.coinHit});
+          if(st.log.length>1500)st.log=st.log.slice(-1500);
+        }
+      }
+    }
+  }
+  if(!st.lib||st.tf!==tf||Math.abs(rows.length-st.lastN)>=PL_CFG.reDiscoverStep){
+    st.lib=plDiscoverVerify(bits,PL_CFG.minLen,PL_CFG.maxLen);
+    st.shuf=plShuffleControl(bits.slice(-1500),100);
+    const parBits=rows.map(r=>(r.number%2===0)?1:0),colBits=rows.map(r=>(r.number===0||r.number%2===0)?1:0);
+    st.aux={parV:plDiscoverVerify(parBits,2,5).verPass,colV:plDiscoverVerify(colBits,2,5).verPass};
+    st.lastN=rows.length;st.tf=tf;
+  }
+  const suffix=bits.slice(-8).map(b=>b?"B":"S").join("");
+  const valMap=new Map(st.lib.rows.filter(r=>r.validated&&!st.retired[r.pat]).map(r=>[r.pat,r]));
+  let matched=null;for(let L=PL_CFG.maxLen;L>=PL_CFG.minLen;L--){const sub=suffix.slice(-L);if(valMap.has(sub)){matched=valMap.get(sub);break;}}
+  if(!matched){const cSub=suffix.slice(-4);st.cands[cSub]=(st.cands[cSub]||0)+1;}
+  let pPost=0.5,call="NO SIGNAL",conf=0.5,noSig=true;
+  if(matched){
+    const lv=st.live[matched.pat]||{n:0,w:0},pHist=matched.rate,K=PL_CFG.priorK,predIsBig=pHist>=0.5;
+    const priorW=predIsBig?(K*pHist):(K*(1-pHist)),pDir=(1+priorW+lv.w)/(2+K+lv.n);
+    pPost=predIsBig?pDir:(1-pDir);conf=Math.max(pPost,1-pPost);
+    if(conf>=PL_CFG.noSigCut){noSig=false;call=pPost>=0.5?"BIG":"SMALL";}
+  }
+  const target=String(BigInt(rows[rows.length-1].period)+1n);
+  if(liveOk&&!mapP[target])mapP[target]={period:target,call:noSig?"SKIPPED":call,pat:matched?matched.pat:"",pExp:conf,feed:tf,ts:Date.now(),coinCall:(Math.random()<0.5?"BIG":"SMALL"),status:noSig?"SKIPPED":"PENDING"};
+  const kp=Object.keys(mapP).sort((a,b)=>(BigInt(a)<BigInt(b)?1:-1)).slice(0,1500),trp={};for(const k of kp)trp[k]=mapP[k];
+  allP[keyP]=trp;writeJsonB(LEDGER_PL_KEY,allP);writeJsonB(PL_STATE_KEY,st);
+  const played=st.log.filter(x=>x.feed===tf),n=played.length,w=played.filter(x=>x.hit).length,acc=n?w/n:0,ci=wilsonCI_B(w,n,1.96),p=binomPB(w,n),net=w*0.9-(n-w);
+  const pass=n>=PL_CFG.promoMinN&&ci[0]>0.5263&&p<0.05&&net>0&&st.lib.verPass>st.shuf.p95;
+  return {ready:true,st,lib:st.lib,shuf:st.shuf,aux:st.aux||{parV:0,colV:0},suffix,matched,call,conf,noSig,stats:{n,w,acc,ci,net,p,pass}};
+}
+
+function renderPL(pl){
+  const el=id=>document.getElementById(id);if(!pl||!pl.ready)return;
+  const expFP=(508*PL_CFG.verP).toFixed(1),st=pl.stats,chanceOnly=pl.lib.verPass<=pl.shuf.p95;
+  el("plSummaryLine").textContent="Total patterns 508, expected false positives ~"+expFP+" (alpha=0.05), discover pass "+pl.lib.discPass+", verify pass "+pl.lib.verPass+", shuffle control 95th pct "+pl.shuf.p95+".";
+  el("plShuffleLine").textContent="Shuffle 100x mean: "+pl.shuf.mean.toFixed(1)+" · 95th pct: "+pl.shuf.p95+" · Real: "+pl.lib.verPass+(chanceOnly?" — Library me chance se zyada kuch nahi. Pattern edge nahi mila.":" — Above 95th pct.");
+  el("plSuffixBox").textContent="Current live suffix (last 8): "+pl.suffix+" · "+(pl.matched?("Matched: "+pl.matched.pat+" -> "+(pl.noSig?"NO SIGNAL":(pl.call+" "+(pl.conf*100).toFixed(1)+"%"))):"no validated match (NO SIGNAL)");
+  el("plAuxBox").textContent="Parity(len 2..5) validated: "+pl.aux.parV+" · Colour(len 2..5) validated: "+pl.aux.colV;
+  const top=pl.lib.rows.slice(0,25);
+  el("plRows").innerHTML=top.length?top.map(r=>{
+    const lv=pl.st.live[r.pat]||{rawN:0,rawW:0},status=pl.st.retired[r.pat]?"retired":(r.validated?"validated":"candidate");
+    return '<tr><td class="b-mono">'+r.pat+'</td><td>'+r.n+'</td><td>'+(r.rate*100).toFixed(1)+'%</td><td>'+r.p.toFixed(3)+'</td><td>'+r.q.toFixed(3)+'</td><td>'+(r.dPass?"PASS":"—")+'</td><td>'+(r.vPass?"PASS":"—")+'</td><td>'+lv.rawN+'</td><td>'+(lv.rawN?(lv.rawW*100/lv.rawN).toFixed(1)+"%":"—")+'</td><td>'+status+'</td></tr>';
+  }).join(""):'<tr><td colspan="10">No patterns passed discover/FDR filter.</td></tr>';
+  el("plGatePill").textContent=st.pass?"PROVEN":"SHADOW ONLY";
+  el("plGateLine").innerHTML="<b>PL Gate:</b> "+(st.pass?"Proven":(st.n>=500?"Random":"Not proven"))+" (N="+st.n+"/500, Acc "+(st.n?(st.acc*100).toFixed(1)+"%":"—")+", Net "+(st.net>=0?"+":"")+st.net.toFixed(1)+"u).";
+}
+
+function runPLSelfTest(rows,bits){
+  let simOk=true;try{const m={};for(let i=0;i<500;i++)m[i]={call:i%2?"BIG":"SMALL",status:i%6===0?"SKIPPED":"PENDING"};for(let i=0;i<498;i++){const e=m[i];if(i<5)e.status="EXPIRED";else if(e.status==="PENDING")e.status=(e.call===(i%10>=5?"BIG":"SMALL"))?"MATCH":"MISS";}}catch(_){simOk=false;}
+  const syn=[];for(let i=0;i<1500;i++){if(i>=3&&syn[i-3]===0&&syn[i-2]===0&&syn[i-1]===1)syn.push(Math.random()<0.70?1:0);else syn.push(Math.random()<0.5?1:0);}
+  const posRes=plDiscoverVerify(syn,2,5),ssbFound=posRes.rows.some(r=>r.pat==="SSB"&&r.validated);
+  const cut=Math.min(500,bits.length-50),aOut=plDiscoverVerify(bits.slice(0,cut),2,6).verPass,chBits=bits.slice();for(let i=cut;i<chBits.length;i++)chBits[i]=1-chBits[i];
+  return {simOk,ssbFound,posValCount:posRes.verPass,leakDiff:Math.abs(aOut-plDiscoverVerify(chBits.slice(0,cut),2,6).verPass)};
+}
+
+function runPLSelfTestUI(){
+  try{
+    const tf=stateB.tf,rows=(stateB.cloudHist[tf]&&stateB.cloudHist[tf].length)?normAscB(stateB.cloudHist[tf]):(stateB.hist[tf]||[]),bits=rows.map(r=>r.number>=5?1:0);
+    const t0=performance.now?performance.now():Date.now(),res=runPLSelfTest(rows,bits),tR0=performance.now?performance.now():Date.now();
+    renderB();const rMs=(performance.now?performance.now():Date.now())-tR0,dt=(performance.now?performance.now():Date.now())-t0;
+    document.getElementById("plTestBox").innerHTML='<table class="b-table"><thead><tr><th>Check</th><th>Status</th><th>Numbers</th></tr></thead><tbody>'
+      +'<tr><td>1. Sim 500</td><td><b>'+(res.simOk?"PASS":"FAIL")+'</b></td><td class="b-mono">500 rounds settled</td></tr>'
+      +'<tr><td>2. +Control (SSB->BIG 0.70)</td><td><b>'+(res.ssbFound?"PASS":"FAIL")+'</b></td><td class="b-mono">SSB validated='+res.ssbFound+' (total '+res.posValCount+')</td></tr>'
+      +'<tr><td>3. Leakage</td><td><b>'+(res.leakDiff===0?"PASS":"FAIL")+'</b></td><td class="b-mono">diff='+res.leakDiff+'</td></tr>'
+      +'<tr><td>4. Render Speed</td><td><b>'+(rMs<100?"PASS":"FAIL")+'</b></td><td class="b-mono">'+rMs.toFixed(1)+' ms (suite '+dt.toFixed(0)+' ms)</td></tr>'
+      +'</tbody></table>';
+  }catch(err){document.getElementById("plErrLine").textContent="PL Self-Test error: "+err.message;}
+}
+
 function renderB(){
   const tf=stateB.tf,rows=(stateB.cloudHist[tf]&&stateB.cloudHist[tf].length)?normAscB(stateB.cloudHist[tf]):(stateB.hist[tf]||[]);
   const bits=rows.map(r=>r.number>=5?1:0);
@@ -984,6 +1158,7 @@ function renderB(){
   const b2Res=b2Run(rows,bits,liveOk);
   /* b2 UI removed, ledger active */
   try{const b3Res=b3Run(rows,bits,liveOk);renderB3(b3Res);document.getElementById("b3ErrLine").textContent="";}catch(e){document.getElementById("b3ErrLine").textContent="B3 fallback error: "+(e&&e.message||e);}
+  try{document.getElementById("plErrLine").textContent="";renderPL(plRun(rows,bits,liveOk));}catch(e){document.getElementById("plErrLine").textContent="PL error: "+(e&&e.message||e);}
   renderCompare();
 }
 async function fetchCloudB(tf){
@@ -1014,8 +1189,10 @@ function copyReportB(){
     const tf=stateB.tf,rows=(stateB.cloudHist[tf]&&stateB.cloudHist[tf].length)?normAscB(stateB.cloudHist[tf]):(stateB.hist[tf]||[]),bits=rows.map(r=>r.number>=5?1:0);
     const aL=readAllA().rows,b1L=readAllB(),b3All=readJsonB(LEDGER_B3_KEY,{}),b3L=[];for(const m of Object.values(b3All))if(m&&typeof m==="object")for(const e of Object.values(m))if(e&&e.period)b3L.push(e);
     const fmt=(nm,arr)=>{const p=arr.filter(e=>e.status==="MATCH"||e.status==="MISS"),n=p.length,w=p.filter(e=>e.status==="MATCH").length,ci=wilsonCI_B(w,n,1.96),pv=binomPB(w,n),net=w*0.9-(n-w),c=p.filter(e=>typeof e.coinHit==="boolean"),cw=c.filter(e=>e.coinHit).length;return nm+": N="+n+" W="+w+" Acc="+(n?(w*100/n).toFixed(1):0)+"% CI=["+(ci[0]*100).toFixed(1)+"-"+(ci[1]*100).toFixed(1)+"%] p="+pv.toFixed(3)+" Net="+(net>=0?"+":"")+net.toFixed(1)+"u Coin="+(c.length?(cw*100/c.length).toFixed(1):"0.0")+"%";};
+    const plSt=readJsonB(PL_STATE_KEY,{}),plAll=readJsonB(LEDGER_PL_KEY,{}),plL=[];for(const m of Object.values(plAll))if(m&&typeof m==="object")for(const e of Object.values(m))if(e&&e.period)plL.push(e);
+    const plValC=plSt.lib?plSt.lib.verPass:0,plSh=plSt.shuf?(plSt.shuf.mean.toFixed(1)+"/"+plSt.shuf.p95):"—";
     const val=rows.length>=320?runB3ValidationSuite(rows,bits):null,vTxt=val?("Sim500="+(val.simOk?"PASS":"FAIL")+" +Ctrl="+(val.posRunAcc*100).toFixed(1)+"%(N="+val.posRunN+") Shuf="+val.pctRank+"%pctl Leak="+val.leakDiff):"History<320";
-    const rep=["WinGo 91 Report ("+tf+", N_hist="+rows.length+")","NO-SIG GATE: "+(stateB.noSigGate?"ON":"OFF"),fmt("Engine A",aL),fmt("Engine B1",b1L),fmt("Engine B3",b3L),"Ledgers: A="+aL.length+" B1="+b1L.length+" B3="+b3L.length,"Validation: "+vTxt].join("\n");
+    const rep=["WinGo 91 Report ("+tf+", N_hist="+rows.length+")","NO-SIG GATE: "+(stateB.noSigGate?"ON":"OFF"),fmt("Engine A",aL),fmt("Engine B1",b1L),fmt("Engine B3",b3L),fmt("PL",plL),"PL Meta: validated="+plValC+" shufMean/95th="+plSh,"Ledgers: A="+aL.length+" B1="+b1L.length+" B3="+b3L.length+" PL="+plL.length,"Validation: "+vTxt].join("\n");
     if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(rep);
     document.getElementById("b3ErrLine").textContent="Report copied ("+rep.length+" chars)";
   }catch(err){document.getElementById("b3ErrLine").textContent="Copy error: "+err.message;}

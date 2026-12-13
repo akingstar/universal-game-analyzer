@@ -290,6 +290,24 @@ body.dark .bar{background:#263b2b}body.dark .bar i{background:#51d46c}
   <div id="aiStoryBox" class="story">Scanning 24h patterns & self-learning weights...</div>
 </div>
 
+<div class="card" id="learningReportCard">
+  <div class="head"><span class="title">Shadow Learning Report</span><span id="learnGatePill" class="pill">OFF · NO EDGE</span></div>
+  <div id="learnGateNote" class="meta" style="margin-bottom:8px">No proven edge. Learning module off.</div>
+  <div style="overflow-x:auto;margin-bottom:8px">
+    <table>
+      <thead><tr><th>Condition</th><th>N</th><th>Loss %</th><th>Adj p</th><th>Verdict</th></tr></thead>
+      <tbody id="weakSpotRows"><tr><td colspan="5">Collecting settled rounds...</td></tr></tbody>
+    </table>
+  </div>
+  <div style="overflow-x:auto;margin-bottom:6px">
+    <table>
+      <thead><tr><th>Shadow Variant</th><th>N</th><th>Acc %</th><th>Coin %</th><th>@1.9x</th><th>Gate</th></tr></thead>
+      <tbody id="shadowVarRows"><tr><td colspan="6">Waiting for unseen shadow rounds...</td></tr></tbody>
+    </table>
+  </div>
+  <div id="learnFinalLine" class="meta"><b>Final:</b> Not proven (0 settled shadow rounds)</div>
+</div>
+
 <details class="card">
   <summary>Advanced Analytics (60 Strategies · Walk-Forward Test · Model Scores)</summary>
   <div style="margin-top:8px">
@@ -1396,6 +1414,130 @@ function selfCorrectFromLedger(ledger,rows,bits,rawCall){
   for(const e of settled.slice(-6)){if(e.baseStatus==="MISS"){if(e.baseCall==="RED")mr++;else mg++;}}
   return Math.max(-.09,Math.min(.09,(mg-mr)*.03))||(last.baseCall==="RED"?-.06:.06);
 }
+
+/* ---- SHADOW LOSS-PATTERN LEARNING MODULE (DOES NOT TOUCH MAIN ENGINE) ---- */
+const SHADOW_KEY="wingo91_shadow_learn_v1";
+const TUNING_COUNT=14;
+const WEAK_CONDITIONS=[
+  {id:"run4_rev",label:"run>=4 reverse",test:c=>c.runLen>=4&&c.call!==c.runType},
+  {id:"run4_fol",label:"run>=4 follow",test:c=>c.runLen>=4&&c.call===c.runType},
+  {id:"chop_low",label:"CHOP & lean<58%",test:c=>c.regime==="CHOP"&&c.lean<.58},
+  {id:"trend_low",label:"TREND & lean<58%",test:c=>c.regime==="TREND"&&c.lean<.58},
+  {id:"gap059_8",label:"gap059>=8",test:c=>c.gap059>=8},
+  {id:"per_05",label:"periodLast in [0,5]",test:c=>c.periodLastDigit===0||c.periodLastDigit===5},
+  {id:"lean_55",label:"lean<55%",test:c=>c.lean<.55},
+  {id:"f30_chop",label:"30s & CHOP",test:c=>c.feed==="30s"&&c.regime==="CHOP"}
+];
+function extractPreContext(rows,bits,end,targetPeriod,p,feed){
+  if(!rows||end<5||!p)return null;
+  const lastBit=bits[end-1],runType=lastBit?"BIG":"SMALL";
+  let runLen=1;for(let i=end-2;i>=0&&bits[i]===lastBit;i--)runLen++;
+  const last5=bits.slice(Math.max(0,end-5),end).map(b=>b?"B":"S").join("");
+  const lastDigits=rows.slice(Math.max(0,end-2),end).map(r=>r.number).join(",");
+  let gap059=0;for(let i=end-1;i>=0;i--){const d=rows[i].number;if(d===0||d===5||d===9)break;gap059++;}
+  const regRaw=p.regimeType||"MIXED",regime=regRaw.includes("STREAK")?"TREND":(regRaw==="CHOP"?"CHOP":"MIXED");
+  return {
+    period:String(targetPeriod),runLen,runType,last5,regime,
+    lean:Number(Math.max(p.bsProb,1-p.bsProb).toFixed(4)),
+    strategy:p.topStrat?p.topStrat.name:"",
+    lastDigits,gap059,periodLastDigit:Number(String(targetPeriod).slice(-1)),
+    feed:feed||state.tf,hour:new Date().getHours(),call:p.call
+  };
+}
+function streakMarkovAt(bits,end){
+  if(!bits||end<5)return {call:"BIG",prob:.5,k:0,samples:0};
+  const lastBit=bits[end-1];let k=1;for(let i=end-2;i>=0&&bits[i]===lastBit;i--)k++;
+  const kk=Math.min(8,k);let same=0,tot=0;
+  for(let i=kk;i<end;i++){
+    let r=1;for(let j=i-2;j>=0&&bits[j]===bits[i-1];j--)r++;
+    if(Math.min(8,r)===kk){tot++;if(bits[i]===bits[i-1])same++;}
+  }
+  const pSame=(same+1)/(tot+2),callSame=pSame>=.5;
+  const predBit=callSame?lastBit:1-lastBit;
+  return {call:predBit?"BIG":"SMALL",prob:predBit?pSame:1-pSame,k:kk,samples:tot};
+}
+function detectWeakSpots(log){
+  const M=WEAK_CONDITIONS.length;
+  return WEAK_CONDITIONS.map(cond=>{
+    const sub=log.filter(cond.test),n=sub.length,losses=sub.filter(x=>!x.hit).length;
+    const lossRate=n?losses/n:0,p=n?binomP2(losses,n):1,adjP=Math.min(1,p*M);
+    const f30=sub.filter(x=>x.feed==="30s"),f1m=sub.filter(x=>x.feed==="1m");
+    const feedRepeat=f30.length>=10&&f1m.length>=10&&(f30.filter(x=>!x.hit).length/f30.length)>.50&&(f1m.filter(x=>!x.hit).length/f1m.length)>.50;
+    const mid=Math.floor(n/2),h1=sub.slice(0,mid),h2=sub.slice(mid);
+    const halfRepeat=h1.length>=15&&h2.length>=15&&(h1.filter(x=>!x.hit).length/h1.length)>.50&&(h2.filter(x=>!x.hit).length/h2.length)>.50;
+    const real=Boolean(n>=40&&adjP<.05&&(feedRepeat||halfRepeat));
+    return {id:cond.id,label:cond.label,n,losses,lossRate,adjP,crossRepeat:feedRepeat||halfRepeat,real,verdict:real?"REAL WEAK SPOT":"noise — action mat lo"};
+  });
+}
+function evaluatePromotionGate(st,totalCands){
+  const n=st.n||0,w=st.wins||0,acc=n?w/n:0,ci=wilsonCI(w,n,1.96),coinAcc=st.coinN?(st.coinWins/st.coinN):0;
+  const adjP=n?Math.min(1,binomP2(w,n)*totalCands):1,net19=w*0.9-(n-w);
+  const t100=Array.isArray(st.trail100)?st.trail100:[];
+  const demoted=t100.length>=100&&(t100.reduce((a,b)=>a+b,0)/t100.length)<.50;
+  const pass=Boolean(!demoted&&n>=300&&ci[0]>.5263&&acc>coinAcc&&adjP<.05&&net19>0);
+  return {n,w,acc,ci,coinAcc,adjP,net19,demoted,pass,status:demoted?"DEMOTED (<50%/100)":(pass?"PROMOTED":"LOCKED ("+n+"/300)")};
+}
+function updateShadowLearning(rows,bits,p,ledger){
+  const sh=readJson(SHADOW_KEY,{log:[],seen:{},variants:{SKIP:{n:0,wins:0,coinN:0,coinWins:0,trail100:[]},FLIP:{n:0,wins:0,coinN:0,coinWins:0,trail100:[]},SWITCH:{n:0,wins:0,coinN:0,coinWins:0,trail100:[]},MARKOV:{n:0,wins:0,coinN:0,coinWins:0,trail100:[]}},pending:{}});
+  if(!Array.isArray(sh.log))sh.log=[];
+  if(!sh.seen)sh.seen={};
+  if(!sh.pending)sh.pending={};
+  const byP=new Map(rows.map(r=>[r.period,r]));
+  const spots=detectWeakSpots(sh.log),realIds=new Set(spots.filter(x=>x.real).map(x=>x.id));
+  if(p&&rows.length>=5){
+    const target=String(BigInt(rows[rows.length-1].period)+1n),pk=state.tf+":"+target;
+    if(!sh.pending[pk]){
+      const ctx=extractPreContext(rows,bits,rows.length,target,p,state.tf);
+      if(ctx){
+        const mk=streakMarkovAt(bits,rows.length),swCall=stratCallAt(rows,bits,rows.length,4)?"BIG":"SMALL";
+        const matchedReal=WEAK_CONDITIONS.filter(c=>realIds.has(c.id)&&c.test(ctx)).map(c=>c.id);
+        sh.pending[pk]={ctx,markovCall:mk.call,switchCall:swCall,matchedReal,coinCall:Math.random()<0.5?"BIG":"SMALL"};
+      }
+    }
+  }
+  for(const [pk,pend] of Object.entries(sh.pending)){
+    const [fd,per]=pk.split(":");if(fd!==state.tf)continue;
+    const act=byP.get(per);
+    if(!act){if(rows.length&&/^\d+$/.test(per)&&(BigInt(rows[rows.length-1].period)-BigInt(per))>60n)delete sh.pending[pk];continue;}
+    if(!sh.seen[pk]){
+      const actSize=sizeOf(act.number),hit=pend.ctx.call===actSize,coinHit=pend.coinCall===actSize;
+      sh.log.push({...pend.ctx,actual:act.number,actualSize:actSize,hit,coinHit,ts:Date.now()});
+      if(sh.log.length>2000)sh.log=sh.log.slice(-2000);
+      const recVar=(vName,vCall)=>{const v=sh.variants[vName],vh=vCall===actSize;v.n++;if(vh)v.wins++;v.coinN++;if(coinHit)v.coinWins++;v.trail100.push(vh?1:0);if(v.trail100.length>100)v.trail100.shift();};
+      recVar("MARKOV",pend.markovCall);
+      if(pend.matchedReal&&pend.matchedReal.length){
+        recVar("FLIP",pend.ctx.call==="BIG"?"SMALL":"BIG");
+        recVar("SWITCH",pend.switchCall);
+        const vSk=sh.variants.SKIP;vSk.n++;if(!hit)vSk.wins++;vSk.coinN++;if(coinHit)vSk.coinWins++;vSk.trail100.push(!hit?1:0);if(vSk.trail100.length>100)vSk.trail100.shift();
+      }
+      sh.seen[pk]=1;
+    }
+    delete sh.pending[pk];
+  }
+  const sk=Object.keys(sh.seen);if(sk.length>2500){for(const k of sk.slice(0,sk.length-2000))delete sh.seen[k];}
+  writeJson(SHADOW_KEY,sh);
+  return {sh,spots};
+}
+function renderLearningReport(shObj){
+  const {sh,spots}=shObj;
+  const totalCands=N_STRAT+WEAK_CONDITIONS.length+4;
+  const wsEl=document.getElementById("weakSpotRows"),svEl=document.getElementById("shadowVarRows");
+  const pill=document.getElementById("learnGatePill"),note=document.getElementById("learnGateNote"),fin=document.getElementById("learnFinalLine");
+  if(!wsEl||!svEl)return;
+  wsEl.innerHTML=spots.map(sp=>'<tr><td>'+sp.label+'</td><td>'+sp.n+'</td><td>'+(sp.n?(sp.lossRate*100).toFixed(1)+"%":"—")+'</td><td>'+(sp.n>=10?sp.adjP.toFixed(3):"—")+'</td><td>'+sp.verdict+'</td></tr>').join("");
+  const vNames=["SKIP","FLIP","SWITCH","MARKOV"];
+  const gates=vNames.map(vn=>({name:vn==='MARKOV'?'Streak-Markov k=1..8':vn,st:sh.variants[vn],g:evaluatePromotionGate(sh.variants[vn],totalCands)}));
+  svEl.innerHTML=gates.map(x=>{
+    const g=x.g,accTxt=g.n?((g.acc*100).toFixed(1)+"%"):"—",cTxt=x.st.coinN?((g.coinAcc*100).toFixed(1)+"%"):"—",nTxt=g.n?((g.net19>=0?"+":"")+g.net19.toFixed(1)+"u"):"—";
+    return '<tr><td>'+x.name+'</td><td>'+g.n+'</td><td>'+accTxt+'</td><td>'+cTxt+'</td><td>'+nTxt+'</td><td>'+g.status+'</td></tr>';
+  }).join("");
+  const anyPromoted=gates.some(x=>x.g.pass);
+  if(pill){pill.textContent=anyPromoted?"GATE PASSED":"OFF · NO EDGE";pill.className="pill"+(anyPromoted?" ok":"");}
+  if(note)note.textContent=anyPromoted?"Shadow rule passed 300+ unseen gate (Bonferroni "+totalCands+" cands).":"No proven edge. Learning module off. (Tuning #"+TUNING_COUNT+", Bonferroni "+totalCands+" cands)";
+  const finalVerdict=anyPromoted?"Edge proven":(sh.log.length>=300&&!spots.some(sp=>sp.real)?"Random":"Not proven");
+  if(fin)fin.innerHTML="<b>Final:</b> "+finalVerdict+" (logged "+sh.log.length+" settled rounds; max unseen "+Math.max(...gates.map(x=>x.g.n))+"/300).";
+}
+
 function render(){
   const tf=state.tf,rows=activeRows(tf),bits=rows.map(r=>r.number>=5?1:0);
   const bL=document.getElementById("scLocal"),bC=document.getElementById("scCloud"),stT=document.getElementById("storyTitle");
@@ -1455,6 +1597,8 @@ function render(){
   if(predCloudEl)predCloudEl.textContent="Prediction ledger cloud: "+(predSync?predSync.status:"LOCAL · waiting")+(predSync&&predSync.error?" · "+predSync.error:"");
   syncForecastCloud(tf,mKey,ledger);
   const colourLedger=settleColour91(mKey,rows,pColour,liveOk);
+  const shadowObj=updateShadowLearning(rows,bits,p,ledger);
+  renderLearningReport(shadowObj);
   let myW=0,myL=0,myT3=0,mySkip=0;
   for(const r of Object.values(ledger)){if(r.status==="MATCH")myW++;else if(r.status==="MISS")myL++;else if(r.status==="SKIPPED")mySkip++;if(r.top3Hit)myT3++;}
   let colourW=0,colourL=0,violetW=0,violetN=0;

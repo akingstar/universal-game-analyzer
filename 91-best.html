@@ -1226,7 +1226,7 @@ function settlePendingOnly(map,rows){
 }
 function selfCorrectFromLedger(ledger,rows,bits,rawCall){
   const settled=Object.values(ledger||{}).filter(e=>e&&(e.status==="MATCH"||e.status==="MISS")&&e.actual!=null).sort((a,b)=>(BigInt(a.period)<BigInt(b.period)?-1:1));
-  if(!settled.length)return {shift:0,flip:false,consecMiss:0,consecMatch:0,reason:""};
+  if(!settled.length)return {shift:0,flip:false,consecMiss:0,consecMatch:0,avgWinBreak:3,isWeakSpot:false,isStrongSpot:false,curReg:"MIXED",reason:""};
   const idxByP=Array.isArray(rows)?new Map(rows.map((r,i)=>[r.period,i])):new Map();
   const regAt=idx=>{
     if(idx==null||!bits||idx<10)return "MIXED";
@@ -1237,7 +1237,7 @@ function selfCorrectFromLedger(ledger,rows,bits,rawCall){
   let consecMiss=0,consecMatch=0;
   for(let i=settled.length-1;i>=0&&settled[i].status==="MISS";i--)consecMiss++;
   for(let i=settled.length-1;i>=0&&settled[i].status==="MATCH";i--)consecMatch++;
-  let streak=0,postWinLosses=0,sameCallTrap=0,flipTrap=0,chopBreak=0,antiTrendLoss=0,lossStreakCount=0,curLossRun=0;
+  let streak=0,postWinLosses=0,sameCallTrap=0,flipTrap=0,chopBreak=0,antiTrendLoss=0,lossStreakCount=0,curLossRun=0;const winBreaks=[];
   const notes={};
   for(let i=0;i<settled.length;i++){
     const e=settled[i],idx=idxByP.get(e.period),reg=regAt(idx),nk=reg+"_"+e.call;
@@ -1249,6 +1249,7 @@ function selfCorrectFromLedger(ledger,rows,bits,rawCall){
     if(e.status==="MATCH"){streak++;curLossRun=0;continue;}
     curLossRun++;if(curLossRun===2)lossStreakCount++;
     if(gameStreak2&&(e.call==="BIG"?1:0)!==bits[idx-1])antiTrendLoss++;
+    if(streak>=1)winBreaks.push(streak);
     if(streak>=2&&i>0){
       postWinLosses++;
       if(e.call===settled[i-1].call)sameCallTrap++;else flipTrap++;
@@ -1256,6 +1257,7 @@ function selfCorrectFromLedger(ledger,rows,bits,rawCall){
     }
     streak=0;
   }
+  const avgWinBreak=winBreaks.length>=2?(winBreaks.reduce((a,b)=>a+b,0)/winBreaks.length):3;
   const curReg=bits&&bits.length?regAt(bits.length):"MIXED";
   const curNote=rawCall?notes[curReg+"_"+rawCall]:null;
   const noteTot=curNote?curNote.hits+curNote.misses:0;
@@ -1263,12 +1265,13 @@ function selfCorrectFromLedger(ledger,rows,bits,rawCall){
   const noteLast2Miss=curNote&&curNote.recent.length>=2&&curNote.recent[curNote.recent.length-1]===0&&curNote.recent[curNote.recent.length-2]===0;
   const isWeakSpot=Boolean(curNote&&((curNote.misses>=3&&curNote.misses/noteTot>=.60)||(curNote.recent.length>=3&&noteLast3Miss>=2)));
   const isStrongSpot=Boolean(curNote&&noteTot>=4&&curNote.hits/noteTot>=.60&&noteLast3Miss<=1);
+  const out=(o)=>({...o,avgWinBreak,isWeakSpot,isStrongSpot,curReg});
   if(consecMiss>=2){
     const lastCall=settled[settled.length-1].call;
     if(!rawCall||rawCall===lastCall){
-      return {shift:0,flip:true,consecMiss,consecMatch:0,reason:"Auto-Flipped ("+consecMiss+"x miss; stopped repeating "+lastCall+", "+lossStreakCount+" clusters)"};
+      return out({shift:0,flip:true,consecMiss,consecMatch:0,reason:"Auto-Flipped ("+consecMiss+"x miss; stopped repeating "+lastCall+", "+lossStreakCount+" clusters)"});
     }
-    return {shift:0,flip:false,consecMiss,consecMatch:0,reason:"Loss-Guard ("+consecMiss+"x miss on "+lastCall+"; model already switched to "+rawCall+")"};
+    return out({shift:0,flip:false,consecMiss,consecMatch:0,reason:"Loss-Guard ("+consecMiss+"x miss on "+lastCall+"; model already switched to "+rawCall+")"});
   }
   if(consecMiss===1){
     const recent=settled.slice(-8);let missBig=0,missSmall=0;
@@ -1276,43 +1279,42 @@ function selfCorrectFromLedger(ledger,rows,bits,rawCall){
     const last=settled[settled.length-1],dirBias=missSmall-missBig;
     let shift=Math.abs(dirBias)>=2?(dirBias>0?.06:-.06):(last.call==="BIG"?-.05:.05);
     if(isWeakSpot&&rawCall){
-      if(noteLast2Miss)return {shift:0,flip:true,consecMiss,consecMatch:0,blockWeak:Boolean(noteTot>=4&&curNote.hits/noteTot<.42),reason:"Flipped weak spot "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+" hit; 2x zone miss)"};
+      if(noteLast2Miss)return out({shift:0,flip:true,consecMiss,consecMatch:0,blockWeak:Boolean(noteTot>=4&&curNote.hits/noteTot<.42),reason:"Flipped weak spot "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+" hit; 2x zone miss)"});
       const wShift=rawCall==="BIG"?-.08:.08;
       if(Math.abs(wShift)>Math.abs(shift))shift=wShift;
-      return {shift,flip:false,consecMiss,consecMatch:0,blockWeak:Boolean(noteTot>=4&&curNote.hits/noteTot<.42),reason:"Noted weak spot "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+") + miss adjust ("+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
+      return out({shift,flip:false,consecMiss,consecMatch:0,blockWeak:Boolean(noteTot>=4&&curNote.hits/noteTot<.42),reason:"Noted weak spot "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+") + miss adjust ("+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"});
     }
-    return {shift,flip:false,consecMiss,consecMatch:0,reason:"Noticed miss ("+last.call+"→"+sizeOf(last.actual)+", "+(shift>0?"+":"")+(shift*100).toFixed(0)+"% adjust)"};
+    return out({shift,flip:false,consecMiss,consecMatch:0,reason:"Noticed miss ("+last.call+"→"+sizeOf(last.actual)+", "+(shift>0?"+":"")+(shift*100).toFixed(0)+"% adjust)"});
   }
   if(isWeakSpot&&rawCall){
-    if(noteLast2Miss)return {shift:0,flip:true,consecMiss:0,consecMatch,blockWeak:Boolean(noteTot>=4&&curNote.hits/noteTot<.42),reason:"Flipped weak spot: "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+" hit; 2x zone miss)"};
+    if(noteLast2Miss)return out({shift:0,flip:true,consecMiss:0,consecMatch,blockWeak:Boolean(noteTot>=4&&curNote.hits/noteTot<.42),reason:"Flipped weak spot: "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+" hit; 2x zone miss)"});
     const shift=rawCall==="BIG"?-.08:.08;
-    return {shift,flip:false,consecMiss:0,consecMatch,blockWeak:Boolean(noteTot>=4&&curNote.hits/noteTot<.42),reason:"Noted weak spot: "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+" hit) → adjusted "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%"};
+    return out({shift,flip:false,consecMiss:0,consecMatch,blockWeak:Boolean(noteTot>=4&&curNote.hits/noteTot<.42),reason:"Noted weak spot: "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+" hit) → adjusted "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%"});
   }
   if(consecMatch>=2){
     const lastCall=settled[settled.length-1].call;
     if(postWinLosses>=3&&sameCallTrap/postWinLosses>=.60){
       const shift=lastCall==="BIG"?-.04:.04;
-      return {shift,flip:false,consecMiss:0,consecMatch,reason:"Win-Streak Guard ("+consecMatch+"x wins; learned "+sameCallTrap+"/"+postWinLosses+" post-win repeat traps, "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
+      return out({shift,flip:false,consecMiss:0,consecMatch,reason:"Win-Streak Guard ("+consecMatch+"x wins; learned "+sameCallTrap+"/"+postWinLosses+" post-win repeat traps, "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"});
     }
     if(postWinLosses>=3&&flipTrap/postWinLosses>=.60){
       const shift=lastCall==="BIG"?.03:-.03;
-      return {shift,flip:false,consecMiss:0,consecMatch,reason:"Win-Streak Guard ("+consecMatch+"x wins; learned "+flipTrap+"/"+postWinLosses+" post-win flip traps, "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
+      return out({shift,flip:false,consecMiss:0,consecMatch,reason:"Win-Streak Guard ("+consecMatch+"x wins; learned "+flipTrap+"/"+postWinLosses+" post-win flip traps, "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"});
     }
     if(postWinLosses>=2&&chopBreak/postWinLosses>=.60&&bits&&bits.length>=10){
       let fl=0;for(let k=bits.length-9;k<bits.length;k++)if(bits[k]!==bits[k-1])fl++;
       if(fl>=6){
         const shift=bits[bits.length-1]===1?-.03:.03;
-        return {shift,flip:false,consecMiss:0,consecMatch,reason:"Win-Streak Guard ("+consecMatch+"x wins; CHOP-break history, "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
+        return out({shift,flip:false,consecMiss:0,consecMatch,reason:"Win-Streak Guard ("+consecMatch+"x wins; CHOP-break history, "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"});
       }
     }
   }
   if(isStrongSpot&&rawCall){
     const shift=rawCall==="BIG"?.02:-.02;
-    return {shift,flip:false,consecMiss:0,consecMatch,reason:"Strong zone: "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+" hit, "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"};
+    return out({shift,flip:false,consecMiss:0,consecMatch,reason:"Strong zone: "+curReg+"+"+rawCall+" ("+curNote.hits+"/"+noteTot+" hit, "+(shift>0?"+":"")+(shift*100).toFixed(0)+"%)"});
   }
-  return {shift:0,flip:false,consecMiss:0,consecMatch,reason:""};
-}
-function selfCorrectColour(cLedger){
+  return out({shift:0,flip:false,consecMiss:0,consecMatch,reason:""});
+}function selfCorrectColour(cLedger){
   const settled=Object.values(cLedger||{}).filter(e=>e&&(e.baseStatus==="MATCH"||e.baseStatus==="MISS")&&e.actualBase).sort((a,b)=>(BigInt(a.period)<BigInt(b.period)?-1:1));
   if(!settled.length)return 0;
   let cm=0;for(let i=settled.length-1;i>=0&&settled[i].baseStatus==="MISS";i--)cm++;
@@ -1383,7 +1385,12 @@ function render(){
   }
   const pColour=state.reverse?reverseColourPrediction(rawColour):rawColour;
   const next3=forecastNext3(rows,bits,mem,adaptiveHasEvidence,state.reverse);
-  const ledger=settle91(mKey,rows,p,liveOk,mem,adaptiveHasEvidence,state.reverse,next3,Boolean((sc.consecMiss>=2&&Math.max(p?p.bsProb:.5,1-(p?p.bsProb:.5))<.57)||((p&&p.ensemble?p.ensemble.activeExperts:0)<5)));
+  const rawConvictionPre=p?Math.max(p.bsProb,1-p.bsProb):.5;
+  const winRestThreshold=Math.max(3,Math.round(sc.avgWinBreak||3));
+  const inWinStreak=sc.consecMatch>=winRestThreshold;
+  const isBestAfterStreak=Boolean(inWinStreak&&p&&rawConvictionPre>=.59&&(p.ensemble?p.ensemble.activeExperts:0)>=8&&!sc.isWeakSpot&&(!p.topStrat||p.topStrat.acc>=.55));
+  const autoRest=Boolean(inWinStreak&&!isBestAfterStreak);
+  const ledger=settle91(mKey,rows,p,liveOk,mem,adaptiveHasEvidence,state.reverse,next3,Boolean(autoRest||(sc.consecMiss>=2&&rawConvictionPre<.57)||((p&&p.ensemble?p.ensemble.activeExperts:0)<5)));
   const next3Body=document.getElementById("next3Rows");
   if(next3Body)next3Body.innerHTML=next3.map((fc,i)=>{const period=String(BigInt(rows[rows.length-1].period)+BigInt(i+1));const entry=ledger[period],shown=entry||fc;const status=entry?(entry.status==="PENDING"?"PENDING":entry.status==="MATCH"?"HIT":entry.status==="MISS"?"MISS":entry.status):"PREVIEW";return '<tr><td>+'+(i+1)+'</td><td class="mono">'+period+'</td><td><b>'+shown.exact+'</b></td><td>'+(shown.top3||fc.top3).join(" · ")+'</td><td>'+shown.call+'</td><td>'+status+'</td></tr>';}).join("")||'<tr><td colspan="6">Not enough history</td></tr>';
   const predSync=state.predSync[mKey],predCloudEl=document.getElementById("predictionCloudStatus");
@@ -1440,13 +1447,25 @@ function render(){
   document.getElementById("heroPredParity").textContent=activeP.exact%2===0?"EVEN":"ODD";
 
   const skipMin=sc.consecMiss>=2?.57:.55;
-  const weakConviction=Math.max(activeP.bsProb,1-activeP.bsProb)<skipMin||(activeP.activeExperts||0)<5;
-  const isSkipped=Boolean(state.skipWeak&&!lockedCurrent&&weakConviction);
-  document.getElementById("sigBS").textContent=isSkipped?"SKIP":activeP.call;
+  const activeLean=Math.max(activeP.bsProb,1-activeP.bsProb);
+  const weakConviction=activeLean<skipMin||(activeP.activeExperts||0)<5;
+  const isRestMode=Boolean(state.skipWeak&&!lockedCurrent&&autoRest);
+  const isSkipped=Boolean(state.skipWeak&&!lockedCurrent&&(weakConviction||autoRest));
+  document.getElementById("sigBS").textContent=isRestMode?"REST":(isSkipped?"SKIP":activeP.call);
   document.getElementById("sigBS").className="val "+(isSkipped?"wait":activeP.call==="BIG"?"bigc":"smallc");
-  if(isSkipped){document.getElementById("sigMeta").textContent="SKIP — no clear signal (<55% confidence). Yeh sirf statistical analysis hai, result guaranteed nahi.";document.getElementById("heroPredNum").textContent="—";document.getElementById("heroPredSize").textContent="SKIP";document.getElementById("heroPredSize").className="chip";document.getElementById("heroPredColor").textContent="—";document.getElementById("heroPredColor").className="chip";document.getElementById("heroPredParity").textContent="—";document.getElementById("sigDigit").textContent="—";document.getElementById("sigTop3").textContent="—";}
-  document.getElementById("sigDigit").textContent=activeP.exact;
-  document.getElementById("sigTop3").textContent=activeP.top3.join(" · ");
+  if(isSkipped){
+    document.getElementById("heroPredNum").textContent="—";
+    document.getElementById("heroPredSize").textContent=isRestMode?"REST":"SKIP";
+    document.getElementById("heroPredSize").className="chip";
+    document.getElementById("heroPredColor").textContent="—";
+    document.getElementById("heroPredColor").className="chip";
+    document.getElementById("heroPredParity").textContent="—";
+    document.getElementById("sigDigit").textContent="—";
+    document.getElementById("sigTop3").textContent="—";
+  }else{
+    document.getElementById("sigDigit").textContent=activeP.exact;
+    document.getElementById("sigTop3").textContent=activeP.top3.join(" · ");
+  }
   if(pColour){
     document.getElementById("colourBaseCall").textContent=pColour.base;
     document.getElementById("colourBaseCall").className="val "+(pColour.base==="RED"?"smallc":"bigc");
@@ -1456,8 +1475,9 @@ function render(){
     document.getElementById("colourProbMeta").textContent="Latest confirmed result used: "+pColour.lastPeriod+" · "+pColour.lastNumber+" · "+pColour.lastColour+" · "+pColour.lastSize+". RED "+(pColour.red*100).toFixed(1)+"% · GREEN "+(pColour.green*100).toFixed(1)+"% · VIOLET "+(pColour.violet*100).toFixed(1)+"% · Model: "+rows.length+(state.mode==="cloud"?" cloud rounds":" local rounds")+(pColour.exactSamples>=4?" · Same-number transition samples: "+pColour.exactSamples:"")+". Violet overlaps RED on 0 and GREEN on 5.";
   }
   const eb=document.getElementById("edgeBadge");
-  eb.textContent="MODEL LEAN "+(p.conf*100).toFixed(0)+"%";
-  eb.className="pill";
+  if(isRestMode){eb.textContent="REST · "+sc.consecMatch+"W STREAK";eb.className="pill";}
+  else if(isBestAfterStreak){eb.textContent="BEST · "+sc.consecMatch+"W ("+(p.conf*100).toFixed(0)+"%)";eb.className="pill ok";}
+  else{eb.textContent="MODEL LEAN "+(p.conf*100).toFixed(0)+"%";eb.className="pill";}
   if(p.topStrat){
     document.getElementById("topStratName").textContent=p.topStrat.name;
     const tsAll=Object.values(ledger||{}).filter(e=>e&&(e.status==="MATCH"||e.status==="MISS")&&e.topStratCall);
@@ -1473,7 +1493,13 @@ function render(){
   const learnedRounds=Number(mem.rounds)||0;
   const recentSamples=mem.recent.reduce((m,a)=>Math.max(m,a.length),0);
   const patternCalls=Array.isArray(mem.patternRecent)?mem.patternRecent:[],patternN=patternCalls.length,patternRate=patternN>=20?((patternCalls.reduce((a,v)=>a+v,0)/patternN)*100).toFixed(1)+"%":"warming up";
-  document.getElementById("sigMeta").textContent="Model: "+(adaptiveHasEvidence?"ADAPTIVE":"FLAT")+" ("+p.ensemble.activeExperts+"/60 working) · Raw: "+(Math.max(p.bsProb,1-p.bsProb)*100).toFixed(1)+"% · Pattern AI: "+patternRate+" · Last 20: "+p.regimeType+" · History: "+learnedRounds+" rounds"+(sc.reason?" · "+sc.reason:"");
+  if(isRestMode){
+    document.getElementById("sigMeta").textContent="AUTO-REST after "+sc.consecMatch+"W streak (avg break ~"+(sc.avgWinBreak||3).toFixed(1)+"W; signal "+(activeLean*100).toFixed(1)+"% <59% BEST gate) — protecting gains. Yeh sirf statistical analysis hai, result guaranteed nahi.";
+  }else if(isSkipped){
+    document.getElementById("sigMeta").textContent="SKIP — no clear signal (<55% confidence). Yeh sirf statistical analysis hai, result guaranteed nahi.";
+  }else{
+    document.getElementById("sigMeta").textContent="Model: "+(adaptiveHasEvidence?"ADAPTIVE":"FLAT")+" ("+p.ensemble.activeExperts+"/60 working) · Raw: "+(Math.max(p.bsProb,1-p.bsProb)*100).toFixed(1)+"% · Pattern AI: "+patternRate+" · Last 20: "+p.regimeType+" · History: "+learnedRounds+" rounds"+(isBestAfterStreak?" · BEST signal on "+sc.consecMatch+"W streak":"")+(sc.reason?" · "+sc.reason:"");
+  }
 
   let streak=1;for(let i=bits.length-2;i>=0&&bits[i]===bits[bits.length-1];i--)streak++;
   let alt=0;for(let i=Math.max(1,rows.length-6);i<rows.length;i++)if((rows[i].number%2)!==(rows[i-1].number%2))alt++;

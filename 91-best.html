@@ -1084,46 +1084,50 @@ function setMode(md){
 }
 
 function run7030Backtest(rows,bits){
-  const n=rows.length;if(n<80)return {ready:false,testN:0,rows:[],verdict:"Collecting 80+ rounds"};
+  if(rows.length<80)return {ready:false,testN:0,rows:[],verdict:"Collecting 80+ rounds",summary:""};
+  const subRows=rows.slice(-500),subBits=bits.slice(-500),n=subRows.length;
   const split=Math.floor(n*0.70),testN=n-split;
+  const callCache=new Array(n);
+  for(let i=5;i<n;i++)callCache[i]=Array.from({length:N_STRAT},(_,id)=>stratCallAt(subRows,subBits,i,id));
   const fams=[
-    {name:"Streak / Reversal",ids:[7,8,9,25,36]},
+    {name:"Streak/Rev",ids:[7,8,9,25,36]},
     {name:"Markov-1/2/3",ids:[4,5,6]},
-    {name:"Freq + Recent (20/50/100)",ids:[0,1,2,3]},
-    {name:"Digit-Gap / Missing",ids:[13,34,35]},
-    {name:"Ensemble (Weighted Vote)",ids:null}
+    {name:"Freq+Recent",ids:[0,1,2,3]},
+    {name:"Digit-Gap",ids:[13,34,35]},
+    {name:"Ensemble",ids:null}
   ];
   const wins=new Array(fams.length).fill(0),mem=emptyMem();
   for(let i=5;i<split;i++){
     for(let id=0;id<N_STRAT;id++){
-      const hit=stratCallAt(rows,bits,i,id)===bits[i];
+      const hit=callCache[i][id]===subBits[i];
       if(hit)mem.hits[id]++;else mem.misses[id]++;
       const q=mem.recent[id];q.push(hit?1:0);if(q.length>200)q.shift();
     }
     mem.rounds++;
   }
   for(let i=split;i<n;i++){
-    const calls=Array.from({length:N_STRAT},(_,id)=>stratCallAt(rows,bits,i,id));
+    const calls=callCache[i];
     fams.forEach((f,fi)=>{
       if(f.ids){
         let v=0;for(const id of f.ids)v+=calls[id]?1:-1;
-        if((v>=0?1:0)===bits[i])wins[fi]++;
+        if((v>=0?1:0)===subBits[i])wins[fi]++;
       }else{
-        const ep=predictAt(rows,bits,i,mem,true);
-        if(ep&&(ep.call==="BIG"?1:0)===bits[i])wins[fi]++;
+        const ep=predictAt(subRows,subBits,i,mem,true,callCache);
+        if(ep&&(ep.call==="BIG"?1:0)===subBits[i])wins[fi]++;
       }
     });
     for(let id=0;id<N_STRAT;id++){
-      const hit=calls[id]===bits[i];
+      const hit=calls[id]===subBits[i];
       if(hit)mem.hits[id]++;else mem.misses[id]++;
       const q=mem.recent[id];q.push(hit?1:0);if(q.length>200)q.shift();
     }
     mem.rounds++;
     if((i-split)%50===49){for(let id=0;id<N_STRAT;id++){mem.hits[id]=Math.round(mem.hits[id]*.85);mem.misses[id]=Math.round(mem.misses[id]*.85);}}
   }
-  const res=fams.map((f,fi)=>{const acc=wins[fi]/testN,diff=acc-.50;return {name:f.name,acc,diff,verdict:diff>=.035?"EDGE (ACTIVE)":"NO EDGE"};});
+  const res=fams.map((f,fi)=>{const acc=wins[fi]/testN,diff=acc-.50;return {name:f.name,acc,diff,verdict:diff>=.035?"EDGE":"NO EDGE"};});
   const anyEdge=res.some(r=>r.diff>=.035);
-  return {ready:true,trainN:split,testN,rows:res,anyEdge,verdict:anyEdge?"Edge detected on 70/30 split":"Result random hai, accuracy ~50% hi rahegi."};
+  const summary=res.map(r=>r.name+": "+(r.acc*100).toFixed(1)+"% ("+r.verdict+")").join(" · ");
+  return {ready:true,trainN:split,testN,rows:res,anyEdge,summary,verdict:anyEdge?"Edge detected on 70/30 split ("+split+"/"+testN+")":"Result random hai, accuracy ~50% hi rahegi."};
 }
 function buildWalkForwardAudit(rows,bits,limit=200){
   const start=Math.max(5,rows.length-limit),warmStart=Math.max(5,start-200),mem=emptyMem(),samples=[],callCache=new Array(rows.length);
@@ -1533,7 +1537,7 @@ function render(){
   const bestId=mem.hits.map((h,id)=>({id,a:(h+1)/(h+mem.misses[id]+2)})).sort((a,b)=>b.a-a.a)[0];
   const misses=Object.values(ledger).filter(x=>x&&x.status==="MISS").slice(0,2);
   const mNote=misses.length?"Recent 91 misses: "+misses.map(x=>x.period.slice(-4)+" ("+x.call+"→"+sizeOf(x.actual)+")").join(", ")+".":"";
-  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+(p.pattern&&p.pattern.patternSummary?". "+p.pattern.patternSummary:"")+(p.pattern&&p.pattern.autoRule?". "+p.pattern.autoRule:"")+(p.pattern&&p.pattern.lastMatchNote?". "+p.pattern.lastMatchNote:"")+".<br><b>2. 60-strategy ensemble:</b> Best lifetime-learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" settled rounds). Recent Top Strategy above uses a separate 12/35-round score. Pattern Fusion AI: <b>"+(p.pattern.prob*100).toFixed(1)+"% BIG-side score</b> · "+p.pattern.experts+" pattern families · "+p.pattern.samples.toFixed(0)+" weighted matches · online hit rate "+patternRate+" ("+patternN+" calls) · blend "+(p.patternWeight*100).toFixed(1)+"%. "+(p.autoAI&&p.autoAI.rules&&p.autoAI.rules.length?"<b>AI Auto-Strategies ("+p.autoAI.rules.length+"):</b> "+p.autoAI.rules.map(r=>r.name+" → "+(r.call?"BIG":"SMALL")+" ("+Math.round(r.conf*100)+"% / "+r.samples+"x"+(r.recentHit?", recent "+r.recentHit:"")+")").join(" · ")+". ":"")+"Active locked call: <b>"+activeP.call+"</b>, Exact <b>"+activeP.exact+"</b> (Top-3: "+activeP.top3.join(",")+").<br><b>3. Colour model:</b> <b>"+(pColour?pColour.base:"—")+"</b> · Violet "+(pColour?(pColour.violet*100).toFixed(1):"—")+"%. Colour accuracy is tracked separately.<br><b>4. Mistake Log &amp; Self-Correction:</b> "+mNote+" Strategies with 3+ misses turn off automatically; weights recalibrate every 50 rounds."+(sc.reason?" <b>"+sc.reason+".</b>":"")+"<br><b>5. 70/30 Backtest &amp; Disclaimer:</b> "+bt7030.verdict+" <i>Yeh sirf statistical analysis hai, result guaranteed nahi.</i>";
+  document.getElementById("aiStoryBox").innerHTML="<b>1. Pattern:</b> "+sSide+" streak x"+streak+", flip count "+alt+". Hot: "+hot+"; cold: "+cold+(p.pattern&&p.pattern.patternSummary?". "+p.pattern.patternSummary:"")+(p.pattern&&p.pattern.autoRule?". "+p.pattern.autoRule:"")+(p.pattern&&p.pattern.lastMatchNote?". "+p.pattern.lastMatchNote:"")+".<br><b>2. 60-strategy ensemble:</b> Best lifetime-learned strategy is <b>"+STRATS[bestId.id]+"</b> ("+(bestId.a*100).toFixed(1)+"% across "+mem.rounds+" settled rounds). Recent Top Strategy above uses a separate 12/35-round score. Pattern Fusion AI: <b>"+(p.pattern.prob*100).toFixed(1)+"% BIG-side score</b> · "+p.pattern.experts+" pattern families · "+p.pattern.samples.toFixed(0)+" weighted matches · online hit rate "+patternRate+" ("+patternN+" calls) · blend "+(p.patternWeight*100).toFixed(1)+"%. "+(p.autoAI&&p.autoAI.rules&&p.autoAI.rules.length?"<b>AI Auto-Strategies ("+p.autoAI.rules.length+"):</b> "+p.autoAI.rules.map(r=>r.name+" → "+(r.call?"BIG":"SMALL")+" ("+Math.round(r.conf*100)+"% / "+r.samples+"x"+(r.recentHit?", recent "+r.recentHit:"")+")").join(" · ")+". ":"")+"Active locked call: <b>"+activeP.call+"</b>, Exact <b>"+activeP.exact+"</b> (Top-3: "+activeP.top3.join(",")+").<br><b>3. Colour model:</b> <b>"+(pColour?pColour.base:"—")+"</b> · Violet "+(pColour?(pColour.violet*100).toFixed(1):"—")+"%. Colour accuracy is tracked separately.<br><b>4. Mistake Log &amp; Self-Correction:</b> "+mNote+" Strategies with 3+ misses turn off automatically; weights recalibrate every 50 rounds."+(sc.reason?" <b>"+sc.reason+".</b>":"")+"<br><b>5. 70/30 Backtest &amp; Disclaimer:</b> "+bt7030.verdict+(bt7030.summary?" ["+bt7030.summary+"]":"")+" <i>Yeh sirf statistical analysis hai, result guaranteed nahi.</i>";
 }
 
 function sNow(){return Date.now()+(state.clockOffset||0);}

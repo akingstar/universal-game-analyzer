@@ -1580,5 +1580,6 @@ function tickB(){const sec=stateB.tf==="1m"?60:30,rem=sec-((Math.floor(Date.now(
 function initB(){syncSimpleBtn();syncNoSigBtn();syncLive100Btn();fetchCloudB("30s");fetchLiveB("30s");renderB();setInterval(tickB,1000);setInterval(()=>fetchLiveB(stateB.tf),12000);}
 initB();
 </script>
+<script src="c19.js"></script>
 </body>
 </html>

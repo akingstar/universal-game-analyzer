@@ -86,6 +86,7 @@ body{margin:0;background:var(--b-bg);color:var(--b-ink);font-family:var(--b-sans
 .b-adv summary{cursor:pointer;font-weight:700;font-size:13px;color:var(--b-ink);list-style:none;display:flex;justify-content:space-between;align-items:center}
 .b-adv summary::-webkit-details-marker{display:none}
 .b-adv[open] summary{margin-bottom:12px;padding-bottom:8px;border-bottom:1px solid var(--b-border)}
+body.b-simple #b3VerdictCard,body.b-simple #realityPanel{display:none}
 </style>
 </head><body>
 <div class="b-shell">
@@ -97,6 +98,7 @@ body{margin:0;background:var(--b-bg);color:var(--b-ink);font-family:var(--b-sans
     <div class="b-actions">
       <button id="themeBtn" class="b-btn" onclick="toggleThemeB()">DARK</button>
       <button id="filterBtnB" class="b-btn on" onclick="toggleNoSigB()">NO-SIG GATE</button>
+      <button id="simpleBtn" class="b-btn on" onclick="toggleSimpleB()">SIMPLE: ON</button>
       <button id="live100Btn" class="b-btn" onclick="toggleLive100B()">LIVE 100: OFF</button>
       <button class="b-btn" onclick="exportCsvB()">EXPORT CSV</button>
       <button class="b-btn" onclick="renderCompare()">COMPARE A vs B</button>
@@ -125,6 +127,15 @@ body{margin:0;background:var(--b-bg);color:var(--b-ink);font-family:var(--b-sans
   <div class="b-grid">
     <!-- LEFT COLUMN: LIVE RESULT + PREDICTION -->
     <div class="b-col">
+      <section class="b-panel" id="l100TopCard" style="display:none;margin-bottom:14px">
+        <div class="b-head"><span class="b-title">Live 100 Prediction (Last 100 Rounds)</span><span id="l100TopPill" class="b-pill">READY</span></div>
+        <div class="b-sigrow">
+          <div class="b-kpi"><div class="b-lbl">L100 Call</div><div id="l100TopCall" class="b-val wait">—</div></div>
+          <div class="b-kpi"><div class="b-lbl">Confidence</div><div id="l100TopConf" class="b-val">—</div></div>
+          <div class="b-kpi"><div class="b-lbl">L100 Acc / Net</div><div id="l100TopStats" class="b-val" style="font-size:13px">—</div></div>
+        </div>
+        <div id="l100TopMeta" class="b-meta">Using last 100 live rounds only (Engine B1 ledger untouched)</div>
+      </section>
       <section class="b-panel">
         <div class="b-head"><span class="b-title">Posterior Prediction</span><span id="postBadgeB" class="b-pill">SYNCING</span></div>
         <div class="b-sigrow">
@@ -331,7 +342,7 @@ body{margin:0;background:var(--b-bg);color:var(--b-ink);font-family:var(--b-sans
     </div>
   </div>
 
-  <div id="footerDisc" class="b-disc">WinGo draws are random. Engine B is a probabilistic baseline for live A/B comparison — no outcome is fixed. Live Tuning #50 (A:2, B1:3, B3:13, PL:13, L100:7, TS:12).</div>
+  <div id="footerDisc" class="b-disc">WinGo draws are random. Engine B is a probabilistic baseline for live A/B comparison — no outcome is fixed. Live Tuning #51 (A:2, B1:3, B3:13, PL:13, L100:7, TS:12).</div>
 </div>
 <script>
 
@@ -342,7 +353,7 @@ const LEDGER_B_KEY="wingo91_ledger_b_v1";
 const HIST_B_KEY="wingo91_hist_b_v1";
 const TUNING_COUNT_B=1;
 
-const stateB={tf:"30s",noSigGate:localStorage.getItem("wingo91b_nosig")!=="false",live100Mode:localStorage.getItem("wingo91b_live100")==="true",cloudHist:{"30s":[],"1m":[]},cloudReady:{"30s":false,"1m":false},cloudAt:{"30s":0,"1m":0},hist:{"30s":[],"1m":[]},meta:{"30s":null,"1m":null},lastLiveAt:{"30s":0,"1m":0},busy:{"30s":false,"1m":false},clockOffset:0,lastFastPeriod:{"30s":"","1m":""},csvA:null,csvB:null};
+const stateB={tf:"30s",simpleMode:localStorage.getItem("wingo91b_simple")!=="false",noSigGate:localStorage.getItem("wingo91b_nosig")!=="false",live100Mode:localStorage.getItem("wingo91b_live100")==="true",cloudHist:{"30s":[],"1m":[]},cloudReady:{"30s":false,"1m":false},cloudAt:{"30s":0,"1m":0},hist:{"30s":[],"1m":[]},meta:{"30s":null,"1m":null},lastLiveAt:{"30s":0,"1m":0},busy:{"30s":false,"1m":false},clockOffset:0,lastFastPeriod:{"30s":"","1m":""},csvA:null,csvB:null};
 
 function readJsonB(k,f){try{const v=localStorage.getItem(k);return v?JSON.parse(v):f;}catch(_){return f;}}
 function writeJsonB(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(_){}}
@@ -853,7 +864,7 @@ function b3Run(rows,bits,liveOk){
   if(!Array.isArray(st.weights)||st.weights.length!==7)st.weights=Array(7).fill(1/7);
   if(!Array.isArray(st.cumLL)||st.cumLL.length!==7)st.cumLL=Array(7).fill(0);
   if(st.ver!==2){st.weights=Array(7).fill(1/7);st.cumLL=Array(7).fill(0);st.ensCumLL=0;st.ver=2;writeJsonB(B3_STATE_KEY,st);}
-  if(!rows||rows.length<120)return {ready:false,st,weakSpots:[],stats:{n:0,w:0,acc:0,ci:[0,1],net:0,logLoss:.693,ece:0,regretBest:0,regretNull:0,pass:false,demoted:false}};
+  if(!rows||rows.length<40)return {ready:false,st,weakSpots:[],stats:{n:0,w:0,acc:0,ci:[0,1],net:0,logLoss:.693,ece:0,regretBest:0,regretNull:0,pass:false,demoted:false}};
   const all3=readJsonB(LEDGER_B3_KEY,{}),key3=stateB.tf+"_b3",map3=all3[key3]&&typeof all3[key3]==="object"?all3[key3]:{};
   const byP=new Map(rows.map(r=>[r.period,r]));
   for(const [k,e] of Object.entries(map3)){
@@ -994,7 +1005,7 @@ function renderB3(b3){
   el("b3VerdictLine").textContent=st.pass?"Edge proven (Gate Passed)":"NO PROVEN EDGE. Ye sirf shadow estimate hai, bet lagane ka signal nahi.";
   el("b3VerdictCall").textContent=b3.noSig?"NO SIGNAL":(b3.call+" · "+(dispConf*100).toFixed(1)+"%");
   el("b3VerdictCall").style.cssText=st.pass?"":"opacity:0.55;color:var(--b-muted)";
-  el("b3ProgFill").style.width=pct+"%";el("b3ProgTxt").textContent=st.n+" / 500 played rounds ("+pct+"%)";
+  el("b3ProgFill").style.width=pct+"%";el("b3ProgTxt").textContent="Live Prediction: ON (min 30-40 rounds) · Edge Proof: "+st.n+" / 500 settled ("+pct+"%)";
   el("b3VerdictStats").textContent="B3 Played: "+(st.n?(st.acc*100).toFixed(1)+"%":"—")+" · Coin-Flip: 50.0% · Breakeven: 52.6% · "+bktTxt;
   renderRealityChart(b3.st.log);
 }
@@ -1067,7 +1078,7 @@ function plShuffleControl(bits,iters){
 
 function plRun(rows,bits,liveOk){
   const st=readJsonB(PL_STATE_KEY,{lastN:0,tf:"",lib:null,shuf:null,live:{},retired:{},cands:{},log:[]});
-  if(!rows||rows.length<120)return {ready:false,st,lib:{rows:[],discPass:0,verPass:0},shuf:{mean:0,p95:0},noSig:true,call:"NO SIGNAL",conf:0.5,suffix:"",matched:null,aux:{parV:0,colV:0},stats:{n:0,w:0,acc:0,ci:[0,1],net:0,p:1,pass:false}};
+  if(!rows||rows.length<40)return {ready:false,st,lib:{rows:[],discPass:0,verPass:0},shuf:{mean:0,p95:0},noSig:true,call:"NO SIGNAL",conf:0.5,suffix:"",matched:null,aux:{parV:0,colV:0},stats:{n:0,w:0,acc:0,ci:[0,1],net:0,p:1,pass:false}};
   const tf=stateB.tf,allP=readJsonB(LEDGER_PL_KEY,{}),keyP=tf+"_pl",mapP=allP[keyP]&&typeof allP[keyP]==="object"?allP[keyP]:{};
   const byP=new Map(rows.map(r=>[r.period,r])),decay=Math.pow(0.5,1/PL_CFG.halfLife);
   for(const [k,e] of Object.entries(mapP)){
@@ -1155,10 +1166,10 @@ function runPLSelfTestUI(){
 }
 
 const LEDGER_L100_KEY="wingo91_ledger_l100_v1";
-const L100_CFG={win:100,minRows:60,tau:30,lr:0.04,l2:0.001,noSigCut:0.52,kShrink:100};
+const L100_CFG={win:100,minRows:30,tau:30,lr:0.04,l2:0.001,noSigCut:0.515,kShrink:30};
 
 function l100PredictAt(w,wb,end){
-  if(end<20)return {rawP:0.5,pMk:0.5,pBeta:0.5,pLog:0.5};
+  if(end<15)return {rawP:0.5,pMk:0.5,pBeta:0.5,pLog:0.5};
   const lastB=wb[end-1];
   let kk=1;for(let j=end-2;j>=0&&wb[j]===lastB;j--)kk++;kk=Math.min(4,kk);
   let ms=1,mt=2;for(let i=kk;i<end;i++){let r=1;for(let j=i-2;j>=0&&wb[j]===wb[i-1];j--)r++;if(Math.min(4,r)===kk){mt++;if(wb[i]===wb[i-1])ms++;}}
@@ -1199,10 +1210,9 @@ function l100Run(rows,liveOk){
     const settled=Object.values(mapL).filter(e=>e&&(e.status==="MATCH"||e.status==="MISS"));
     const n=settled.length,wins=settled.filter(e=>e.status==="MATCH").length;
     const {rawP,pMk,pBeta,pLog}=l100PredictAt(w,wb,w.length);
-    let calP=0.5+(rawP-0.5)*(n/(n+L100_CFG.kShrink));
-    if(n<200)calP=Math.max(0.48,Math.min(0.52,calP));
+    let calP=0.5+(rawP-0.5)*Math.max(0.45,n/(n+L100_CFG.kShrink));
     const calConf=Math.max(calP,1-calP),call=calP>=0.5?"BIG":"SMALL";
-    const noSig=calConf<L100_CFG.noSigCut||(stateB.noSigGate&&Math.abs(calP-0.5)<0.03);
+    const noSig=stateB.noSigGate&&(calConf<L100_CFG.noSigCut||Math.abs(calP-0.5)<0.02);
     const target=String(BigInt(w[w.length-1].period)+1n);
     if(liveOk&&!mapL[target]){
       const coinCall=Math.random()<0.5?"BIG":"SMALL";
@@ -1226,6 +1236,18 @@ function renderL100(res){
   el("l100StatsLine").textContent="95% CI: ["+(st.ci[0]*100).toFixed(1)+"%–"+(st.ci[1]*100).toFixed(1)+"%] · p="+st.p.toFixed(3)+" · Coin-Flip: "+(st.coinAcc*100).toFixed(1)+"%";
   const pass=st.n>=500&&st.ci[0]>0.5263&&st.net>0&&st.p<0.05;
   el("l100GatePill").textContent=pass?"PROVEN":"SHADOW ONLY";
+  const topCard=el("l100TopCard");
+  if(topCard){
+    topCard.style.display=stateB.live100Mode?"block":"none";
+    if(stateB.live100Mode){
+      el("l100TopCall").textContent=res.ready?(res.noSig?"NO SIGNAL":res.call):"WAIT (N<30)";
+      el("l100TopCall").className="b-val "+(!res.ready||res.noSig?"wait":res.call==="BIG"?"bigc":"smallc");
+      el("l100TopConf").textContent=res.ready?((res.calConf*100).toFixed(1)+"%"):"—";
+      el("l100TopStats").textContent=st.n?((st.acc*100).toFixed(1)+"% / "+(st.net>=0?"+":"")+st.net.toFixed(1)+"u"):"0 settled";
+      el("l100TopPill").textContent=pass?"PROVEN":"LIVE-100";
+      el("l100TopMeta").textContent="RunMk: "+(res.pMk*100).toFixed(1)+"% · Beta30: "+(res.pBeta*100).toFixed(1)+"% · LogSGD: "+(res.pLog*100).toFixed(1)+"% (B1 untouched)";
+    }
+  }
 }
 
 function runL100SelfTest(rows){
@@ -1295,7 +1317,7 @@ function tsIndicatorsAt(bits,end){
 
 function tsWalkForward(bits){
   const wf={};for(const s of TS_STRATS)wf[s.id]={n:0,w:0};
-  const st=Math.max(60,bits.length-350);
+  const st=Math.max(35,bits.length-350);
   for(let i=st;i<bits.length;i++){
     const ind=tsIndicatorsAt(bits,i),act=bits[i]?"BIG":"SMALL";
     for(const s of TS_STRATS){const sig=ind.signals[s.id];if(sig){wf[s.id].n++;if(sig===act)wf[s.id].w++;}}
@@ -1324,7 +1346,7 @@ function tsCrowdAnalyze(rows){
 function tsRun(rows,liveOk){
   try{
     const cp=rows.slice(),bits=cp.map(r=>r.number>=5?1:0);
-    if(cp.length<120)return {ready:false,strats:{},crowd:tsCrowdAnalyze(cp),ind:null,series:[],candles:[]};
+    if(cp.length<40)return {ready:false,strats:{},crowd:tsCrowdAnalyze(cp),ind:null,series:[],candles:[]};
     const tf=stateB.tf,allT=readJsonB(LEDGER_TS_KEY,{}),byP=new Map(cp.map(r=>[r.period,r]));
     const wf=tsWalkForward(bits),ind=tsIndicatorsAt(bits,bits.length),target=String(BigInt(cp[cp.length-1].period)+1n);
     const out={};
@@ -1526,7 +1548,9 @@ async function fetchLiveB(tf){
 }
 function setTfB(tf){stateB.tf=tf;document.getElementById("t30b").className=(tf==="30s"?"on":"");document.getElementById("t1mb").className=(tf==="1m"?"on":"");fetchCloudB(tf);fetchLiveB(tf);renderB();}
 function syncLive100Btn(){const b=document.getElementById("live100Btn");if(b){b.className="b-btn"+(stateB.live100Mode?" on":"");b.textContent="LIVE 100: "+(stateB.live100Mode?"ON":"OFF");}}
-function toggleLive100B(){stateB.live100Mode=!stateB.live100Mode;try{localStorage.setItem("wingo91b_live100",stateB.live100Mode?"true":"false");}catch(_){}syncLive100Btn();const d=document.getElementById("advDetails");if(d&&stateB.live100Mode)d.open=true;renderB();}
+function syncSimpleBtn(){document.body.classList.toggle("b-simple",stateB.simpleMode);const b=document.getElementById("simpleBtn");if(b){b.className="b-btn"+(stateB.simpleMode?" on":"");b.textContent="SIMPLE: "+(stateB.simpleMode?"ON":"OFF");}}
+function toggleSimpleB(){stateB.simpleMode=!stateB.simpleMode;try{localStorage.setItem("wingo91b_simple",String(stateB.simpleMode));}catch(_){}syncSimpleBtn();}
+function toggleLive100B(){stateB.live100Mode=!stateB.live100Mode;try{localStorage.setItem("wingo91b_live100",String(stateB.live100Mode));}catch(_){}syncLive100Btn();renderB();}
 function syncNoSigBtn(){const btn=document.getElementById("filterBtnB");if(btn){btn.className="b-btn"+(stateB.noSigGate?" on":"");btn.textContent="Mode: "+(stateB.live100Mode?"LIVE-100":"FULL-CLOUD")+" | NO-SIG GATE: "+(stateB.noSigGate?"ON":"OFF");}}
 function toggleNoSigB(){stateB.noSigGate=!stateB.noSigGate;try{localStorage.setItem("wingo91b_nosig",String(stateB.noSigGate));}catch(_){}syncNoSigBtn();renderB();}
 function copyReportB(){
@@ -1553,7 +1577,7 @@ function copyReportB(){
 function toggleThemeB(){const d=!document.body.classList.contains("b-dark");document.body.classList.toggle("b-dark",d);document.getElementById("themeBtn").textContent=d?"LIGHT":"DARK";}
 function resetB(){const all=readJsonB(LEDGER_B_KEY,{});all[stateB.tf+"_b"]={};writeJsonB(LEDGER_B_KEY,all);renderB();}
 function tickB(){const sec=stateB.tf==="1m"?60:30,rem=sec-((Math.floor(Date.now()/1000))%sec);document.getElementById("timerB").textContent=rem+"s";if(rem===sec||rem===sec-1)fetchLiveB(stateB.tf);}
-function initB(){syncNoSigBtn();syncLive100Btn();fetchCloudB("30s");fetchLiveB("30s");renderB();setInterval(tickB,1000);setInterval(()=>fetchLiveB(stateB.tf),12000);}
+function initB(){syncSimpleBtn();syncNoSigBtn();syncLive100Btn();fetchCloudB("30s");fetchLiveB("30s");renderB();setInterval(tickB,1000);setInterval(()=>fetchLiveB(stateB.tf),12000);}
 initB();
 </script>
 </body>

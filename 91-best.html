@@ -636,11 +636,11 @@ function loadMem(tf){
 }
 function updateLearning(rows,bits,tf){
   const mem=loadMem(tf);if(!rows.length)return mem;
-  let start=Math.max(5,rows.length-60);
+  let start=5;
   if(mem.lastPeriod){
     const idx=rows.findIndex(r=>r.period===mem.lastPeriod);
     if(idx>=0)start=idx+1;
-    else { const fresh=emptyMem(); Object.assign(mem,fresh); start=Math.max(5,rows.length-1000); }
+    else { const fresh=emptyMem(); Object.assign(mem,fresh); start=5; }
   }
   for(let i=start;i<rows.length;i++){
     const act=bits[i];
@@ -659,7 +659,7 @@ function updateLearning(rows,bits,tf){
     else{mem.patternHits=0;mem.patternMisses=0;mem.patternRecent=[];patternStart=Math.max(5,rows.length-200);}
   }else patternStart=Math.max(5,rows.length-200);
   for(let i=patternStart;i<rows.length;i++){
-    const q=patternFusionAt(rows,bits,i);
+    const q=patternFusionAt(rows,bits,i,false);
     if(q.samples<6||Math.abs(q.prob-.5)<.03)continue;
     const hit=(q.prob>=.5?1:0)===bits[i];
     if(hit)mem.patternHits++;else mem.patternMisses++;

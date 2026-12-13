@@ -822,7 +822,7 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   const voters=working.length>=5?working:cands.slice().sort((a,b)=>b.acc-a.acc).slice(0,8);
   voters.forEach(c=>{const wt=c.w>0?c.w:Math.max(.001,c.acc-.40);wSum+=c.call*wt;wTot+=wt;});
   const rawEns=wTot?wSum/wTot:.5;
-  const ensProb=.5+(rawEns-.5)*.65;
+  const ensProb=.5+(rawEns-.5)*(working.length>=5?.65:.30);
   const activeExperts=cands.filter(c=>c.w>0).length;
   const baseBsProb=ensProb;
   // Pure transition-based regime learner (no lagging count bias).
@@ -1417,7 +1417,7 @@ function selfCorrectFromLedger(ledger,rows,bits,rawCall){
 
 /* ---- SHADOW LOSS-PATTERN LEARNING MODULE (DOES NOT TOUCH MAIN ENGINE) ---- */
 const SHADOW_KEY="wingo91_shadow_learn_v1";
-const TUNING_COUNT=14;
+const TUNING_COUNT=15;
 const WEAK_CONDITIONS=[
   {id:"run4_rev",label:"run>=4 reverse",test:c=>c.runLen>=4&&c.call!==c.runType},
   {id:"run4_fol",label:"run>=4 follow",test:c=>c.runLen>=4&&c.call===c.runType},

@@ -97,6 +97,7 @@ body{margin:0;background:var(--b-bg);color:var(--b-ink);font-family:var(--b-sans
     <div class="b-actions">
       <button id="themeBtn" class="b-btn" onclick="toggleThemeB()">DARK</button>
       <button id="filterBtnB" class="b-btn on" onclick="toggleNoSigB()">NO-SIG GATE</button>
+      <button id="live100Btn" class="b-btn" onclick="toggleLive100B()">LIVE 100: OFF</button>
       <button class="b-btn" onclick="exportCsvB()">EXPORT CSV</button>
       <button class="b-btn" onclick="renderCompare()">COMPARE A vs B</button>
       <button class="b-btn" onclick="fetchLiveB(stateB.tf,true)">SYNC</button>
@@ -293,7 +294,7 @@ const LEDGER_B_KEY="wingo91_ledger_b_v1";
 const HIST_B_KEY="wingo91_hist_b_v1";
 const TUNING_COUNT_B=1;
 
-const stateB={tf:"30s",noSigGate:localStorage.getItem("wingo91b_nosig")!=="false",cloudHist:{"30s":[],"1m":[]},cloudReady:{"30s":false,"1m":false},cloudAt:{"30s":0,"1m":0},hist:{"30s":[],"1m":[]},meta:{"30s":null,"1m":null},lastLiveAt:{"30s":0,"1m":0},busy:{"30s":false,"1m":false},clockOffset:0,lastFastPeriod:{"30s":"","1m":""},csvA:null,csvB:null};
+const stateB={tf:"30s",noSigGate:localStorage.getItem("wingo91b_nosig")!=="false",live100Mode:localStorage.getItem("wingo91b_live100")==="true",cloudHist:{"30s":[],"1m":[]},cloudReady:{"30s":false,"1m":false},cloudAt:{"30s":0,"1m":0},hist:{"30s":[],"1m":[]},meta:{"30s":null,"1m":null},lastLiveAt:{"30s":0,"1m":0},busy:{"30s":false,"1m":false},clockOffset:0,lastFastPeriod:{"30s":"","1m":""},csvA:null,csvB:null};
 
 function readJsonB(k,f){try{const v=localStorage.getItem(k);return v?JSON.parse(v):f;}catch(_){return f;}}
 function writeJsonB(k,v){try{localStorage.setItem(k,JSON.stringify(v));}catch(_){}}
@@ -628,9 +629,10 @@ function b2DriftCusum(log){
 }
 
 function b2Run(rows,bits,liveOk){
+  const pRows=stateB.live100Mode?rows.slice(-100):rows,pBits=pRows.map(r=>r.number>=5?1:0);
   const mState=readJsonB(B2_META_KEY,{frozenTau:null,log:[],seen:{},variants:{SKIP:{n:0,wins:0},FLIP:{n:0,wins:0},SWITCH:{n:0,wins:0}},pending:{},driftCount:0,bootTf:""});
-  const ingest=b2IngestValidate(rows);
-  if(rows.length<120)return {ingest,p:null,mState,weakSpots:[],gates:{n:0,pass:false,status:"COLLECTING"}};
+  const ingest=b2IngestValidate(pRows);
+  if(pRows.length<(stateB.live100Mode?60:120))return {ingest,p:null,mState,weakSpots:[],gates:{n:0,pass:false,status:"COLLECTING"}};
   if(!mState.frozenTau)mState.frozenTau=b2SelectTau(rows,bits);
   const drift=b2DriftCusum(mState.log);
   const activeTau=drift.drift?Math.max(100,Math.floor(mState.frozenTau/2)):mState.frozenTau;
@@ -673,8 +675,8 @@ function b2Run(rows,bits,liveOk){
   const realIds=new Set(weakSpots.filter(x=>x.real).map(x=>x.id));
 
   // Predict next target strictly from < rows.length (retrained/cached every 50 rounds or new period)
-  const target=String(BigInt(rows[rows.length-1].period)+1n);
-  const {rawP,fn}=b2ModelRaw(rows,bits,rows.length,activeTau,target);
+  const target=String(BigInt(pRows[pRows.length-1].period)+1n);
+  const {rawP,fn}=b2ModelRaw(pRows,pBits,pRows.length,activeTau,target);
   const calP=b2PlattCalibrate(rawP,mState.log);
   const call=calP>=.5?"BIG":"SMALL",calConf=Math.max(calP,1-calP),noSig=calConf<.52;
   const ctxNow={runLen:fn.rl,runType:fn.runType,regime:fn.regime,cal:calConf,gap059:fn.gap059,call};
@@ -791,10 +793,11 @@ function b3ModelsAt(rows,bits,end,tau,targetPeriod){
 }
 
 function b3Run(rows,bits,liveOk){
+  const pRows=stateB.live100Mode?rows.slice(-100):rows,pBits=pRows.map(r=>r.number>=5?1:0);
   const st=readJsonB(B3_STATE_KEY,{weights:Array(7).fill(1/7),cumLL:Array(7).fill(0),ensCumLL:0,frozenTau:200,log:[],seen:{},cache:null});
   if(!Array.isArray(st.weights)||st.weights.length!==7)st.weights=Array(7).fill(1/7);
   if(!Array.isArray(st.cumLL)||st.cumLL.length!==7)st.cumLL=Array(7).fill(0);
-  if(!rows||rows.length<120)return {ready:false,st,weakSpots:[],stats:{n:0,w:0,acc:0,ci:[0,1],net:0,logLoss:.693,ece:0,regretBest:0,regretNull:0,pass:false,demoted:false}};
+  if(!pRows||pRows.length<(stateB.live100Mode?60:120))return {ready:false,st,weakSpots:[],stats:{n:0,w:0,acc:0,ci:[0,1],net:0,logLoss:.693,ece:0,regretBest:0,regretNull:0,pass:false,demoted:false}};
   const all3=readJsonB(LEDGER_B3_KEY,{}),key3=stateB.tf+"_b3",map3=all3[key3]&&typeof all3[key3]==="object"?all3[key3]:{};
   const byP=new Map(rows.map(r=>[r.period,r]));
   for(const [k,e] of Object.entries(map3)){
@@ -820,9 +823,9 @@ function b3Run(rows,bits,liveOk){
     }
   }
   const drift=b2DriftCusum(st.log),activeTau=drift.drift?Math.max(100,Math.floor(st.frozenTau/2)):st.frozenTau;
-  const target=String(BigInt(rows[rows.length-1].period)+1n),cKey=stateB.tf+":"+target+":"+activeTau;
+  const target=String(BigInt(pRows[pRows.length-1].period)+1n),cKey=stateB.tf+":"+target+":"+activeTau+(stateB.live100Mode?"_100":"");
   if(!st.cache||st.cache.key!==cKey){
-    const {probs,fn}=b3ModelsAt(rows,bits,rows.length,activeTau,target);
+    const {probs,fn}=b3ModelsAt(pRows,pBits,pRows.length,activeTau,target);
     let rawP=0;for(let m=0;m<7;m++)rawP+=st.weights[m]*probs[m];
     const calP=b2PlattCalibrate(rawP,st.log);
     st.cache={key:cKey,probs,rawP,calP,fn};
@@ -1007,8 +1010,9 @@ function plShuffleControl(bits,iters){
 }
 
 function plRun(rows,bits,liveOk){
+  const pRows=stateB.live100Mode?rows.slice(-100):rows,pBits=pRows.map(r=>r.number>=5?1:0);
   const st=readJsonB(PL_STATE_KEY,{lastN:0,tf:"",lib:null,shuf:null,live:{},retired:{},cands:{},log:[]});
-  if(!rows||rows.length<120)return {ready:false,st,lib:{rows:[],discPass:0,verPass:0},shuf:{mean:0,p95:0},noSig:true,call:"NO SIGNAL",conf:0.5,suffix:"",matched:null,aux:{parV:0,colV:0},stats:{n:0,w:0,acc:0,ci:[0,1],net:0,p:1,pass:false}};
+  if(!pRows||pRows.length<(stateB.live100Mode?60:120))return {ready:false,st,lib:{rows:[],discPass:0,verPass:0},shuf:{mean:0,p95:0},noSig:true,call:"NO SIGNAL",conf:0.5,suffix:"",matched:null,aux:{parV:0,colV:0},stats:{n:0,w:0,acc:0,ci:[0,1],net:0,p:1,pass:false}};
   const tf=stateB.tf,allP=readJsonB(LEDGER_PL_KEY,{}),keyP=tf+"_pl",mapP=allP[keyP]&&typeof allP[keyP]==="object"?allP[keyP]:{};
   const byP=new Map(rows.map(r=>[r.period,r])),decay=Math.pow(0.5,1/PL_CFG.halfLife);
   for(const [k,e] of Object.entries(mapP)){
@@ -1030,14 +1034,15 @@ function plRun(rows,bits,liveOk){
       }
     }
   }
-  if(!st.lib||st.tf!==tf||Math.abs(rows.length-st.lastN)>=PL_CFG.reDiscoverStep){
-    st.lib=plDiscoverVerify(bits,PL_CFG.minLen,PL_CFG.maxLen);
-    st.shuf=plShuffleControl(bits.slice(-1500),100);
-    const parBits=rows.map(r=>(r.number%2===0)?1:0),colBits=rows.map(r=>(r.number===0||r.number%2===0)?1:0);
+  const plKey=tf+(stateB.live100Mode?"_100":"");
+  if(!st.lib||st.tf!==plKey||Math.abs(pRows.length-st.lastN)>=PL_CFG.reDiscoverStep){
+    st.lib=plDiscoverVerify(pBits,PL_CFG.minLen,PL_CFG.maxLen);
+    st.shuf=plShuffleControl(pBits.slice(-1500),100);
+    const parBits=pRows.map(r=>(r.number%2===0)?1:0),colBits=pRows.map(r=>(r.number===0||r.number%2===0)?1:0);
     st.aux={parV:plDiscoverVerify(parBits,2,5).verPass,colV:plDiscoverVerify(colBits,2,5).verPass};
-    st.lastN=rows.length;st.tf=tf;
+    st.lastN=pRows.length;st.tf=plKey;
   }
-  const suffix=bits.slice(-8).map(b=>b?"B":"S").join("");
+  const suffix=pBits.slice(-8).map(b=>b?"B":"S").join("");
   const valMap=new Map(st.lib.rows.filter(r=>r.validated&&!st.retired[r.pat]).map(r=>[r.pat,r]));
   let matched=null;for(let L=PL_CFG.maxLen;L>=PL_CFG.minLen;L--){const sub=suffix.slice(-L);if(valMap.has(sub)){matched=valMap.get(sub);break;}}
   if(!matched){const cSub=suffix.slice(-4);st.cands[cSub]=(st.cands[cSub]||0)+1;}
@@ -1097,13 +1102,13 @@ function runPLSelfTestUI(){
 
 function renderB(){
   const tf=stateB.tf,rows=(stateB.cloudHist[tf]&&stateB.cloudHist[tf].length)?normAscB(stateB.cloudHist[tf]):(stateB.hist[tf]||[]);
-  const bits=rows.map(r=>r.number>=5?1:0);
-  const p=predictEngineB(rows,bits,rows.length);
+  const bits=rows.map(r=>r.number>=5?1:0),predRows=stateB.live100Mode?rows.slice(-100):rows,predBits=predRows.map(r=>r.number>=5?1:0);
+  const p=predictEngineB(predRows,predBits,predRows.length);
   const m=stateB.meta[tf],liveOk=Boolean((m&&m.stale===false&&m.live===true&&m.signalAllowed===true)||(!m&&stateB.lastLiveAt[tf]&&Date.now()-stateB.lastLiveAt[tf]<25000));
   const ledger=settleEngineB(tf,rows,p,liveOk);
   document.getElementById("feedPillB").textContent=liveOk?"LIVE · FAST":"SYNC";
   document.getElementById("feedPillB").className="b-pill"+(liveOk?" ok":"");
-  document.getElementById("histCountB").textContent="CLOUD · "+rows.length;
+  document.getElementById("histCountB").textContent=(stateB.live100Mode?"LIVE-100 · "+predRows.length+"/"+rows.length:(stateB.cloudReady[tf]?"CLOUD · ":"LIVE · ")+rows.length);
 
   let w=0,l=0,sk=0,cw=0,cn=0;
   for(const e of Object.values(ledger)){if(e.status==="MATCH")w++;else if(e.status==="MISS")l++;else if(e.status==="SKIPPED")sk++;if(typeof e.coinHit==="boolean"){cn++;if(e.coinHit)cw++;}}
@@ -1153,7 +1158,7 @@ function renderB(){
     document.getElementById("heroPredColorB").textContent=noSig?"—":p.baseCol;
     document.getElementById("heroPredParityB").textContent=noSig?"—":(p.exact%2===0?"EVEN":"ODD");
     document.getElementById("modelBreakdownB").textContent="Run-Markov(k="+p.k+"): "+(p.pMk*100).toFixed(1)+"% · Beta-Bernoulli: "+(p.pBeta*100).toFixed(1)+"% · Logistic SGD: "+(p.pLog*100).toFixed(1)+"%";
-    document.getElementById("sigMetaB").textContent=noSig?"NO SIGNAL (posterior within ±3% of 50%).":"Posterior BIG="+(p.pBig*100).toFixed(1)+"% · Regime: "+p.regime+" · History: "+rows.length+" rounds";
+    document.getElementById("sigMetaB").textContent=(noSig?"NO SIGNAL (posterior within ±3% of 50%).":"Posterior BIG="+(p.pBig*100).toFixed(1)+"% · Regime: "+p.regime+" · History: "+rows.length+" rounds")+(stateB.live100Mode?" · LIVE-100 ("+predRows.length+"/"+rows.length+")":"");
   }
   const b2Res=b2Run(rows,bits,liveOk);
   /* b2 UI removed, ledger active */
@@ -1182,6 +1187,8 @@ async function fetchLiveB(tf){
   }catch(_){}finally{stateB.busy[tf]=false;}
 }
 function setTfB(tf){stateB.tf=tf;document.getElementById("t30b").className=(tf==="30s"?"on":"");document.getElementById("t1mb").className=(tf==="1m"?"on":"");fetchCloudB(tf);fetchLiveB(tf);renderB();}
+function syncLive100Btn(){const b=document.getElementById("live100Btn");if(b){b.className="b-btn"+(stateB.live100Mode?" on":"");b.textContent="LIVE 100: "+(stateB.live100Mode?"ON":"OFF");}}
+function toggleLive100B(){stateB.live100Mode=!stateB.live100Mode;try{localStorage.setItem("wingo91b_live100",stateB.live100Mode?"true":"false");}catch(_){}syncLive100Btn();renderB();}
 function syncNoSigBtn(){const btn=document.getElementById("filterBtnB");if(btn){btn.className="b-btn"+(stateB.noSigGate?" on":"");btn.textContent="NO-SIG GATE: "+(stateB.noSigGate?"ON":"OFF");}}
 function toggleNoSigB(){stateB.noSigGate=!stateB.noSigGate;try{localStorage.setItem("wingo91b_nosig",String(stateB.noSigGate));}catch(_){}syncNoSigBtn();renderB();}
 function copyReportB(){
@@ -1200,7 +1207,7 @@ function copyReportB(){
 function toggleThemeB(){const d=!document.body.classList.contains("b-dark");document.body.classList.toggle("b-dark",d);document.getElementById("themeBtn").textContent=d?"LIGHT":"DARK";}
 function resetB(){const all=readJsonB(LEDGER_B_KEY,{});all[stateB.tf+"_b"]={};writeJsonB(LEDGER_B_KEY,all);renderB();}
 function tickB(){const sec=stateB.tf==="1m"?60:30,rem=sec-((Math.floor(Date.now()/1000))%sec);document.getElementById("timerB").textContent=rem+"s";if(rem===sec||rem===sec-1)fetchLiveB(stateB.tf);}
-function initB(){syncNoSigBtn();fetchCloudB("30s");fetchLiveB("30s");renderB();setInterval(tickB,1000);setInterval(()=>fetchLiveB(stateB.tf),12000);}
+function initB(){syncNoSigBtn();syncLive100Btn();fetchCloudB("30s");fetchLiveB("30s");renderB();setInterval(tickB,1000);setInterval(()=>fetchLiveB(stateB.tf),12000);}
 initB();
 </script>
 </body>

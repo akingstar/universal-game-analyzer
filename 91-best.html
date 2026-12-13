@@ -1351,7 +1351,8 @@ function render(){
   if(!state.btCache||state.btCache.key!==btKey)state.btCache={key:btKey,audit:buildWalkForwardAudit(rows,bits,200)};
   const rawAudit=state.btCache.audit,audit=state.reverse?reverseAudit(rawAudit):rawAudit,win200=audit.windows[audit.windows.length-1];
   if(!state.bt7030||state.bt7030.key!==btKey)state.bt7030={key:btKey,res:run7030Backtest(rows,bits)};
-  const bt7030=state.bt7030.res;
+  const rawBt7030=state.bt7030.res;
+  const bt7030=(state.reverse&&rawBt7030&&rawBt7030.ready)?(()=>{const rowsRev=rawBt7030.rows.map(r=>{const acc=1-r.acc,diff=acc-.50;return {...r,acc,diff,verdict:diff>=.035?"EDGE":"NO EDGE"};});const anyEdge=rowsRev.some(r=>r.diff>=.035);return {...rawBt7030,rows:rowsRev,anyEdge,summary:rowsRev.map(r=>r.name+": "+(r.acc*100).toFixed(1)+"% ("+r.verdict+")").join(" · "),verdict:anyEdge?"Edge detected on 70/30 split ("+rawBt7030.trainN+"/"+rawBt7030.testN+") [REV]":"Result random hai, accuracy ~50% hi rahegi."};})():rawBt7030;
   const adaptiveHasEvidence=Boolean(mem.rounds>=40||(win200&&win200.n>=40&&win200.adaptiveBS>=win200.flatBS));
   const adaptiveRaw=predictAt(rows,bits,rows.length,mem,true),flatRaw=predictAt(rows,bits,rows.length,mem,false);
   const existingLedger=settlePendingOnly({...(readJson(LEDGER_KEY,{})[mKey]||{})},rows);

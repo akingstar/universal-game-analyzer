@@ -453,7 +453,7 @@ async function reset91(){
   const track=state.predSync[key]||(state.predSync[key]={busy:false,signature:"",status:"LOCAL",error:"",lastAttempt:0});
   track.resetting=true;track.resetFailed=false;track.signature="";track.status="RESETTING";track.error="";
   while(track.busy)await new Promise(resolve=>setTimeout(resolve,100));
-  l[key]={};c[key]={};writeJson(LEDGER_KEY,l);writeJson(COLOR_LEDGER_KEY,c);
+  l[key]={};c[key]={};writeJson(LEDGER_KEY,l);writeJson(COLOR_LEDGER_KEY,c);try{localStorage.removeItem(SHADOW_KEY);}catch(_){}
   state.history[state.tf]=[];writeJson(HIST_KEY,state.history);
   try{const hh=readJson(HONEST_KEY,{});delete hh[key];writeJson(HONEST_KEY,hh);}catch(_){}
   state.btCache=null;
@@ -1477,11 +1477,57 @@ function evaluatePromotionGate(st,totalCands){
   const pass=Boolean(!demoted&&n>=300&&ci[0]>.5263&&acc>coinAcc&&adjP<.05&&net19>0);
   return {n,w,acc,ci,coinAcc,adjP,net19,demoted,pass,status:demoted?"DEMOTED (<50%/100)":(pass?"PROMOTED":"LOCKED ("+n+"/300)")};
 }
+function bootstrapShadowFromHistory(rows,bits,sh){
+  if(!rows||rows.length<120)return;
+  const subRows=rows.slice(-650),subBits=bits.slice(-650),n=subRows.length;
+  const evalN=Math.min(300,Math.floor(n*0.50)),split=n-evalN;
+  const mem=emptyMem(),callCache=new Array(n);
+  for(let i=5;i<n;i++)callCache[i]=Array.from({length:N_STRAT},(_,id)=>stratCallAt(subRows,subBits,i,id));
+  const learnStep=(i)=>{
+    for(let id=0;id<N_STRAT;id++){const hit=callCache[i][id]===subBits[i];if(hit)mem.hits[id]++;else mem.misses[id]++;const q=mem.recent[id];q.push(hit?1:0);if(q.length>200)q.shift();}
+    mem.rounds++;
+  };
+  for(let i=5;i<Math.min(60,split);i++)learnStep(i);
+  for(let i=Math.min(60,split);i<split;i++){
+    const ep=predictAt(subRows,subBits,i,mem,true,callCache);
+    if(ep){
+      const ctx=extractPreContext(subRows,subBits,i,subRows[i].period,ep,state.tf);
+      if(ctx){const actSize=sizeOf(subRows[i].number),hit=ctx.call===actSize,coinHit=(Math.random()<0.5?"BIG":"SMALL")===actSize;sh.log.push({...ctx,actual:subRows[i].number,actualSize:actSize,hit,coinHit,ts:Date.now()});sh.seen[state.tf+":"+subRows[i].period]=1;}
+    }
+    learnStep(i);
+  }
+  let realIds=new Set();
+  for(let i=split;i<n;i++){
+    if((i-split)%25===0){const spots=detectWeakSpots(sh.log);realIds=new Set(spots.filter(x=>x.real).map(x=>x.id));}
+    const ep=predictAt(subRows,subBits,i,mem,true,callCache);
+    if(ep){
+      const ctx=extractPreContext(subRows,subBits,i,subRows[i].period,ep,state.tf);
+      if(ctx){
+        const mk=streakMarkovAt(subBits,i),swCall=callCache[i][4]?"BIG":"SMALL";
+        const actSize=sizeOf(subRows[i].number),hit=ctx.call===actSize,coinHit=(Math.random()<0.5?"BIG":"SMALL")===actSize;
+        const matchedReal=WEAK_CONDITIONS.filter(c=>realIds.has(c.id)&&c.test(ctx)).map(c=>c.id);
+        sh.log.push({...ctx,actual:subRows[i].number,actualSize:actSize,hit,coinHit,ts:Date.now()});
+        sh.seen[state.tf+":"+subRows[i].period]=1;
+        const recVar=(vName,vCall)=>{const v=sh.variants[vName],vh=vCall===actSize;v.n++;if(vh)v.wins++;v.coinN++;if(coinHit)v.coinWins++;v.trail100.push(vh?1:0);if(v.trail100.length>100)v.trail100.shift();};
+        recVar("MARKOV",mk.call);
+        if(matchedReal.length){
+          recVar("FLIP",ctx.call==="BIG"?"SMALL":"BIG");
+          recVar("SWITCH",swCall);
+          const vSk=sh.variants.SKIP;vSk.n++;if(!hit)vSk.wins++;vSk.coinN++;if(coinHit)vSk.coinWins++;vSk.trail100.push(!hit?1:0);if(vSk.trail100.length>100)vSk.trail100.shift();
+        }
+      }
+    }
+    learnStep(i);
+  }
+  if(sh.log.length>2000)sh.log=sh.log.slice(-2000);
+  sh.bootstrapped=state.tf+":"+rows[rows.length-1].period;
+}
 function updateShadowLearning(rows,bits,p,ledger){
   const sh=readJson(SHADOW_KEY,{log:[],seen:{},variants:{SKIP:{n:0,wins:0,coinN:0,coinWins:0,trail100:[]},FLIP:{n:0,wins:0,coinN:0,coinWins:0,trail100:[]},SWITCH:{n:0,wins:0,coinN:0,coinWins:0,trail100:[]},MARKOV:{n:0,wins:0,coinN:0,coinWins:0,trail100:[]}},pending:{}});
   if(!Array.isArray(sh.log))sh.log=[];
   if(!sh.seen)sh.seen={};
   if(!sh.pending)sh.pending={};
+  if(!sh.bootstrapped&&sh.log.length<120&&rows.length>=120)bootstrapShadowFromHistory(rows,bits,sh);
   const byP=new Map(rows.map(r=>[r.period,r]));
   const spots=detectWeakSpots(sh.log),realIds=new Set(spots.filter(x=>x.real).map(x=>x.id));
   if(p&&rows.length>=5){

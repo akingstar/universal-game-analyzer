@@ -255,7 +255,7 @@ body{margin:0;background:var(--b-bg);color:var(--b-ink);font-family:var(--b-sans
           </table>
         </div>
         <div class="b-actions" style="margin-bottom:8px">
-          <button class="b-btn" onclick="runB3ValidationUI()">RUN B3 VALIDATION SUITE</button>
+          <button class="b-btn" onclick="runB3ValidationUI()">RUN SELF-TEST</button>
         </div>
         <div id="b3ValBox" class="b-meta" style="margin-bottom:6px">Validation Suite: click button to run (500-round sim, +control, 100x shuffle, leakage, render ms).</div>
         <div id="b3FinalLine" class="b-meta"><b>B3 Final:</b> Not proven (shadow only)</div>
@@ -416,16 +416,16 @@ function loadCsvCompare(){
   if(fb&&fb.files[0]){const r=new FileReader();r.onload=()=>{stateB.csvB=parseCsvText(r.result);renderCompare();};r.readAsText(fb.files[0]);}
 }
 function readAllA(){
-  if(stateB.csvA)return stateB.csvA;
-  const all=readJsonB(LEDGER_A_KEY,{}),out=[];
-  for(const [k,m] of Object.entries(all)){if(m&&typeof m==="object"&&!k.includes("_reverse")){const fd=k.startsWith("1m")?"1m":"30s";for(const e of Object.values(m))if(e&&e.period)out.push({...e,feed:e.feed||fd});}}
-  return out;
+  if(stateB.csvA)return {rows:stateB.csvA,keys:["CSV"]};
+  const all=readJsonB(LEDGER_A_KEY,{}),keys=Object.keys(all||{}),byKey=new Map();
+  for(const k of keys){const m=all[k];if(!m||typeof m!=="object")continue;const fd=k.startsWith("1m")?"1m":"30s",isRev=k.includes("_reverse");for(const e of Object.values(m)){if(!e||!e.period)continue;const pk=(e.feed||fd)+":"+e.period;if(!byKey.has(pk)||!isRev)byKey.set(pk,{...e,feed:e.feed||fd});}}
+  return {rows:[...byKey.values()],keys};
 }
 function readAllB(){
   if(stateB.csvB)return stateB.csvB;
-  const all=readJsonB(LEDGER_B_KEY,{}),out=[];
-  for(const [k,m] of Object.entries(all)){if(m&&typeof m==="object"){const fd=k.startsWith("1m")?"1m":"30s";for(const e of Object.values(m))if(e&&e.period)out.push({...e,feed:e.feed||fd});}}
-  return out;
+  const all=readJsonB(LEDGER_B_KEY,{}),byKey=new Map();
+  for(const [k,m] of Object.entries(all)){if(m&&typeof m==="object"){const fd=k.startsWith("1m")?"1m":"30s";for(const e of Object.values(m))if(e&&e.period)byKey.set((e.feed||fd)+":"+e.period,{...e,feed:e.feed||fd});}}
+  return [...byKey.values()];
 }
 function comparePairSlice(pairs,label){
   let n=0,wA=0,wB=0,b=0,c=0,agree=0,agW=0,disN=0,disWA=0,disWB=0,cAN=0,cAW=0,cBN=0,cBW=0;
@@ -441,51 +441,30 @@ function comparePairSlice(pairs,label){
   return {label,n,wA,wB,accA,accB,netA,netB,agreePct:n?agree/n:0,agreeAcc:agree?agW/agree:0,disN,disAccA:disN?disWA/disN:0,disAccB:disN?disWB/disN:0,pMc,coinA:cAN?cAW/cAN:0,coinB:cBN?cBW/cBN:0,b,c};
 }
 function renderCompare(){
-  const listA=readAllA(),listB=readAllB();
+  const aInfo=readAllA(),listA=aInfo.rows,listB=readAllB();
   const mapA=new Map(listA.map(e=>[(e.feed||"30s")+":"+e.period,e]));
   const playedPairs=[],skipPairs=[];
-  for(const eb of listB){
-    const key=(eb.feed||"30s")+":"+eb.period,ea=mapA.get(key);
-    if(!ea)continue;
-    if((ea.status==="MATCH"||ea.status==="MISS")&&(eb.status==="MATCH"||eb.status==="MISS"))playedPairs.push({a:ea,b:eb});
-    else if(ea.status==="SKIPPED"&&eb.status==="SKIPPED"&&ea.shadowSettled&&eb.shadowSettled)skipPairs.push({a:ea,b:eb});
-  }
-  const allSt=comparePairSlice(playedPairs,"All Paired");
-  const st30=comparePairSlice(playedPairs.filter(x=>(x.a.feed||"30s")==="30s"),"WinGo 30s");
-  const st1m=comparePairSlice(playedPairs.filter(x=>x.a.feed==="1m"),"WinGo 1m");
-  const rowsEl=document.getElementById("compareRows"),sumEl=document.getElementById("compareSummary"),brkEl=document.getElementById("compareBreakdown"),pill=document.getElementById("cmpPill");
-  if(!rowsEl)return;
+  for(const eb of listB){const key=(eb.feed||"30s")+":"+eb.period,ea=mapA.get(key);if(!ea)continue;if((ea.status==="MATCH"||ea.status==="MISS")&&(eb.status==="MATCH"||eb.status==="MISS"))playedPairs.push({a:ea,b:eb});else if(ea.status==="SKIPPED"&&eb.status==="SKIPPED"&&ea.shadowSettled&&eb.shadowSettled)skipPairs.push({a:ea,b:eb});}
+  const allB2=readJsonB(LEDGER_B2_KEY,{}),listB2=[];for(const [k,m] of Object.entries(allB2))if(m&&typeof m==="object"){const fd=k.startsWith("1m")?"1m":"30s";for(const e of Object.values(m))if(e&&e.period)listB2.push({...e,feed:e.feed||fd});}
+  const allB3=readJsonB(LEDGER_B3_KEY,{}),listB3=[];for(const [k,m] of Object.entries(allB3))if(m&&typeof m==="object"){const fd=k.startsWith("1m")?"1m":"30s";for(const e of Object.values(m))if(e&&e.period)listB3.push({...e,feed:e.feed||fd});}
+  const statOf=(arr,tf)=>{const sub=arr.filter(e=>(e.status==="MATCH"||e.status==="MISS")&&(!tf||(e.feed||"30s")===tf)),n=sub.length,w=sub.filter(e=>e.status==="MATCH").length;return {n,w,acc:n?w/n:0,net:w*0.9-(n-w)};};
+  const stEl=document.getElementById("cmpLedgerStatus");
+  if(stEl)stEl.textContent=(listA.length?("A ledger: "+listA.length+" entries (keys: "+(aInfo.keys.join(",")||"none")+")"):"A ledger nahi mila: 91-best.html isi browser me kholkar chalao")+", B1: "+listB.length+", B2: "+listB2.length+", B3: "+listB3.length;
+  const allSt=comparePairSlice(playedPairs,"All Paired"),st30=comparePairSlice(playedPairs.filter(x=>(x.a.feed||"30s")==="30s"),"WinGo 30s"),st1m=comparePairSlice(playedPairs.filter(x=>x.a.feed==="1m"),"WinGo 1m");
+  const rowsEl=document.getElementById("compareRows"),sumEl=document.getElementById("compareSummary"),brkEl=document.getElementById("compareBreakdown"),pill=document.getElementById("cmpPill");if(!rowsEl)return;
   const pc=x=>(x*100).toFixed(1)+"%";
-  const allB2=readJsonB(LEDGER_B2_KEY,{}),b2Map=new Map();
-  for(const [k,m] of Object.entries(allB2))if(m&&typeof m==="object")for(const e of Object.values(m))if(e&&(e.status==="MATCH"||e.status==="MISS"))b2Map.set((e.feed||"30s")+":"+e.period,e);
-  const b2Stats=(subPairs)=>{let bn=0,bw=0;for(const x of subPairs){const e2=b2Map.get((x.a.feed||"30s")+":"+x.a.period);if(e2){bn++;if(e2.status==="MATCH")bw++;}}return {n:bn,acc:bn?bw/bn:0,net:bw*0.9-(bn-bw)};};
-  const b2All=b2Stats(playedPairs),b230=b2Stats(playedPairs.filter(x=>(x.a.feed||"30s")==="30s")),b21m=b2Stats(playedPairs.filter(x=>x.a.feed==="1m"));
-  const allB3=readJsonB(LEDGER_B3_KEY,{}),b3Map=new Map();
-  for(const [k,m] of Object.entries(allB3))if(m&&typeof m==="object")for(const e of Object.values(m))if(e&&(e.status==="MATCH"||e.status==="MISS"))b3Map.set((e.feed||"30s")+":"+e.period,e);
-  const b3Stats=(subPairs)=>{let bn=0,bw=0;for(const x of subPairs){const e3=b3Map.get((x.a.feed||"30s")+":"+x.a.period);if(e3){bn++;if(e3.status==="MATCH")bw++;}}return {n:bn,acc:bn?bw/bn:0,net:bw*0.9-(bn-bw)};};
-  const b3All=b3Stats(playedPairs),b330=b3Stats(playedPairs.filter(x=>(x.a.feed||"30s")==="30s")),b31m=b3Stats(playedPairs.filter(x=>x.a.feed==="1m"));
-  rowsEl.innerHTML=[[allSt,b2All,b3All],[st30,b230,b330],[st1m,b21m,b31m]].map(([s,b2s,b3s])=>'<tr><td>'+s.label+'</td><td>'+s.n+'/'+s.n+'/'+b2s.n+'/'+b3s.n+'</td><td>'+pc(s.accA)+'</td><td>'+pc(s.accB)+'</td><td>'+pc(b2s.acc)+'</td><td>'+pc(b3s.acc)+'</td><td>'+(b3s.net>=0?"+":"")+b3s.net.toFixed(1)+'u</td><td>'+pc(s.agreePct)+'</td><td>'+Math.min(1,s.pMc*3).toFixed(3)+'</td></tr>').join("");
+  rowsEl.innerHTML=[["All",null,allSt],["WinGo 30s","30s",st30],["WinGo 1m","1m",st1m]].map(([lbl,tf,s])=>{
+    const sa=statOf(listA,tf),sb1=statOf(listB,tf),sb3=statOf(listB3,tf);
+    return '<tr><td>'+lbl+'</td><td>'+sa.n+'/'+sb1.n+'/'+sb3.n+'</td><td>'+pc(sa.acc)+'</td><td>'+pc(sb1.acc)+'</td><td>'+pc(sb3.acc)+'</td><td>'+(sb3.net>=0?"+":"")+sb3.net.toFixed(1)+'u</td><td>'+pc(s.agreePct)+'</td><td>'+Math.min(1,s.pMc*3).toFixed(3)+'</td></tr>';
+  }).join("");
   const ciA=wilsonCI_B(allSt.wA,allSt.n,1.96),ciB=wilsonCI_B(allSt.wB,allSt.n,1.96);
   let verdict="Unreliable, sample kam hai ("+allSt.n+"/300)";
-  if(allSt.n>=300){
-    const aWins=allSt.accA>allSt.accB&&allSt.pMc<.05&&ciA[0]>.5263&&allSt.accA>allSt.coinA;
-    const bWins=allSt.accB>allSt.accA&&allSt.pMc<.05&&ciB[0]>.5263&&allSt.accB>allSt.coinB;
-    verdict=aWins?"Winner: Engine A (p="+allSt.pMc.toFixed(4)+")":(bWins?"Winner: Engine B (p="+allSt.pMc.toFixed(4)+")":"Koi engine proven behtar nahi. Fark noise hai.");
-  }
+  if(allSt.n>=300){const aW=allSt.accA>allSt.accB&&allSt.pMc<.05&&ciA[0]>.5263&&allSt.accA>allSt.coinA,bW=allSt.accB>allSt.accA&&allSt.pMc<.05&&ciB[0]>.5263&&allSt.accB>allSt.coinB;verdict=aW?"Winner: Engine A (p="+allSt.pMc.toFixed(4)+")":(bW?"Winner: Engine B (p="+allSt.pMc.toFixed(4)+")":"Koi engine proven behtar nahi. Fark noise hai.");}
   if(pill){pill.textContent=allSt.n<300?("LOW N ("+allSt.n+"/300)"):verdict.startsWith("Winner")?"WINNER":"NO DIFF";pill.className="b-pill"+(verdict.startsWith("Winner")?" ok":"");}
-  if(sumEl)sumEl.innerHTML="<b>Verdict:</b> "+verdict+" · <b>Coin-Flip:</b> A "+pc(allSt.coinA)+" vs B "+pc(allSt.coinB)+" · <b>When Agree:</b> "+pc(allSt.agreeAcc)+" · <b>When Disagree ("+allSt.disN+"):</b> A "+pc(allSt.disAccA)+" vs B "+pc(allSt.disAccB);
+  if(sumEl)sumEl.innerHTML="<b>Verdict:</b> "+verdict+" · <b>Paired N:</b> "+allSt.n+" · <b>When Agree:</b> "+pc(allSt.agreeAcc)+" · <b>When Disagree ("+allSt.disN+"):</b> A "+pc(allSt.disAccA)+" vs B "+pc(allSt.disAccB);
   const skA=skipPairs.filter(x=>x.a.shadowHit).length,skB=skipPairs.filter(x=>x.b.shadowHit).length;
-  // Descriptive regime & hour breakdown
-  const byReg={},byHr={};
-  for(const p of playedPairs){
-    const rg=p.b.regime||"MIXED";(byReg[rg]=byReg[rg]||{n:0,a:0,b:0});byReg[rg].n++;if(p.a.status==="MATCH")byReg[rg].a++;if(p.b.status==="MATCH")byReg[rg].b++;
-    const hr=p.b.ts?new Date(p.b.ts).getHours():null;if(hr!==null){(byHr[hr]=byHr[hr]||{n:0,a:0,b:0});byHr[hr].n++;if(p.a.status==="MATCH")byHr[hr].a++;if(p.b.status==="MATCH")byHr[hr].b++;}
-  }
-  const regTxt=Object.entries(byReg).map(([k,v])=>k+": A "+pc(v.a/v.n)+" vs B "+pc(v.b/v.n)+" ("+v.n+")").join(" · ")||"—";
-  const hrTxt=Object.entries(byHr).slice(0,6).map(([k,v])=>k+"h: "+pc(v.a/v.n)+"/"+pc(v.b/v.n)+"("+v.n+")").join(" · ")||"—";
-  if(brkEl)brkEl.innerHTML="<b>Shadow Skipped Paired ("+skipPairs.length+"):</b> A "+(skipPairs.length?pc(skA/skipPairs.length):"—")+" vs B "+(skipPairs.length?pc(skB/skipPairs.length):"—")+"<br><b>Regime (descriptive):</b> "+regTxt+"<br><b>Hour (descriptive):</b> "+hrTxt;
+  if(brkEl)brkEl.textContent="Shadow Skipped Paired ("+skipPairs.length+"): A "+(skipPairs.length?(skA*100/skipPairs.length).toFixed(1)+"%":"—")+" vs B "+(skipPairs.length?(skB*100/skipPairs.length).toFixed(1)+"%":"—");
 }
-
 function exportCsvB(){
   const all=readJsonB(LEDGER_B_KEY,{}),rows=["period,call,actual,status,shadowHit,coinCall,coinHit,lean,regime,strategy,timestamp,feed"];
   const esc=v=>'"'+String(v==null?"":v).replace(/"/g,'""')+'"';
@@ -607,19 +586,17 @@ function b2SelectTau(rows,bits){
   return bestTau;
 }
 
+const K_PLATT_SHRINK=100;
 function b2PlattCalibrate(rawP,log){
-  // Fit simple Platt scaling (a*logit(p)+b) on past settled B2 log only
-  if(!log||log.length<40)return rawP;
-  let a=1,b=0;const clip=v=>Math.max(.02,Math.min(.98,v));
-  const sub=log.slice(-300);
-  for(let it=0;it<8;it++){
-    for(const e of sub){
-      const x=Math.log(clip(e.rawP)/(1-clip(e.rawP))),pr=1/(1+Math.exp(-Math.max(-8,Math.min(8,a*x+b)))),err=(e.actualSize==="BIG"?1:0)-pr;
-      a+=0.01*(err*x-0.01*(a-1));b+=0.01*(err-0.01*b);
-    }
+  const n=log?log.length:0;let platt=rawP;
+  if(n>=40){
+    let a=1,b=0;const clip=v=>Math.max(.02,Math.min(.98,v)),sub=log.slice(-300);
+    for(let it=0;it<8;it++){for(const e of sub){const x=Math.log(clip(e.rawP)/(1-clip(e.rawP))),pr=1/(1+Math.exp(-Math.max(-8,Math.min(8,a*x+b)))),err=(e.actualSize==="BIG"?1:0)-pr;a+=0.01*(err*x-0.01*(a-1));b+=0.01*(err-0.01*b);}}
+    const xn=Math.log(clip(rawP)/(1-clip(rawP)));platt=1/(1+Math.exp(-Math.max(-8,Math.min(8,a*xn+b))));
   }
-  const xn=Math.log(clip(rawP)/(1-clip(rawP)));
-  return 1/(1+Math.exp(-Math.max(-8,Math.min(8,a*xn+b))));
+  let calP=0.5+(platt-0.5)*(n/(n+K_PLATT_SHRINK));
+  if(n<200)calP=Math.max(0.48,Math.min(0.52,calP));
+  return calP;
 }
 
 function b2DriftCusum(log){
@@ -734,7 +711,7 @@ function renderB2Report(b2){
 const LEDGER_B3_KEY="wingo91_ledger_b3_v1";
 const B3_STATE_KEY="wingo91_b3_state_v1";
 const B3_CFG={tauGrid:[100,200,400,800],eta:0.12,lr:0.04,l2:0.001,cusumK:0.02,cusumH:2.5,noSigCut:0.52,weakMinN:40,promoMinN:500,demoteN:100,demoteCut:0.50,retrainStep:50};
-const TUNING_COUNT_B3=12;
+const TUNING_COUNT_B3=13;
 const B3_MODEL_NAMES=["RunMk","OrdMk","Beta","LogSGD","Stumps","Digit10","Null50"];
 const B3_IDX={SUM10:16,SUM20:17,FLIP20:20,PARITY:25};
 
@@ -788,7 +765,7 @@ function b3ModelsAt(rows,bits,end,tau,targetPeriod){
   const p4=1/(1+Math.exp(-Math.max(-8,Math.min(8,zn))));
   const scn=stumps(fn,lastB);let stSum=0,stWt=0;
   for(let s=0;s<6;s++){const acc=sh[s]/stTot[s],wt=Math.max(0,acc-.5);stSum+=scn[s]*wt;stWt+=wt;}
-  const p5=stWt?stSum/stWt:0.5;
+  const p5Raw=stWt?stSum/stWt:0.5,p5=0.5+(p5Raw-0.5)*0.25;
   const prevD=rows[end-1].number;let dB=1,dTot=2;
   for(let i=Math.max(1,end-350);i<end;i++)if(rows[i-1].number===prevD){dTot++;if(bits[i])dB++;}
   return {probs:[p1,p2,p3,p4,p5,dB/dTot,0.5],fn};
@@ -832,7 +809,8 @@ function b3Run(rows,bits,liveOk){
     st.cache={key:cKey,probs,rawP,calP,fn};
   }
   const {probs,rawP,calP,fn}=st.cache;
-  const call=calP>=.5?"BIG":"SMALL",calConf=Math.max(calP,1-calP),noSig=calConf<B3_CFG.noSigCut;
+  const prevN=st.log.length,prevLL=prevN?(st.ensCumLL/prevN):0.693;
+  const call=calP>=.5?"BIG":"SMALL",calConf=Math.max(calP,1-calP),worseCoin=(prevN>=20&&prevLL>0.693),noSig=worseCoin||(calConf<B3_CFG.noSigCut);
   const nullDom=st.weights.indexOf(Math.max(...st.weights))===6;
   const midLog=Math.floor(st.log.length/2),discLog=st.log.slice(0,midLog),verLog=st.log.slice(midLog);
   const weakSpots=B2_WEAK_CONDS.map((c,ci)=>{
@@ -859,7 +837,7 @@ function b3Run(rows,bits,liveOk){
   },0):0;
   const t100=st.log.slice(-100),demoted=t100.length>=100&&(t100.filter(x=>x.hit).length/100)<B3_CFG.demoteCut;
   const pass=!demoted&&!nullDom&&n>=B3_CFG.promoMinN&&ci[0]>.5263&&logLoss<.693&&ece<.05&&net>0;
-  return {ready:true,st,call,calConf,noSig,nullDom,drift,weakSpots,stats:{n,w,acc,ci,net,logLoss,ece,regretBest:logLoss-bestSingleLL,regretNull:logLoss-nullLL,pass,demoted}};
+  return {ready:true,st,call,calConf,noSig,worseCoin,nullDom,drift,weakSpots,stats:{n,w,acc,ci,net,logLoss,ece,regretBest:logLoss-bestSingleLL,regretNull:logLoss-nullLL,pass,demoted}};
 }
 
 function runB3ValidationSuite(rows,bits){
@@ -909,24 +887,38 @@ function runB3ValidationUI(){
   }catch(err){document.getElementById("b3ErrLine").textContent="Validation error: "+err.message;}
 }
 
+function renderRealityChart(log){
+  const box=document.getElementById("realityChart"),pill=document.getElementById("realNetPill");if(!box)return;
+  if(!log||!log.length){box.innerHTML='<div class="b-meta">Waiting for B3 played rounds...</div>';if(pill)pill.textContent="0.0u";return;}
+  let cum=0;const pts=[0];for(const e of log){cum+=(e.hit?0.9:-1.0);pts.push(cum);}
+  if(pill){pill.textContent=(cum>=0?"+":"")+cum.toFixed(1)+"u";pill.className="b-pill";}
+  const W=340,H=96,pad=10,n=pts.length-1;let mn=Math.min(0,-0.05*n,...pts),mx=Math.max(0.5,...pts);if(mx-mn<1){mn-=0.5;mx+=0.5;}
+  const sx=i=>pad+(i/Math.max(1,n))*(W-2*pad),sy=v=>H-pad-((v-mn)/(mx-mn))*(H-2*pad);
+  const path=pts.map((v,i)=>(i===0?"M":"L")+sx(i).toFixed(1)+","+sy(v).toFixed(1)).join(" "),y0=sy(0).toFixed(1),yExp=sy(-0.05*n).toFixed(1);
+  box.innerHTML='<svg viewBox="0 0 '+W+' '+H+'" style="width:100%;max-width:460px;height:96px;display:block"><line x1="'+pad+'" y1="'+y0+'" x2="'+(W-pad)+'" y2="'+y0+'" stroke="#cbd5e1" stroke-width="1"/><line x1="'+pad+'" y1="'+y0+'" x2="'+(W-pad)+'" y2="'+yExp+'" stroke="#94a3b8" stroke-width="1.5" stroke-dasharray="4 3"/><path d="'+path+'" fill="none" stroke="#2563eb" stroke-width="2"/></svg>';
+}
 function renderB3(b3){
   const el=id=>document.getElementById(id);if(!b3||!b3.ready)return;const st=b3.stats;
+  const canUncap=st.n>=300&&st.ece<0.03,dispConf=canUncap?b3.calConf:Math.min(0.55,b3.calConf);
+  const bkt=b3.st.log.filter(x=>{const c=Math.max(x.calP,1-x.calP),lo=dispConf<.52?.50:dispConf<.55?.52:dispConf<.60?.55:.60,hi=dispConf<.52?.52:dispConf<.55?.55:dispConf<.60?.60:1.01;return c>=lo&&c<hi;});
+  const bktTxt=bkt.length?("is bucket me pichle "+bkt.length+" me "+(bkt.filter(x=>x.hit).length*100/bkt.length).toFixed(1)+"%"):"bucket N=0";
   el("b3CallVal").textContent=b3.noSig?"NO SIGNAL":b3.call;el("b3CallVal").className="b-val "+(b3.noSig?"wait":(b3.call==="BIG"?"bigc":"smallc"));
-  el("b3CalVal").textContent=(b3.calConf*100).toFixed(1)+"%";
+  el("b3CalVal").textContent=(dispConf*100).toFixed(1)+"% ("+bktTxt+")";
   el("b3LossVal").textContent=st.n?(st.logLoss.toFixed(3)+"/"+st.ece.toFixed(3)):"—";
   el("b3RegretVal").textContent=st.n?((st.regretNull>=0?"+":"")+st.regretNull.toFixed(3)):"—";
   el("b3WeightsBox").textContent="Hedge Weights: "+b3.st.weights.map((w,i)=>B3_MODEL_NAMES[i]+" "+(w*100).toFixed(1)+"%").join(" · ")+(b3.nullDom?" [Null model leading — koi model baseline se behtar nahi]":"");
   el("b3WeakRows").innerHTML=b3.weakSpots.map(w=>'<tr><td>'+w.label+'</td><td>'+w.n+'</td><td>'+(w.n?(w.lr*100).toFixed(1)+"%":"—")+'</td><td>'+(w.n>=10?w.holmP.toFixed(3):"—")+'</td><td>'+(w.vN?(w.vAcc*100).toFixed(1)+"% ("+w.vN+")":"—")+'</td><td>'+w.verdict+'</td></tr>').join("");
   el("b3GatePill").textContent=st.pass?"PROMOTED":"SHADOW ESTIMATE";el("b3GatePill").className="b-pill"+(st.pass?" ok":"");
-  el("b3StatusBanner").textContent=st.pass?"B3 Gate Passed (500+ unseen, CI>52.6%, LogLoss<0.693)":"No proven edge. Shadow only. (Frozen config, Tuning #"+TUNING_COUNT_B3+")";
+  el("b3StatusBanner").textContent=b3.worseCoin?"LogLoss > 0.693 (coin-flip se kharab) — automatic NO SIGNAL":(st.pass?"B3 Gate Passed":"NO PROVEN EDGE. Ye sirf shadow estimate hai, bet lagane ka signal nahi. (Tuning #"+TUNING_COUNT_B3+")");
   const verd=st.pass?"Edge proven":(st.n>=500?"Random":"Not proven");
   el("b3FinalLine").innerHTML="<b>B3 Final:</b> "+verd+" (N="+st.n+"/500, @1.9x "+(st.net>=0?"+":"")+st.net.toFixed(1)+"u).";
   const pct=Math.min(100,Math.round((st.n/500)*100));
-  el("b3VerdictLine").textContent=verd+(st.pass?" (Gate Passed)":" (Shadow Only)");
-  el("b3VerdictCall").textContent=b3.noSig?"NO SIGNAL":(b3.call+" · "+(b3.calConf*100).toFixed(1)+"%");
-  el("b3VerdictCall").className="b-pill"+(b3.noSig?"":" ok");
+  el("b3VerdictLine").textContent=st.pass?"Edge proven (Gate Passed)":"NO PROVEN EDGE. Ye sirf shadow estimate hai, bet lagane ka signal nahi.";
+  el("b3VerdictCall").textContent=b3.noSig?"NO SIGNAL":(b3.call+" · "+(dispConf*100).toFixed(1)+"%");
+  el("b3VerdictCall").style.cssText=st.pass?"":"opacity:0.55;color:var(--b-muted)";
   el("b3ProgFill").style.width=pct+"%";el("b3ProgTxt").textContent=st.n+" / 500 played rounds ("+pct+"%)";
-  el("b3VerdictStats").textContent="B3 Played: "+(st.n?(st.acc*100).toFixed(1)+"%":"—")+" · Coin-Flip: 50.0% · Breakeven: 52.6%";
+  el("b3VerdictStats").textContent="B3 Played: "+(st.n?(st.acc*100).toFixed(1)+"%":"—")+" · Coin-Flip: 50.0% · Breakeven: 52.6% · "+bktTxt;
+  renderRealityChart(b3.st.log);
 }
 
 function renderB(){
@@ -963,7 +955,8 @@ function renderB(){
     document.getElementById("nextPeriodB").textContent=String(BigInt(last.period)+1n);
     document.getElementById("recentDotsB").innerHTML=rows.slice(-30).map(r=>'<span class="b-cell '+(r.number>=5?'big':'small')+'" title="'+r.period+'">'+r.number+'</span>').join("");
     let html="";const nextP=String(BigInt(last.period)+1n),pend=ledger[nextP];
-    if(pend&&pend.status==="PENDING")html+='<tr><td class="b-mono">'+nextP+'</td><td>—</td><td>'+pend.call+'</td><td>—</td><td>'+pend.call+' · '+pend.exact+'</td><td>—</td><td><span class="b-badge">ACTIVE</span></td></tr>';
+    const curNoSig=Boolean(stateB.noSigGate&&p&&p.noSignal);
+    if(pend&&pend.status==="PENDING"&&!curNoSig)html+='<tr><td class="b-mono">'+nextP+'</td><td>—</td><td>'+pend.call+'</td><td>—</td><td>'+pend.call+' · '+pend.exact+'</td><td>—</td><td><span class="b-badge">ACTIVE</span></td></tr>';
     for(let i=rows.length-1;i>=Math.max(0,rows.length-10);i--){const r=rows[i],e=ledger[r.period],st=e?(e.status==="MATCH"?"PASS":e.status==="MISS"?"FAIL":e.status):"NO CALL",cls=st==="PASS"?"pass":st==="FAIL"?"fail":"";html+='<tr><td class="b-mono">'+r.period+'</td><td><b>'+r.number+'</b></td><td>'+sizeOfB(r.number)+'</td><td>'+colorOfB(r.number)+'</td><td>'+(e?e.call:"—")+'</td><td>—</td><td><span class="b-badge '+cls+'">'+st+'</span></td></tr>';}
     document.getElementById("topRowsB").innerHTML=html;
   }
@@ -989,7 +982,7 @@ function renderB(){
     document.getElementById("sigMetaB").textContent=noSig?"NO SIGNAL (posterior within ±3% of 50%).":"Posterior BIG="+(p.pBig*100).toFixed(1)+"% · Regime: "+p.regime+" · History: "+rows.length+" rounds";
   }
   const b2Res=b2Run(rows,bits,liveOk);
-  renderB2Report(b2Res);
+  /* b2 UI removed, ledger active */
   try{const b3Res=b3Run(rows,bits,liveOk);renderB3(b3Res);document.getElementById("b3ErrLine").textContent="";}catch(e){document.getElementById("b3ErrLine").textContent="B3 fallback error: "+(e&&e.message||e);}
   renderCompare();
 }
@@ -1014,11 +1007,23 @@ async function fetchLiveB(tf){
   }catch(_){}finally{stateB.busy[tf]=false;}
 }
 function setTfB(tf){stateB.tf=tf;document.getElementById("t30b").className=(tf==="30s"?"on":"");document.getElementById("t1mb").className=(tf==="1m"?"on":"");fetchCloudB(tf);fetchLiveB(tf);renderB();}
-function toggleNoSigB(){stateB.noSigGate=!stateB.noSigGate;try{localStorage.setItem("wingo91b_nosig",String(stateB.noSigGate));}catch(_){}document.getElementById("filterBtnB").className="b-btn"+(stateB.noSigGate?" on":"");renderB();}
+function syncNoSigBtn(){const btn=document.getElementById("filterBtnB");if(btn){btn.className="b-btn"+(stateB.noSigGate?" on":"");btn.textContent="NO-SIG GATE: "+(stateB.noSigGate?"ON":"OFF");}}
+function toggleNoSigB(){stateB.noSigGate=!stateB.noSigGate;try{localStorage.setItem("wingo91b_nosig",String(stateB.noSigGate));}catch(_){}syncNoSigBtn();renderB();}
+function copyReportB(){
+  try{
+    const tf=stateB.tf,rows=(stateB.cloudHist[tf]&&stateB.cloudHist[tf].length)?normAscB(stateB.cloudHist[tf]):(stateB.hist[tf]||[]),bits=rows.map(r=>r.number>=5?1:0);
+    const aL=readAllA().rows,b1L=readAllB(),b3All=readJsonB(LEDGER_B3_KEY,{}),b3L=[];for(const m of Object.values(b3All))if(m&&typeof m==="object")for(const e of Object.values(m))if(e&&e.period)b3L.push(e);
+    const fmt=(nm,arr)=>{const p=arr.filter(e=>e.status==="MATCH"||e.status==="MISS"),n=p.length,w=p.filter(e=>e.status==="MATCH").length,ci=wilsonCI_B(w,n,1.96),pv=binomPB(w,n),net=w*0.9-(n-w),c=p.filter(e=>typeof e.coinHit==="boolean"),cw=c.filter(e=>e.coinHit).length;return nm+": N="+n+" W="+w+" Acc="+(n?(w*100/n).toFixed(1):0)+"% CI=["+(ci[0]*100).toFixed(1)+"-"+(ci[1]*100).toFixed(1)+"%] p="+pv.toFixed(3)+" Net="+(net>=0?"+":"")+net.toFixed(1)+"u Coin="+(c.length?(cw*100/c.length).toFixed(1):"0.0")+"%";};
+    const val=rows.length>=320?runB3ValidationSuite(rows,bits):null,vTxt=val?("Sim500="+(val.simOk?"PASS":"FAIL")+" +Ctrl="+(val.posRunAcc*100).toFixed(1)+"%(N="+val.posRunN+") Shuf="+val.pctRank+"%pctl Leak="+val.leakDiff):"History<320";
+    const rep=["WinGo 91 Report ("+tf+", N_hist="+rows.length+")","NO-SIG GATE: "+(stateB.noSigGate?"ON":"OFF"),fmt("Engine A",aL),fmt("Engine B1",b1L),fmt("Engine B3",b3L),"Ledgers: A="+aL.length+" B1="+b1L.length+" B3="+b3L.length,"Validation: "+vTxt].join("\n");
+    if(navigator.clipboard&&navigator.clipboard.writeText)navigator.clipboard.writeText(rep);
+    document.getElementById("b3ErrLine").textContent="Report copied ("+rep.length+" chars)";
+  }catch(err){document.getElementById("b3ErrLine").textContent="Copy error: "+err.message;}
+}
 function toggleThemeB(){const d=!document.body.classList.contains("b-dark");document.body.classList.toggle("b-dark",d);document.getElementById("themeBtn").textContent=d?"LIGHT":"DARK";}
 function resetB(){const all=readJsonB(LEDGER_B_KEY,{});all[stateB.tf+"_b"]={};writeJsonB(LEDGER_B_KEY,all);renderB();}
 function tickB(){const sec=stateB.tf==="1m"?60:30,rem=sec-((Math.floor(Date.now()/1000))%sec);document.getElementById("timerB").textContent=rem+"s";if(rem===sec||rem===sec-1)fetchLiveB(stateB.tf);}
-function initB(){fetchCloudB("30s");fetchLiveB("30s");renderB();setInterval(tickB,1000);setInterval(()=>fetchLiveB(stateB.tf),12000);}
+function initB(){syncNoSigBtn();fetchCloudB("30s");fetchLiveB("30s");renderB();setInterval(tickB,1000);setInterval(()=>fetchLiveB(stateB.tf),12000);}
 initB();
 </script>
 </body>

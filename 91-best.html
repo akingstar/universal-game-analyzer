@@ -797,7 +797,8 @@ function predictAt(rows,bits,end,mem,useLearned=false,callCache=null){
   return {probs,order,bsProb,baseBsProb,regimeProb,regimeWeight,regimeType,regimeN,regimeFlips,pattern,patternWeight,patternReliability,streakModel,call,exact,top3,conf:displayScore,last,
     ensemble:{avgAcc:sumAcc/N_STRAT,topAcc,agree:agree/N_STRAT,activeExperts},stratList:stratList.sort((a,b)=>b.acc-a.acc),topStrat:stratList.slice().sort((a,b)=>b.acc-a.acc)[0]};
 }
-function reversePrediction(p){if(!p)return p;const out={...p,call:p.call==="BIG"?"SMALL":"BIG",exact:9-p.exact,top3:(p.top3||[]).map(d=>9-d),probs:Array.isArray(p.probs)?p.probs.slice().reverse():p.probs,order:Array.isArray(p.order)?p.order.map(x=>({...x,d:9-x.d})).reverse():p.order,bsProb:1-p.bsProb,baseBsProb:1-p.baseBsProb,regimeProb:1-p.regimeProb,pattern:p.pattern?{...p.pattern,prob:1-p.pattern.prob}:p.pattern,streakModel:p.streakModel?{...p.streakModel,prob:1-p.streakModel.prob}:p.streakModel,stratList:Array.isArray(p.stratList)?p.stratList.map(x=>({...x,call:1-x.call})):p.stratList,topStrat:p.topStrat?{...p.topStrat,call:1-p.topStrat.call}:p.topStrat};return out;}
+function reversePrediction(p){if(!p)return p;const rStrats=Array.isArray(p.stratList)?p.stratList.map(x=>({...x,call:1-x.call,acc:1-x.acc,windowAcc:1-x.windowAcc})):p.stratList;const rTop=rStrats&&rStrats.length?rStrats.slice().sort((a,b)=>b.acc-a.acc)[0]:(p.topStrat?{...p.topStrat,call:1-p.topStrat.call,acc:1-p.topStrat.acc}:p.topStrat);return {...p,call:p.call==="BIG"?"SMALL":"BIG",exact:9-p.exact,top3:(p.top3||[]).map(d=>9-d),probs:Array.isArray(p.probs)?p.probs.slice().reverse():p.probs,order:Array.isArray(p.order)?p.order.map(x=>({...x,d:9-x.d})):p.order,bsProb:1-p.bsProb,baseBsProb:1-p.baseBsProb,regimeProb:1-p.regimeProb,pattern:p.pattern?{...p.pattern,prob:1-p.pattern.prob,call:1-p.pattern.call}:p.pattern,streakModel:p.streakModel?{...p.streakModel,prob:1-p.streakModel.prob}:p.streakModel,stratList:rStrats,topStrat:rTop};}
+function reverseAudit(a){if(!a)return a;const fw=w=>({...w,adaptiveBS:w.n?1-w.adaptiveBS:0,flatBS:w.n?1-w.flatBS:0,pattern:w.n?1-w.pattern:0,colour:w.n?1-w.colour:0,adaptiveWins:w.n-w.adaptiveWins,flatWins:w.n-w.flatWins});return {...a,windows:(a.windows||[]).map(fw),strats:(a.strats||[]).map(s=>({...s,wins:s.misses,misses:s.wins,rate:1-s.rate})).sort((x,y)=>y.rate-x.rate)};}
 function reverseColourPrediction(p){return p?{...p,base:p.base==="RED"?"GREEN":"RED",red:p.green,green:p.red,violetCall:!p.violetCall}:p;}
 function forecastNext3(rows,bits,mem,useLearned=true,reverse=false){
   const simRows=rows.slice(),simBits=bits.slice(),out=[];
@@ -1263,7 +1264,7 @@ function render(){
   const mem=historyReady?updateLearning(rows,bits,learnKey):loadMem(learnKey);
   const btKey=tf+":"+state.mode+":"+rows.length+":"+(rows.length?rows[rows.length-1].period:"");
   if(!state.btCache||state.btCache.key!==btKey)state.btCache={key:btKey,audit:buildWalkForwardAudit(rows,bits,200)};
-  const audit=state.btCache.audit,win200=audit.windows[audit.windows.length-1];
+  const rawAudit=state.btCache.audit,audit=state.reverse?reverseAudit(rawAudit):rawAudit,win200=audit.windows[audit.windows.length-1];
   const adaptiveHasEvidence=Boolean(mem.rounds>=40||(win200&&win200.n>=40&&win200.adaptiveBS>=win200.flatBS));
   const adaptiveRaw=predictAt(rows,bits,rows.length,mem,true),flatRaw=predictAt(rows,bits,rows.length,mem,false);
   const existingLedger=settlePendingOnly({...(readJson(LEDGER_KEY,{})[mKey]||{})},rows);

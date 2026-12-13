@@ -176,11 +176,41 @@ body{margin:0;background:var(--b-bg);color:var(--b-ink);font-family:var(--b-sans
         <div class="b-meta" style="margin-bottom:8px">Optional CSVs: A <input type="file" id="csvFileA" accept=".csv" style="font-size:10px;width:120px" onchange="loadCsvCompare()"> B <input type="file" id="csvFileB" accept=".csv" style="font-size:10px;width:120px" onchange="loadCsvCompare()"></div>
         <div style="overflow-x:auto;margin-bottom:8px">
           <table class="b-table">
-            <thead><tr><th>Scope</th><th>N</th><th>A Acc</th><th>B Acc</th><th>A@1.9x</th><th>B@1.9x</th><th>Agree</th><th>McNemar p</th></tr></thead>
-            <tbody id="compareRows"><tr><td colspan="8">No paired rounds yet.</td></tr></tbody>
+            <thead><tr><th>Scope</th><th>N</th><th>A Acc</th><th>B1 Acc</th><th>B2 Acc</th><th>A@1.9x</th><th>B1@1.9x</th><th>B2@1.9x</th><th>Agree</th><th>McNemar p</th></tr></thead>
+            <tbody id="compareRows"><tr><td colspan="10">No paired rounds yet.</td></tr></tbody>
           </table>
         </div>
         <div id="compareBreakdown" class="b-meta"></div>
+      </section>
+      <section class="b-panel" id="b2Panel">
+        <div class="b-head"><span class="b-title">B2 (Adaptive) · Shadow Learning Report</span><span id="b2GatePill" class="b-pill">SHADOW ONLY</span></div>
+        <div id="b2IngestBox" class="b-banner">Ingest: waiting for cloud history...</div>
+        <div class="b-sigrow" style="grid-template-columns:repeat(4,1fr)">
+          <div class="b-kpi"><div class="b-lbl">B2 Call</div><div id="b2CallVal" class="b-val wait" style="font-size:15px">—</div></div>
+          <div class="b-kpi"><div class="b-lbl">Calib %</div><div id="b2CalibVal" class="b-val" style="font-size:15px">—</div></div>
+          <div class="b-kpi"><div class="b-lbl">LogLoss</div><div id="b2LogLossVal" class="b-val" style="font-size:14px">—</div></div>
+          <div class="b-kpi"><div class="b-lbl">Drift τ</div><div id="b2TauVal" class="b-val" style="font-size:14px">—</div></div>
+        </div>
+        <div id="b2DriftBox" class="b-meta" style="margin-bottom:8px">Drift CUSUM: — · Brier: — · vs Coin(0.693): —</div>
+        <div style="overflow-x:auto;margin-bottom:8px">
+          <table class="b-table">
+            <thead><tr><th>Conf Bucket</th><th>N</th><th>Pred %</th><th>Actual %</th></tr></thead>
+            <tbody id="b2RelRows"><tr><td colspan="4">Collecting calibrated rounds...</td></tr></tbody>
+          </table>
+        </div>
+        <div style="overflow-x:auto;margin-bottom:8px">
+          <table class="b-table">
+            <thead><tr><th>Weak Condition</th><th>N</th><th>Loss %</th><th>Adj p</th><th>Verdict</th></tr></thead>
+            <tbody id="b2WeakRows"><tr><td colspan="5">Collecting context logs...</td></tr></tbody>
+          </table>
+        </div>
+        <div style="overflow-x:auto;margin-bottom:6px">
+          <table class="b-table">
+            <thead><tr><th>B2 Shadow Var</th><th>N</th><th>Acc %</th><th>@1.9x</th><th>Status</th></tr></thead>
+            <tbody id="b2VarRows"><tr><td colspan="5">No real weak spot active.</td></tr></tbody>
+          </table>
+        </div>
+        <div id="b2FinalVerdict" class="b-meta"><b>B2 Verdict:</b> Not proven (shadow only)</div>
       </section>
     </div>
   </div>
@@ -365,7 +395,11 @@ function renderCompare(){
   const rowsEl=document.getElementById("compareRows"),sumEl=document.getElementById("compareSummary"),brkEl=document.getElementById("compareBreakdown"),pill=document.getElementById("cmpPill");
   if(!rowsEl)return;
   const pc=x=>(x*100).toFixed(1)+"%";
-  rowsEl.innerHTML=[allSt,st30,st1m].map(s=>'<tr><td>'+s.label+'</td><td>'+s.n+'</td><td>'+pc(s.accA)+'</td><td>'+pc(s.accB)+'</td><td>'+(s.netA>=0?"+":"")+s.netA.toFixed(1)+'u</td><td>'+(s.netB>=0?"+":"")+s.netB.toFixed(1)+'u</td><td>'+pc(s.agreePct)+'</td><td>'+s.pMc.toFixed(3)+'</td></tr>').join("");
+  const allB2=readJsonB(LEDGER_B2_KEY,{}),b2Map=new Map();
+  for(const [k,m] of Object.entries(allB2))if(m&&typeof m==="object")for(const e of Object.values(m))if(e&&(e.status==="MATCH"||e.status==="MISS"))b2Map.set((e.feed||"30s")+":"+e.period,e);
+  const b2Stats=(subPairs)=>{let bn=0,bw=0;for(const x of subPairs){const e2=b2Map.get((x.a.feed||"30s")+":"+x.a.period);if(e2){bn++;if(e2.status==="MATCH")bw++;}}return {acc:bn?bw/bn:0,net:bw*0.9-(bn-bw)};};
+  const b2All=b2Stats(playedPairs),b230=b2Stats(playedPairs.filter(x=>(x.a.feed||"30s")==="30s")),b21m=b2Stats(playedPairs.filter(x=>x.a.feed==="1m"));
+  rowsEl.innerHTML=[[allSt,b2All],[st30,b230],[st1m,b21m]].map(([s,b2s])=>'<tr><td>'+s.label+'</td><td>'+s.n+'</td><td>'+pc(s.accA)+'</td><td>'+pc(s.accB)+'</td><td>'+pc(b2s.acc)+'</td><td>'+(s.netA>=0?"+":"")+s.netA.toFixed(1)+'u</td><td>'+(s.netB>=0?"+":"")+s.netB.toFixed(1)+'u</td><td>'+(b2s.net>=0?"+":"")+b2s.net.toFixed(1)+'u</td><td>'+pc(s.agreePct)+'</td><td>'+s.pMc.toFixed(3)+'</td></tr>').join("");
   const ciA=wilsonCI_B(allSt.wA,allSt.n,1.96),ciB=wilsonCI_B(allSt.wB,allSt.n,1.96);
   let verdict="Unreliable, sample kam hai ("+allSt.n+"/300)";
   if(allSt.n>=300){
@@ -398,6 +432,221 @@ function exportCsvB(){
   }
   const blob=new Blob([rows.join("\n")],{type:"text/csv;charset=utf-8;"});
   const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download="wingo91-engineB-ledger.csv";document.body.appendChild(a);a.click();document.body.removeChild(a);
+}
+
+
+/* ---- SHADOW ENGINE B2 (ADAPTIVE, STRICTLY < end, FROZEN TAU GRID) ---- */
+const LEDGER_B2_KEY="wingo91_ledger_b2_v1";
+const B2_META_KEY="wingo91_b2_state_v1";
+const TUNING_COUNT_B2=4;
+const B2_TAU_GRID=[100,200,400,800];
+const B2_WEAK_CONDS=[
+  {id:"b2_run4_rev",label:"run>=4 reverse",test:c=>c.runLen>=4&&c.call!==c.runType},
+  {id:"b2_run4_fol",label:"run>=4 follow",test:c=>c.runLen>=4&&c.call===c.runType},
+  {id:"b2_chop_low",label:"CHOP & cal<55%",test:c=>c.regime==="CHOP"&&c.cal<.55},
+  {id:"b2_trend_low",label:"TREND & cal<55%",test:c=>c.regime==="TREND"&&c.cal<.55},
+  {id:"b2_gap059",label:"gap059>=8",test:c=>c.gap059>=8},
+  {id:"b2_cal53",label:"cal<53%",test:c=>c.cal<.53}
+];
+
+function b2IngestValidate(rows){
+  const n=rows.length;if(n<20)return {n,gaps:0,bigPct:.5,chi2:0,chiP:1,runsZ:0,runsP:1,random:true,msg:"Collecting 20+ rounds for validation."};
+  let gaps=0,bigs=0,runs=1;const df=new Array(10).fill(0);
+  for(let i=0;i<n;i++){
+    df[rows[i].number]++;if(rows[i].number>=5)bigs++;
+    if(i>0){
+      if(BigInt(rows[i].period)-BigInt(rows[i-1].period)>1n)gaps++;
+      if((rows[i].number>=5)!==(rows[i-1].number>=5))runs++;
+    }
+  }
+  const exp=n/10;let chi2=0;for(let d=0;d<10;d++)chi2+=Math.pow(df[d]-exp,2)/exp;
+  const cz=(chi2-9)/Math.sqrt(18),chiP=Math.min(1,Math.exp(-0.5*Math.max(0,cz)*Math.max(0,cz)));
+  const n1=bigs,n0=n-n1,expR=(2*n1*n0)/n+1,varR=(2*n1*n0*(2*n1*n0-n))/(n*n*Math.max(1,n-1));
+  const runsZ=varR>0?(runs-expR)/Math.sqrt(varR):0,runsP=binomPB(Math.round(n/2+Math.abs(runsZ)*Math.sqrt(0.25*n)),n);
+  const random=chiP>=.05&&runsP>=.05;
+  const msg=(random?"History me statistically significant pattern nahi. ":"Pattern deviation detected: ")+"N="+n+", gaps="+gaps+", BIG="+(bigs*100/n).toFixed(1)+"%, Chi2 p="+chiP.toFixed(3)+", Runs p="+runsP.toFixed(3);
+  return {n,gaps,bigPct:bigs/n,df,chi2,chiP,runsZ,runsP,random,msg};
+}
+
+function b2Features(rows,bits,i,targetPeriod){
+  const x=[1];
+  for(let k=1;k<=12;k++)x.push(i>=k?(bits[i-k]?1:-1):0);
+  const lastB=bits[i-1];let rl=1;for(let j=i-2;j>=0&&bits[j]===lastB;j--)rl++;
+  x.push(Math.min(8,rl)/8);x.push(lastB?1:-1);
+  for(const w of [5,10,20,50,100]){
+    const st=Math.max(0,i-w),cnt=i-st;let s=0;for(let j=st;j<i;j++)s+=bits[j];
+    x.push(cnt?((s/cnt)-.5)*2:0);
+  }
+  let fl=0;const fs=Math.max(1,i-20);for(let j=fs;j<i;j++)if(bits[j]!==bits[j-1])fl++;
+  x.push((i-fs)?fl/(i-fs):.5);
+  const gapOf=d=>{let g=0;for(let j=i-1;j>=Math.max(0,i-30);j--){if(rows[j].number===d)break;g++;}return g/30;};
+  x.push(gapOf(0),gapOf(5),gapOf(9));
+  const pd=Number(String(targetPeriod||rows[i].period).slice(-1));
+  x.push((pd-4.5)/4.5);
+  x.push((rows[i-1].number%2)?1:-1);
+  const hr=rows[i-1].ts?new Date(rows[i-1].ts).getHours():12;
+  x.push(Math.sin(2*Math.PI*hr/24));
+  x.push(fl>=12?1:-1);
+  return {x,rl,runType:lastB?"BIG":"SMALL",regime:fl>=12?"CHOP":(fl<=6?"TREND":"MIXED"),gap059:Math.round(Math.min(gapOf(0),gapOf(5),gapOf(9))*30)};
+}
+
+function b2ModelRaw(rows,bits,end,tau,targetPeriod){
+  const st=Math.max(15,end-Math.min(600,tau*2)),D=26,w=new Array(D).fill(0),lr=0.04,l2=0.001;
+  let betaNum=1,betaDen=2;
+  const lastB=bits[end-1];let kk=1;for(let j=end-2;j>=0&&bits[j]===lastB;j--)kk++;kk=Math.min(8,kk);
+  let mkSame=1,mkTot=2;
+  const stumpHits=new Array(6).fill(1),stumpTot=new Array(6).fill(2);
+  const stumpCalls=(f,b1)=>[f.rl>=.375?(1-b1):b1,f.x[14]>.2?0:1,f.x[15]<-.2?1:0,f.x[18]>.6?(1-b1):b1,f.x[23]>0?1:0,f.gap059>=8?(1-b1):b1];
+  for(let i=st;i<end;i++){
+    const wi=Math.exp(-(end-i)/tau);
+    const f=b2Features(rows,bits,i,rows[i].period);
+    let z=0;for(let j=0;j<D;j++)z+=w[j]*f.x[j];
+    const pr=1/(1+Math.exp(-Math.max(-8,Math.min(8,z)))),err=(bits[i]-pr)*wi;
+    for(let j=0;j<D;j++)w[j]+=lr*(err*f.x[j]-l2*w[j]);
+    betaNum+=wi*bits[i];betaDen+=wi;
+    if(Math.min(8,f.rl*8)===kk){mkTot+=wi;if(bits[i]===bits[i-1])mkSame+=wi;}
+    const sc=stumpCalls(f,bits[i-1]);
+    for(let s=0;s<6;s++){stumpTot[s]+=wi;if(sc[s]===bits[i])stumpHits[s]+=wi;}
+  }
+  const fn=b2Features(rows,bits,end,targetPeriod);
+  let zn=0;for(let j=0;j<D;j++)zn+=w[j]*fn.x[j];
+  const pLog=1/(1+Math.exp(-Math.max(-8,Math.min(8,zn)))),pBeta=betaNum/betaDen;
+  const pSame=mkSame/mkTot,pMk=lastB?pSame:(1-pSame);
+  const scn=stumpCalls(fn,lastB);let stSum=0,stWt=0;
+  for(let s=0;s<6;s++){const acc=stumpHits[s]/stumpTot[s],wt=Math.max(0,acc-.5);stSum+=scn[s]*wt;stWt+=wt;}
+  const pStump=stWt?stSum/stWt:.5;
+  const clip=v=>Math.max(.05,Math.min(.95,v)),lo=v=>Math.log(clip(v)/(1-clip(v)));
+  const avgLo=(lo(pLog)+lo(pBeta)+lo(pMk)+lo(pStump))/4;
+  return {rawP:1/(1+Math.exp(-avgLo)),fn};
+}
+
+function b2SelectTau(rows,bits){
+  const trainEnd=Math.min(rows.length-40,Math.floor(rows.length*0.6));
+  if(trainEnd<120)return 200;
+  let bestTau=200,bestLL=1e9;
+  for(const tau of B2_TAU_GRID){
+    let ll=0,cnt=0;
+    for(let i=Math.max(60,trainEnd-80);i<trainEnd;i+=4){
+      const {rawP}=b2ModelRaw(rows,bits,i,tau,rows[i].period);
+      const p=Math.max(.01,Math.min(.99,rawP));
+      ll+=-(bits[i]*Math.log(p)+(1-bits[i])*Math.log(1-p));cnt++;
+    }
+    if(cnt&&(ll/cnt)<bestLL){bestLL=ll/cnt;bestTau=tau;}
+  }
+  return bestTau;
+}
+
+function b2PlattCalibrate(rawP,log){
+  if(!log||log.length<40)return rawP;
+  let a=1,b=0;const clip=v=>Math.max(.02,Math.min(.98,v)),sub=log.slice(-300);
+  for(let it=0;it<8;it++){
+    for(const e of sub){
+      const x=Math.log(clip(e.rawP)/(1-clip(e.rawP))),pr=1/(1+Math.exp(-Math.max(-8,Math.min(8,a*x+b)))),err=(e.actualSize==="BIG"?1:0)-pr;
+      a+=0.01*(err*x-0.01*(a-1));b+=0.01*(err-0.01*b);
+    }
+  }
+  const xn=Math.log(clip(rawP)/(1-clip(rawP)));
+  return 1/(1+Math.exp(-Math.max(-8,Math.min(8,a*xn+b))));
+}
+
+function b2DriftCusum(log){
+  if(!log||log.length<120)return {drift:false,cusum:0,baseLL:.693,recLL:.693};
+  const ll=e=>{const p=Math.max(.01,Math.min(.99,e.calP)),y=e.actualSize==="BIG"?1:0;return -(y*Math.log(p)+(1-y)*Math.log(1-p));};
+  const base=log.slice(-300,-100),rec=log.slice(-100);
+  const baseLL=base.reduce((s,e)=>s+ll(e),0)/base.length,recLL=rec.reduce((s,e)=>s+ll(e),0)/rec.length;
+  let s=0;for(const e of rec)s=Math.max(0,s+(ll(e)-baseLL-0.02));
+  return {drift:s>2.5,cusum:s,baseLL,recLL};
+}
+
+function b2Run(rows,bits,liveOk){
+  const mState=readJsonB(B2_META_KEY,{frozenTau:null,log:[],seen:{},variants:{SKIP:{n:0,wins:0},FLIP:{n:0,wins:0},SWITCH:{n:0,wins:0}}});
+  const ingest=b2IngestValidate(rows);
+  if(rows.length<120)return {ingest,p:null,mState,weakSpots:[],stats:{n:0,pass:false}};
+  if(!mState.frozenTau)mState.frozenTau=b2SelectTau(rows,bits);
+  const drift=b2DriftCusum(mState.log),activeTau=drift.drift?Math.max(100,Math.floor(mState.frozenTau/2)):mState.frozenTau;
+  const all2=readJsonB(LEDGER_B2_KEY,{}),key2=stateB.tf+"_b2",map2=all2[key2]&&typeof all2[key2]==="object"?all2[key2]:{};
+  const byP=new Map(rows.map(r=>[r.period,r]));
+
+  for(const [k,e] of Object.entries(map2)){
+    if(!e)continue;
+    if(e.status==="PENDING"||(e.status==="SKIPPED"&&!e.shadowSettled)){
+      const act=byP.get(k);
+      if(act){
+        const actSize=sizeOfB(act.number);e.actual=act.number;
+        if(e.status==="PENDING"){e.bsHit=(e.call===actSize);e.status=e.bsHit?"MATCH":"MISS";}
+        else{e.shadowHit=(e.call===actSize);e.shadowSettled=true;}
+        if(e.coinCall)e.coinHit=(e.coinCall===actSize);
+        if(!mState.seen[stateB.tf+":"+k]){
+          mState.log.push({period:k,call:e.call,rawP:e.rawP||.5,calP:e.calP||.5,cal:e.lean||.5,actualSize,hit:e.call===actSize,runLen:e.runLen||1,runType:e.runType||"BIG",regime:e.regime||"MIXED",gap059:e.gap059||0,feed:stateB.tf});
+          if(mState.log.length>1500)mState.log=mState.log.slice(-1500);
+          mState.seen[stateB.tf+":"+k]=1;
+          if(e.matchedWeak&&e.matchedWeak.length){
+            mState.variants.FLIP.n++;if((e.call==="BIG"?"SMALL":"BIG")===actSize)mState.variants.FLIP.wins++;
+            mState.variants.SWITCH.n++;if(e.switchCall===actSize)mState.variants.SWITCH.wins++;
+            mState.variants.SKIP.n++;if(e.call!==actSize)mState.variants.SKIP.wins++;
+          }
+        }
+      }
+    }
+  }
+
+  const weakSpots=B2_WEAK_CONDS.map(c=>{
+    const sub=mState.log.filter(c.test),n=sub.length,losses=sub.filter(x=>!x.hit).length;
+    const lr=n?losses/n:0,adjP=n?Math.min(1,binomPB(losses,n)*B2_WEAK_CONDS.length):1;
+    const mid=Math.floor(n/2),h1=sub.slice(0,mid),h2=sub.slice(mid);
+    const rep=h1.length>=15&&h2.length>=15&&(h1.filter(x=>!x.hit).length/h1.length)>.5&&(h2.filter(x=>!x.hit).length/h2.length)>.5;
+    const real=n>=40&&adjP<.05&&rep;
+    return {id:c.id,label:c.label,n,lr,adjP,real,verdict:real?"REAL WEAK SPOT":"noise, action mat lo"};
+  });
+  const realIds=new Set(weakSpots.filter(x=>x.real).map(x=>x.id));
+
+  const target=String(BigInt(rows[rows.length-1].period)+1n);
+  const {rawP,fn}=b2ModelRaw(rows,bits,rows.length,activeTau,target);
+  const calP=b2PlattCalibrate(rawP,mState.log);
+  const call=calP>=.5?"BIG":"SMALL",calConf=Math.max(calP,1-calP),noSig=calConf<.52;
+  const ctxNow={runLen:Math.round(fn.rl*8),runType:fn.runType,regime:fn.regime,cal:calConf,gap059:fn.gap059,call};
+  const matchedWeak=B2_WEAK_CONDS.filter(c=>realIds.has(c.id)&&c.test(ctxNow)).map(c=>c.id);
+
+  if(liveOk&&!map2[target]){
+    map2[target]={period:target,call,rawP,calP,lean:Number(calConf.toFixed(4)),regime:fn.regime,runLen:ctxNow.runLen,runType:ctxNow.runType,gap059:ctxNow.gap059,matchedWeak,switchCall:bits[bits.length-1]?"SMALL":"BIG",strategy:"B2-Adaptive",feed:stateB.tf,ts:Date.now(),coinCall:(Math.random()<0.5?"BIG":"SMALL"),status:noSig?"SKIPPED":"PENDING"};
+  }
+  const k2=Object.keys(map2).sort((a,b)=>(BigInt(a)<BigInt(b)?1:-1)).slice(0,1500);
+  const tr2={};for(const k of k2)tr2[k]=map2[k];
+  all2[key2]=tr2;writeJsonB(LEDGER_B2_KEY,all2);writeJsonB(B2_META_KEY,mState);
+
+  const b2N=mState.log.length,b2W=mState.log.filter(x=>x.hit).length,b2Acc=b2N?b2W/b2N:0,ci=wilsonCI_B(b2W,b2N,1.96),net=b2W*0.9-(b2N-b2W);
+  const brier=b2N?(mState.log.reduce((s,e)=>s+Math.pow(e.calP-(e.actualSize==="BIG"?1:0),2),0)/b2N):.25;
+  const logLoss=b2N?(mState.log.reduce((s,e)=>{const pr=Math.max(.01,Math.min(.99,e.calP)),y=e.actualSize==="BIG"?1:0;return s-(y*Math.log(pr)+(1-y)*Math.log(1-pr));},0)/b2N):.693;
+  const t100=mState.log.slice(-100),demoted=t100.length>=100&&(t100.filter(x=>x.hit).length/100)<.50;
+  const pass=!demoted&&b2N>=300&&ci[0]>.5263&&logLoss<.693&&net>0&&binomPB(b2W,b2N)*10<.05;
+  return {ingest,p:{call,calConf,calP,rawP,noSig,tau:activeTau},mState,drift,weakSpots,stats:{n:b2N,w:b2W,acc:b2Acc,ci,net,brier,logLoss,pass,demoted}};
+}
+
+function renderB2Report(b2){
+  const el=id=>document.getElementById(id);
+  el("b2IngestBox").textContent=b2.ingest.msg;
+  if(b2.p){
+    el("b2CallVal").textContent=b2.p.noSig?"NO SIGNAL":b2.p.call;
+    el("b2CallVal").className="b-val "+(b2.p.noSig?"wait":(b2.p.call==="BIG"?"bigc":"smallc"));
+    el("b2CalibVal").textContent=(b2.p.calConf*100).toFixed(1)+"%";
+    el("b2TauVal").textContent=b2.p.tau;
+  }
+  const st=b2.stats;
+  el("b2LogLossVal").textContent=st.n?st.logLoss.toFixed(3):"—";
+  el("b2DriftBox").textContent="Drift CUSUM: "+(b2.drift?b2.drift.cusum.toFixed(2)+(b2.drift.drift?" (DRIFT!)":" (stable)"):"—")+" · Brier: "+(st.n?st.brier.toFixed(3):"—")+" · vs Coin(0.693): "+(st.n?(st.logLoss-.693>=0?"+":"")+(st.logLoss-.693).toFixed(3):"—");
+  const buckets=[[".50-.52",.50,.52],[".52-.55",.52,.55],[".55-.60",.55,.60],[".60+",.60,1.01]];
+  el("b2RelRows").innerHTML=buckets.map(([lbl,lo,hi])=>{
+    const sub=b2.mState.log.filter(x=>Math.max(x.calP,1-x.calP)>=lo&&Math.max(x.calP,1-x.calP)<hi);
+    const hit=sub.length?(sub.filter(x=>x.hit).length*100/sub.length).toFixed(1)+"%":"—";
+    const pred=sub.length?(sub.reduce((a,x)=>a+Math.max(x.calP,1-x.calP),0)*100/sub.length).toFixed(1)+"%":"—";
+    return '<tr><td>'+lbl+'</td><td>'+sub.length+'</td><td>'+pred+'</td><td>'+hit+'</td></tr>';
+  }).join("");
+  el("b2WeakRows").innerHTML=b2.weakSpots.map(w=>'<tr><td>'+w.label+'</td><td>'+w.n+'</td><td>'+(w.n?(w.lr*100).toFixed(1)+"%":"—")+'</td><td>'+(w.n>=10?w.adjP.toFixed(3):"—")+'</td><td>'+w.verdict+'</td></tr>').join("");
+  el("b2VarRows").innerHTML=["SKIP","FLIP","SWITCH"].map(vn=>{const v=b2.mState.variants[vn];return '<tr><td>'+vn+'</td><td>'+v.n+'</td><td>'+(v.n?(v.wins*100/v.n).toFixed(1)+"%":"—")+'</td><td>—</td><td>SHADOW</td></tr>';}).join("");
+  el("b2GatePill").textContent=st.pass?"PROMOTED":"SHADOW ONLY";
+  el("b2GatePill").className="b-pill"+(st.pass?" ok":"");
+  const verd=st.pass?"Edge proven":(st.n>=300&&b2.ingest.random?"Random":"Not proven");
+  el("b2FinalVerdict").innerHTML="<b>B2 Verdict:</b> "+verd+" ("+(st.pass?"Gate passed":"No proven edge. B2 shadow only")+", N="+st.n+"/300, Tuning #"+TUNING_COUNT_B2+").";
 }
 
 function renderB(){
@@ -459,6 +708,8 @@ function renderB(){
     document.getElementById("modelBreakdownB").textContent="Run-Markov(k="+p.k+"): "+(p.pMk*100).toFixed(1)+"% · Beta-Bernoulli: "+(p.pBeta*100).toFixed(1)+"% · Logistic SGD: "+(p.pLog*100).toFixed(1)+"%";
     document.getElementById("sigMetaB").textContent=noSig?"NO SIGNAL (posterior within ±3% of 50%).":"Posterior BIG="+(p.pBig*100).toFixed(1)+"% · Regime: "+p.regime+" · History: "+rows.length+" rounds";
   }
+  const b2Res=b2Run(rows,bits,liveOk);
+  renderB2Report(b2Res);
   renderCompare();
 }
 async function fetchCloudB(tf){try{const r=await fetch(FB91+"/"+tf+".json?orderBy=%22%24key%22&limitToLast=3500",{cache:"no-store"});if(!r.ok)return;const rows=normAscB(await r.json());if(rows.length){stateB.cloudHist[tf]=rows;stateB.cloudReady[tf]=true;if(tf===stateB.tf)renderB();}}catch(_){}}
